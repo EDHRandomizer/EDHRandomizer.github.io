@@ -1,6 +1,8 @@
 // Finished deck view: used at the end of a draft and on the public share page (deck.html).
 import { BASIC_FOR_COLOR, averageManaValue, deckListText, groupByType, isLand, manaCurve } from './deckMath.js';
-import { attachPreview, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js';
+import { SHOW_PRICES, attachPreview, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js';
+
+const VIEW_KEY = 'edh_deck_view';   // 'curve' (default) or 'type'
 
 const basicImage = (color) =>
     `https://api.scryfall.com/cards/named?format=image&version=normal&exact=${encodeURIComponent(BASIC_FOR_COLOR[color])}`;
@@ -12,7 +14,7 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
     const spells = cards.filter((c) => !isLand(c));
     const landsTotal = cards.filter(isLand).length + basicsCount;
     const listText = deck.deckList || deckListText(deck.commander, cards, basics);
-    const price = cards.reduce((s, c) => s + (Number(c.price) || 0), 0) + (Number(deck.commander.price) || 0);
+    const price = SHOW_PRICES ? cards.reduce((s, c) => s + (Number(c.price) || 0), 0) + (Number(deck.commander.price) || 0) : 0;
 
     const actions = el('div', { class: 'deck-actions' },
         el('button', { class: 'btn btn-gold', type: 'button', onclick: async () => {
@@ -31,25 +33,50 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
     const cmdImg = el('img', { class: 'deck-cmd-img', src: deck.commander.image, alt: deck.commander.name });
     attachPreview(cmdImg, deck.commander);
 
-    const groups = groupByType(cards).map(([type, list]) => [type, list]);
-    const landGroupIdx = groups.findIndex(([t]) => t === 'Land');
     const basicEntries = Object.entries(basics).filter(([, n]) => n > 0);
-    if (basicEntries.length && landGroupIdx < 0) groups.push(['Land', []]);
+    const columns = el('div', { class: 'deck-columns' });
+    let mode = localStorage.getItem(VIEW_KEY) === 'type' ? 'type' : 'curve';
 
-    const columns = el('div', { class: 'deck-columns' }, groups.map(([type, list]) => {
-        const count = list.length + (type === 'Land' ? basicsCount : 0);
-        return el('section', { class: 'deck-col' },
-            el('h3', {}, type, el('span', { class: 'count' }, String(count))),
-            el('div', { class: 'stack' },
-                list.map((c) => {
-                    const item = el('div', { class: 'stack-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
-                    attachPreview(item, c);
-                    return item;
-                }),
-                type === 'Land' ? basicEntries.map(([color, n]) => el('div', { class: 'stack-card basic' },
-                    el('img', { src: basicImage(color), alt: BASIC_FOR_COLOR[color], loading: 'lazy' }),
-                    el('span', { class: 'qty' }, `×${n}`))) : null));
-    }));
+    // Columns: by mana value (default) or by card type. Lands always get their own column.
+    function groupsFor(m) {
+        const lands = cards.filter(isLand);
+        if (m === 'type') return groupByType(cards.filter((c) => !isLand(c))).concat([['Land', lands]]);
+        const buckets = new Map();
+        for (const c of cards.filter((c) => !isLand(c)).sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name))) {
+            const b = Math.min(7, Math.floor(c.cmc || 0));
+            if (!buckets.has(b)) buckets.set(b, []);
+            buckets.get(b).push(c);
+        }
+        return [...buckets.entries()].sort((a, b) => a[0] - b[0])
+            .map(([b, list]) => [`${b === 7 ? '7+' : b} mana`, list]).concat([['Land', lands]]);
+    }
+
+    function renderColumns() {
+        columns.replaceChildren(...groupsFor(mode).map(([title, list]) => {
+            const isLandCol = title === 'Land';
+            const count = list.length + (isLandCol ? basicsCount : 0);
+            if (!count) return null;
+            return el('section', { class: 'deck-col' },
+                el('h3', {}, isLandCol ? 'Lands' : title, el('span', { class: 'count' }, String(count))),
+                el('div', { class: 'stack' },
+                    list.map((c) => {
+                        const item = el('div', { class: 'stack-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
+                        attachPreview(item, c);
+                        return item;
+                    }),
+                    isLandCol ? basicEntries.map(([color, n]) => el('div', { class: 'stack-card basic' },
+                        el('img', { src: basicImage(color), alt: BASIC_FOR_COLOR[color], loading: 'lazy' }),
+                        el('span', { class: 'qty' }, `×${n}`))) : null));
+        }).filter(Boolean));
+        for (const b of toggle.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+    }
+
+    const toggle = el('div', { class: 'view-toggle', role: 'group', 'aria-label': 'Group cards by' },
+        [['curve', 'By mana value'], ['type', 'By type']].map(([m, label]) => el('button', {
+            type: 'button', class: 'btn', 'data-mode': m,
+            onclick: () => { mode = m; localStorage.setItem(VIEW_KEY, m); renderColumns(); },
+        }, label)));
+    renderColumns();
 
     const listView = el('details', { class: 'list-view' }, el('summary', {}, 'Text list'),
         el('pre', {}, listText));
@@ -82,7 +109,7 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
                     price ? statBox(formatPrice(price), 'est. price') : null),
                 curveChart(manaCurve(cards), { height: 56 }),
                 actions)),
-        columns, cut, listView, tts));
+        toggle, columns, cut, listView, tts));
 }
 
 function statBox(value, label) {

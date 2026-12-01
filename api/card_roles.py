@@ -53,6 +53,29 @@ _SELF_CYCLE = re.compile(r'sacrifice (this artifact|this creature|this enchantme
 # Anticipate, Demonic Consultation: card-neutral, so not card advantage.
 _PICK_ONE = re.compile(r'put (one|a card) of (them|those cards) into your hand|put that card into your hand', re.I)
 _DRAW_THEN_TOP = re.compile(r"draw a card, then put [^.]* on top of its owner's library", re.I)
+_SMALL_TREASURE = re.compile(r'create (a|an|one|two) (tapped )?treasure', re.I)
+_OTHER_MANA = re.compile(r'\badd (\{|one mana|two mana|three mana|x mana|an amount|mana)', re.I)
+_ACTIVATED = re.compile(r'^[^:"]*\{[^}]+\}[^:"]*:')
+
+
+def one_time_treasure_only(oracle: str) -> bool:
+    """True if a card's only ramp is making 1-2 Treasures once (ETB, death, a chapter, a mode).
+
+    Recurring Treasure makers (whenever / at the beginning / tap abilities / granted abilities)
+    and cards with another mana source or land ramp are real ramp.
+    """
+    text = re.sub(r'\([^)]*\)', '', oracle or '')          # drop reminder text
+    if 'treasure' not in text.lower():
+        return False
+    if _OTHER_MANA.search(text) or _SEARCH_LAND.search(text) or _PUT_LAND.search(text):
+        return False
+    for ability in text.split('\n'):
+        a = ability.strip()
+        if 'treasure' not in a.lower():
+            continue
+        if re.search(r'\b(whenever|at the beginning|if you would create)\b', a, re.I) or _ACTIVATED.search(a) or 'have "' in a.lower():
+            return False
+    return bool(_SMALL_TREASURE.search(text))
 
 
 def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '') -> List[str]:
@@ -64,7 +87,8 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '') -> Lis
     # Ramp: lasting mana for you. One-shot spells only count if they get lands.
     if 'ramp' in tags and 'ritual' not in tags and not _OPPONENT_RAMP.search(text):
         if not one_shot or _SEARCH_LAND.search(text) or _PUT_LAND.search(text):
-            roles.append('ramp')
+            if not one_time_treasure_only(text):
+                roles.append('ramp')
 
     # Card advantage: net cards gained.
     gains = tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth'}

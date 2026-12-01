@@ -84,7 +84,7 @@ def test_two_players_lobby_to_finished_decks(api, browser):
         page.wait_for_function('window.__draft.server.round === 1', timeout=8000)
 
     # Essentials panel and curve with targets are always visible while drafting.
-    assert host.locator('.ess-row').count() == 4
+    assert host.locator('.ess-row').count() == 3        # ramp, card advantage, removal (wipes hidden)
     assert host.locator('.curve-target').count() == 8
 
     # Remaining spell rounds + the land round. The guest skips round 3 entirely (time-out auto-pick).

@@ -38,9 +38,9 @@ export const draftApi = {
         request(`/state/${draftId}?player=${encodeURIComponent(playerId || '')}${includePool ? '&pool=1' : ''}`),
     pick: (draftId, playerId, round, index) =>
         request('/pick', { method: 'POST', body: { draftId, playerId, round, index } }),
-    saveBuild: (draftId, playerId, keepRounds, basics) =>
-        request('/save-build', { method: 'POST', body: { draftId, playerId, keepRounds, basics }, timeout: 8000 }),
-    finalize: (draftId, playerId, keepRounds, basics, name) =>
-        request('/finalize', { method: 'POST', body: { draftId, playerId, keepRounds, basics, name } }),
+    saveBuild: (draftId, playerId, keepRounds, basics, commandTower) =>
+        request('/save-build', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower }, timeout: 8000 }),
+    finalize: (draftId, playerId, keepRounds, basics, commandTower, name) =>
+        request('/finalize', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower, name } }),
     deck: (code) => request(`/deck/${encodeURIComponent(code)}`),
 };

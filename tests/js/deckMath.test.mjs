@@ -39,14 +39,10 @@ test('apportion sums exactly and follows weights', () => {
     assert.deepEqual(apportion(0, { W: 1 }), { W: 0 });
 });
 
-test('land count grows with average mana value and shrinks with ramp', () => {
-    const cheap = Array.from({ length: 35 }, (_, i) => spell(`c${i}`, 2, '{1}{G}'));
-    const pricey = Array.from({ length: 35 }, (_, i) => spell(`p${i}`, 5, '{4}{G}'));
-    assert.ok(recommendedLandCount(cheap, 60).lands < recommendedLandCount(pricey, 60).lands);
-    const ramp = cheap.map((c) => ({ ...c, producedMana: ['G'] }));
-    assert.ok(recommendedLandCount(ramp, 60).lands < recommendedLandCount(cheap, 60).lands);
-    const rec = recommendedLandCount(cheap, 60).lands;
-    assert.ok(rec >= 18 && rec <= 30, `60-card rec ${rec}`);
+test('land recommendation is 39 per 100 cards, scaled to the deck size', () => {
+    assert.deepEqual([60, 80, 100].map((n) => recommendedLandCount([], n).lands), [23, 31, 39]);
+    const ramp = [spell('Signet', 2, '{2}', { type: 'Artifact', roles: ['ramp'] })];
+    assert.equal(recommendedLandCount(ramp, 60).rampCount, 1);
 });
 
 test('basics follow pips and account for nonbasic sources', () => {

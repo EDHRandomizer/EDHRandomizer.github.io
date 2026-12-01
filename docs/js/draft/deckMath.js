@@ -74,16 +74,16 @@ export function landSources(card, identity) {
     return out;
 }
 
+export const LANDS_PER_99 = 39;
+
 /**
- * Recommended total land count, scaled from Frank Karsten's 60-card formula
- * (lands ~ 19.59 + 1.90 * avg MV - 0.28 * cheap ramp), clamped to 30-50% of the deck.
+ * Recommended total land count: 39 lands per 99 non-commander cards (a 100-card deck),
+ * scaled to the deck size: 23 at 60 cards, 31 at 80, 39 at 100.
  */
 export function recommendedLandCount(spells, deckSize) {
     const avg = averageManaValue(spells);
     const ramp = spells.filter(isRamp).length;
-    const raw = (19.59 + 1.9 * avg) * (deckSize / 60) - 0.28 * ramp;
-    const clamped = Math.max(Math.round(deckSize * 0.3), Math.min(Math.round(deckSize * 0.5), raw));
-    return { lands: Math.round(clamped), avgManaValue: avg, rampCount: ramp };
+    return { lands: Math.round((LANDS_PER_99 * (deckSize - 1)) / 99), avgManaValue: avg, rampCount: ramp };
 }
 
 /** Split `count` into integers proportional to `weights` (largest remainder). */

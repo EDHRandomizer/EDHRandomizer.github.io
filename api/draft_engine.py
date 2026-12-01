@@ -83,6 +83,24 @@ TAG_TO_TYPE = {
     'lands': 'Land', 'utilitylands': 'Land',
 }
 
+COMMAND_TOWER = 'Command Tower'
+BRACKET_LABELS = {1: 'Bracket 1 · Exhibition', 2: 'Bracket 2 · Core', 3: 'Bracket 3 · Upgraded',
+                  4: 'Bracket 4 · Optimized', 5: 'Bracket 5 · cEDH'}
+LANDS_PER_99 = 39          # the user's rule: 39 lands in a 100-card deck, scaled to other sizes
+
+
+def ideal_ramp_cmcs(commander_cmc: float) -> List[int]:
+    """Ramp costs that let you cast your commander a turn early.
+
+    Even-cost commanders want 2-mana ramp (turn-2 rock -> 4-drop on turn 3);
+    odd-cost commanders want 1- or 3-mana ramp (3-drop on turn 2, 5-drop on turn 4).
+    """
+    cmc = int(commander_cmc or 0)
+    if cmc < 3:
+        return []
+    return [2] if cmc % 2 == 0 else [1, 3]
+
+
 # Treated as Game Changers for draft purposes even though WotC doesn't list them.
 EXTRA_GAME_CHANGERS = {'Sol Ring'}
 
@@ -366,7 +384,7 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
 
     cands = collect_edhrec_candidates(pages, include_gc)
     avg_names = [n for n in avg.get('cards', []) if n not in BASIC_LAND_NAMES]
-    lookup = list(dict.fromkeys([commander_name] + list(cands) + avg_names))
+    lookup = list(dict.fromkeys([commander_name, COMMAND_TOWER] + list(cands) + avg_names))
     sf_cards, _missing = source.scryfall_collection(lookup)
     by_name: Dict[str, Dict[str, Any]] = {}
     for sf in sf_cards:
@@ -382,9 +400,12 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     commander = scryfall_to_card(sf_cmd, {'edhrecSlug': commander_slug})
     colors = commander['colorIdentity']
     commander_names = {commander['name'], commander_name, commander['name'].split(' // ')[0]}
+    # Command Tower is added automatically in deck building, so it's never offered as a pick.
+    sf_tower = find(COMMAND_TOWER)
+    command_tower = scryfall_to_card(sf_tower, {'round': -1, 'source': 'auto'}) if sf_tower and colors else None
 
     def acceptable(card: Dict[str, Any], seen: set) -> bool:
-        if card['name'] in seen or card['name'] in commander_names or not card['legal']:
+        if card['name'] in seen or card['name'] in commander_names or card['name'] == COMMAND_TOWER or not card['legal']:
             return False
         if (card['gameChanger'] or card['name'] in EXTRA_GAME_CHANGERS) and not include_gc:
             return False
@@ -429,10 +450,16 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
             avg_cards.append(scryfall_to_card(sf))
     targets = compute_targets(settings['deckSize'], avg_cards if avg_cards else None,
                               average_deck_size=len(avg.get('cards', [])) or None)
+    targets['bracket'] = bracket
+    targets['bracketLabel'] = BRACKET_LABELS.get(bracket)
+    targets['commanderCmc'] = int(commander.get('cmc') or 0)
+    targets['idealRampCmc'] = ideal_ramp_cmcs(commander.get('cmc') or 0)
+    targets['recommendedLands'] = recommended_lands([], settings['deckSize'])
 
     rng.shuffle(spells)
     rng.shuffle(lands)
-    return {'commander': commander, 'spells': spells, 'lands': lands, 'typeWeights': weights, 'targets': targets}
+    return {'commander': commander, 'spells': spells, 'lands': lands, 'typeWeights': weights, 'targets': targets,
+            'commandTower': command_tower}
 
 
 # ==========================================
@@ -451,13 +478,17 @@ def base_weight(card: Dict[str, Any]) -> float:
     return w
 
 
-def adaptive_factor(card: Dict[str, Any], recs: Optional[Dict[str, Any]]) -> float:
-    """Boost cards Recommander says fit the picks so far; gently fade the ones it doesn't list."""
+def adaptive_factor(card: Dict[str, Any], recs: Optional[Dict[str, Any]], coverage: float = 1.0) -> float:
+    """Boost cards Recommander says fit the picks so far; gently fade the ones it doesn't list.
+
+    `coverage` is the share of remaining candidates Recommander scored. If its model knows
+    little about this pool (low coverage), adaptation is weakened instead of over-narrowing.
+    """
     if not recs or not recs.get('scores'):
         return 1.0
     scores = recs['scores']
     picks = recs.get('picks', 0)
-    strength = min(2.5, picks / 6.0)
+    strength = min(2.5, picks / 6.0) * min(1.0, coverage / 0.3)
     top = max(scores.values()) or 1.0
     s = scores.get(card['name'])
     if s is None:
@@ -473,7 +504,7 @@ def weighted_sample(items: List[Dict[str, Any]], weights: List[float], k: int, r
 
 def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[str, int],
                    type_weights: Optional[Dict[str, float]], recs: Optional[Dict[str, Any]],
-                   k: int, rng: random.Random) -> List[Dict[str, Any]]:
+                   k: int, rng: random.Random, ideal_ramp: Optional[List[int]] = None) -> List[Dict[str, Any]]:
     candidates = [c for c in pool if c['name'] not in used]
     if not candidates:
         return []
@@ -486,7 +517,15 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
         have = (offered_types.get(c['type'], 0) + 1) / (total_offered + 3)
         return max(0.5, min(2.0, math.sqrt(want / max(have, 0.01))))
 
-    weights = [base_weight(c) * adaptive_factor(c, recs) * type_factor(c) for c in candidates]
+    scores = (recs or {}).get('scores') or {}
+    coverage = sum(1 for c in candidates if c['name'] in scores) / len(candidates) if scores else 0.0
+    ideal = set(ideal_ramp or [])
+
+    def ramp_factor(c):
+        # Ramp that curves into the commander (e.g. 2-mana rocks for a 4-drop) shows up more often.
+        return 1.35 if ideal and 'ramp' in (c.get('roles') or []) and int(c.get('cmc') or 0) in ideal else 1.0
+
+    weights = [base_weight(c) * adaptive_factor(c, recs, coverage) * type_factor(c) * ramp_factor(c) for c in candidates]
     # Oversample, then keep k with distinct types where possible (variety inside a round).
     picked = [candidates[i] for i in weighted_sample(candidates, weights, min(len(candidates), k * 4), rng)]
     offer: List[Dict[str, Any]] = []
@@ -516,8 +555,14 @@ def best_offer_index(offers: List[Dict[str, Any]]) -> int:
 # DECK BUILDING (server side: validation + auto-build at the deadline)
 # ==========================================
 
+def tower_default(commander: Dict[str, Any], tower: Optional[Dict[str, Any]]) -> bool:
+    """Command Tower is included automatically in decks with two or more colors."""
+    return bool(tower) and len([c for c in (commander.get('colorIdentity') or []) if c in COLORS]) >= 2
+
+
 def validate_deck(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict[int, Dict[str, Any]],
-                  keep_rounds: List[int], basics: Dict[str, int]) -> Dict[str, Any]:
+                  keep_rounds: List[int], basics: Dict[str, int], tower: Optional[Dict[str, Any]] = None,
+                  include_tower: bool = False) -> Dict[str, Any]:
     keep = []
     seen = set()
     for r in keep_rounds:
@@ -542,6 +587,10 @@ def validate_deck(settings: Dict[str, Any], commander: Dict[str, Any], picked: D
         if color not in BASIC_FOR_COLOR or color not in allowed_basics:
             raise DraftError(f'{BASIC_FOR_COLOR.get(color, color)} is outside your color identity')
         clean_basics[color] = count
+    if include_tower:
+        if not tower:
+            raise DraftError('Command Tower needs a commander with at least one color')
+        keep.append(dict(tower, round=-1))
     total = 1 + len(keep) + sum(clean_basics.values())
     if total != settings['deckSize']:
         raise DraftError(f'Deck has {total} cards, needs exactly {settings["deckSize"]}')
@@ -578,11 +627,8 @@ def apportion(count: int, weights: Dict[str, float]) -> Dict[str, int]:
 
 
 def recommended_lands(spells: List[Dict[str, Any]], deck_size: int) -> int:
-    """Frank Karsten's land formula, scaled from 60 cards and clamped to 30-50% of the deck."""
-    avg = sum(c.get('cmc') or 0 for c in spells) / len(spells) if spells else 3.0
-    ramp = sum(1 for c in spells if 'ramp' in (c.get('roles') or []) and (c.get('cmc') or 0) <= 3)
-    raw = (19.59 + 1.9 * avg) * deck_size / 60 - 0.28 * ramp
-    return int(round(max(deck_size * 0.3, min(deck_size * 0.5, raw))))
+    """39 lands per 99 non-commander cards (the user's rule), scaled: 23 at 60 cards, 39 at 100."""
+    return int(round(LANDS_PER_99 * (deck_size - 1) / 99))
 
 
 def basics_split(commander: Dict[str, Any], spells: List[Dict[str, Any]], count: int) -> Dict[str, int]:
@@ -602,10 +648,18 @@ def keep_score(card: Dict[str, Any]) -> float:
 
 
 def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict[int, Dict[str, Any]],
-               saved: Optional[Dict[str, Any]] = None) -> Tuple[List[int], Dict[str, int]]:
-    """A legal deck from the player's picks: their saved choices if any, adjusted to the exact size."""
+               saved: Optional[Dict[str, Any]] = None,
+               tower: Optional[Dict[str, Any]] = None) -> Tuple[List[int], Dict[str, int], bool]:
+    """A legal deck from the player's picks: their saved choices if any, adjusted to the exact size.
+
+    Returns (kept rounds, basics, include Command Tower).
+    """
     deck_size = settings['deckSize']
     identity = set(commander.get('colorIdentity') or []) | {'C'}
+    include_tower = tower_default(commander, tower)
+    if saved and saved.get('commandTower') is not None:
+        include_tower = bool(saved['commandTower']) and bool(tower)
+    extra = 1 if include_tower else 0
     if saved:
         keep = [int(r) for r in saved.get('keepRounds', []) if int(r) in picked]
         basics = {c: max(0, int(n)) for c, n in (saved.get('basics') or {}).items() if c in identity and int(n) > 0}
@@ -613,8 +667,8 @@ def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict
         keep = sorted(picked)
         spells = [picked[r] for r in keep if picked[r]['type'] != 'Land']
         lands = [r for r in keep if picked[r]['type'] == 'Land']
-        basics = basics_split(commander, spells, max(0, recommended_lands(spells, deck_size) - len(lands)))
-    total = 1 + len(keep) + sum(basics.values())
+        basics = basics_split(commander, spells, max(0, recommended_lands(spells, deck_size) - len(lands) - extra))
+    total = 1 + extra + len(keep) + sum(basics.values())
     # Too many cards: cut the weakest spells first (players expect to cut spells, not lands).
     while total > deck_size:
         spells_kept = [r for r in keep if picked[r]['type'] != 'Land']
@@ -633,7 +687,7 @@ def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict
         spells = [picked[r] for r in keep if picked[r]['type'] != 'Land']
         for c, n in basics_split(commander, spells, deck_size - total).items():
             basics[c] = basics.get(c, 0) + n
-    return sorted(keep), basics
+    return sorted(keep), basics, include_tower
 
 
 def deck_list_text(commander: Dict[str, Any], cards: List[Dict[str, Any]], basics: Dict[str, int]) -> str:
@@ -714,11 +768,13 @@ class DraftEngine:
         now = self.clock()
         meta_players = []
         for p, res in zip(players, results):
-            pool = {'spells': res['spells'], 'lands': res['lands'], 'typeWeights': res['typeWeights']}
+            pool = {'spells': res['spells'], 'lands': res['lands'], 'typeWeights': res['typeWeights'],
+                    'idealRampCmc': (res.get('targets') or {}).get('idealRampCmc', [])}
             self.store.set(self._k_pool(draft_id, p['id']), json.dumps(pool), ex=DRAFT_TTL)
             meta_players.append({
                 'id': p['id'], 'name': p.get('name') or 'Player', 'number': p.get('number'),
                 'commander': res['commander'], 'perks': p.get('perks', []), 'targets': res['targets'],
+                'commandTower': res.get('commandTower'),
             })
 
         meta = {
@@ -757,7 +813,8 @@ class DraftEngine:
         kind = self.round_kind(meta, r)
         k = meta['settings']['optionsPerRound']
         if kind == 'spell':
-            offer = generate_offer(pool.get('spells', []), used, offered_types, pool.get('typeWeights'), recs, k, rng)
+            offer = generate_offer(pool.get('spells', []), used, offered_types, pool.get('typeWeights'), recs, k, rng,
+                                   ideal_ramp=pool.get('idealRampCmc'))
         else:
             offer = generate_offer(pool.get('lands', []), used, {}, None, recs, k, rng)
         self.store.hsetnx(key, str(r), json.dumps(offer))
@@ -859,8 +916,9 @@ class DraftEngine:
                 continue
             picked = self._picked_cards(meta['id'], p['id'])
             saved_raw = self.store.get(self._k_build(meta['id'], p['id']))
-            keep, basics = auto_build(meta['settings'], p['commander'], picked, json.loads(saved_raw) if saved_raw else None)
-            self._store_deck(meta, p, picked, keep, basics, auto=True)
+            keep, basics, tower = auto_build(meta['settings'], p['commander'], picked,
+                                             json.loads(saved_raw) if saved_raw else None, p.get('commandTower'))
+            self._store_deck(meta, p, picked, keep, basics, auto=True, include_tower=tower)
         meta['buildFinalized'] = True
         self._save_meta(meta)
         return meta
@@ -915,7 +973,8 @@ class DraftEngine:
         }
         if me:
             state['you'] = {'id': me['id'], 'name': me['name'], 'commander': me['commander'],
-                            'perks': me.get('perks', []), 'targets': me.get('targets')}
+                            'perks': me.get('perks', []), 'targets': me.get('targets'),
+                            'commandTower': me.get('commandTower')}
             picks = self._picks(draft_id, me['id'])
             state['picks'] = {str(k): {'index': v[0], 'auto': v[1]} for k, v in picks.items()}
             if drafting:
@@ -958,7 +1017,8 @@ class DraftEngine:
         state['pickAccepted'] = accepted
         return state
 
-    def save_build(self, draft_id: str, player_id: str, keep_rounds: List[int], basics: Dict[str, int]) -> Dict[str, Any]:
+    def save_build(self, draft_id: str, player_id: str, keep_rounds: List[int], basics: Dict[str, int],
+                   command_tower: Optional[bool] = None) -> Dict[str, Any]:
         """Autosave of the deck builder, used if the build timer runs out before the player finishes."""
         meta = self._maybe_advance(self._load_meta(draft_id))
         if not self._player(meta, player_id):
@@ -966,12 +1026,15 @@ class DraftEngine:
         if meta['phase'] != 'building' or meta.get('buildFinalized'):
             return {'saved': False}
         clean = {'keepRounds': [int(r) for r in keep_rounds][:200],
-                 'basics': {str(c): max(0, min(99, int(n))) for c, n in (basics or {}).items() if c in BASIC_FOR_COLOR}}
+                 'basics': {str(c): max(0, min(99, int(n))) for c, n in (basics or {}).items() if c in BASIC_FOR_COLOR},
+                 'commandTower': None if command_tower is None else bool(command_tower)}
         self.store.set(self._k_build(draft_id, player_id), json.dumps(clean), ex=DRAFT_TTL)
         return {'saved': True}
 
-    def _store_deck(self, meta, me, picked, keep_rounds, basics, auto=False, deck_name=None) -> Dict[str, Any]:
-        result = validate_deck(meta['settings'], me['commander'], picked, keep_rounds, basics)
+    def _store_deck(self, meta, me, picked, keep_rounds, basics, auto=False, deck_name=None,
+                    include_tower=False) -> Dict[str, Any]:
+        result = validate_deck(meta['settings'], me['commander'], picked, keep_rounds, basics,
+                               me.get('commandTower'), include_tower)
         existing = self.store.get(self._k_deck(meta['id'], me['id']))
         code = json.loads(existing)['code'] if existing else _code(8)
         keep_set = {int(x) for x in keep_rounds}
@@ -990,7 +1053,7 @@ class DraftEngine:
         return deck
 
     def finalize(self, draft_id: str, player_id: str, keep_rounds: List[int], basics: Dict[str, int],
-                 deck_name: Optional[str] = None) -> Dict[str, Any]:
+                 deck_name: Optional[str] = None, command_tower: Optional[bool] = None) -> Dict[str, Any]:
         meta = self._maybe_advance(self._load_meta(draft_id))
         me = self._player(meta, player_id)
         if not me:
@@ -1004,7 +1067,8 @@ class DraftEngine:
                 return json.loads(existing)   # time ran out: the auto-built deck stands
             raise DraftError('Deck building time is over', 409)
         picked = self._picked_cards(draft_id, player_id)
-        return self._store_deck(meta, me, picked, keep_rounds, basics, deck_name=deck_name)
+        include_tower = tower_default(me['commander'], me.get('commandTower')) if command_tower is None else bool(command_tower)
+        return self._store_deck(meta, me, picked, keep_rounds, basics, deck_name=deck_name, include_tower=include_tower)
 
     def get_shared_deck(self, code: str) -> Dict[str, Any]:
         raw = self.store.get(self._k_share(code.upper()))

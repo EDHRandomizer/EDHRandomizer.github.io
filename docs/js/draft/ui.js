@@ -1,6 +1,9 @@
 // Shared DOM helpers for the draft pages.
 import { parseManaCost } from './deckMath.js';
 
+// Prices are hidden everywhere for now (kept for possible special "$$$" rounds later).
+export const SHOW_PRICES = false;
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 

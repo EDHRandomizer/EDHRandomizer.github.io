@@ -134,10 +134,11 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
                                            int(body.get('round', -1)), int(body.get('index', -1)))
         if method == 'POST' and parts == ['save-build']:
             return 200, engine.save_build(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
-                                          body.get('keepRounds') or [], body.get('basics') or {})
+                                          body.get('keepRounds') or [], body.get('basics') or {}, body.get('commandTower'))
         if method == 'POST' and parts == ['finalize']:
             return 200, engine.finalize(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
-                                        body.get('keepRounds') or [], body.get('basics') or {}, body.get('name'))
+                                        body.get('keepRounds') or [], body.get('basics') or {}, body.get('name'),
+                                        body.get('commandTower'))
         if method == 'GET' and len(parts) == 2 and parts[0] == 'deck':
             return 200, engine.get_shared_deck(parts[1])
         if method == 'GET' and parts == ['health']:

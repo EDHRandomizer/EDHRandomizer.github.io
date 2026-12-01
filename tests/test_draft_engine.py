@@ -376,6 +376,60 @@ def test_save_build_outside_building_is_ignored(setup):
 
 # ---------- auto build ----------
 
+TOWER = fake_card('Command Tower', 'Land', 0, ci=())
+
+
+def test_command_tower_defaults_on_for_two_colors_and_counts_toward_size():
+    picked = picked_cards(40, 4)
+    keep, basics, tower = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W']}, picked, tower=TOWER)
+    assert tower and 2 + len(keep) + sum(basics.values()) == 60
+    lands = sum(1 for r in keep if picked[r]['type'] == 'Land') + sum(basics.values()) + 1
+    assert lands == 23                                   # 39 per 100, scaled to 60 cards
+    res = validate_deck({'deckSize': 5}, {'colorIdentity': ['G', 'W']}, {0: fake_card('A')}, [0], {'G': 2}, TOWER, True)
+    assert [c['name'] for c in res['cards']] == ['A', 'Command Tower']
+
+
+def test_command_tower_is_optional_for_mono_color_and_impossible_for_colorless():
+    picked = picked_cards(30)
+    assert auto_build({'deckSize': 60}, {'colorIdentity': ['G']}, picked, tower=TOWER)[2] is False
+    assert auto_build({'deckSize': 60}, {'colorIdentity': ['G']}, picked, {'keepRounds': [], 'basics': {}, 'commandTower': True}, tower=TOWER)[2] is True
+    with pytest.raises(DraftError, match='Command Tower'):
+        validate_deck({'deckSize': 3}, {'colorIdentity': []}, {0: fake_card('A')}, [0], {}, None, True)
+
+
+def test_land_recommendation_is_39_per_100():
+    from api.draft_engine import recommended_lands
+    assert [recommended_lands([], n) for n in (60, 80, 100)] == [23, 31, 39]
+
+
+def test_ideal_ramp_costs_follow_commander_cost():
+    from api.draft_engine import ideal_ramp_cmcs
+    assert ideal_ramp_cmcs(2) == [] and ideal_ramp_cmcs(4) == [2] and ideal_ramp_cmcs(6) == [2]
+    assert ideal_ramp_cmcs(3) == [1, 3] and ideal_ramp_cmcs(5) == [1, 3]
+
+
+def test_offers_favor_ramp_that_curves_into_the_commander():
+    pool = [fake_card(f'r2-{i}', 'Artifact', cmc=2, roles=['ramp']) for i in range(50)] + \
+           [fake_card(f'r3-{i}', 'Artifact', cmc=3, roles=['ramp']) for i in range(50)]
+
+    def share_two_drops(ideal):
+        hits = total = 0
+        for seed in range(300):
+            for c in generate_offer(pool, set(), {}, None, None, 3, random.Random(seed), ideal_ramp=ideal):
+                hits += c['cmc'] == 2
+                total += 1
+        return hits / total
+
+    assert share_two_drops([2]) > share_two_drops(None) + 0.05
+
+
+def test_sol_ring_counts_as_a_game_changer():
+    from api.draft_engine import EXTRA_GAME_CHANGERS, normalize_settings
+    assert 'Sol Ring' in EXTRA_GAME_CHANGERS
+    s = normalize_settings({})
+    assert s['bracket'] == 2 and s['landRounds'] == 10 and s['includeGameChangers'] is False
+
+
 def picked_cards(n_spells, n_lands=0):
     picked = {i: dict(fake_card(f's{i}', syn=i / 100), round=i) for i in range(n_spells)}
     for j in range(n_lands):
@@ -385,21 +439,22 @@ def picked_cards(n_spells, n_lands=0):
 
 def test_auto_build_cuts_lowest_synergy_spells_when_over():
     picked = picked_cards(40, 6)
-    keep, basics = auto_build({'deckSize': 60}, {'colorIdentity': ['G']}, picked)
-    assert 1 + len(keep) + sum(basics.values()) == 60
+    keep, basics, tower = auto_build({'deckSize': 60}, {'colorIdentity': ['G']}, picked)
+    assert 1 + len(keep) + sum(basics.values()) == 60 and tower is False
     assert 0 not in keep and 39 in keep          # s0 has the lowest synergy
     assert all(r in keep for r in range(40, 46))  # nonbasic lands are never cut first
 
 
 def test_auto_build_fills_with_basics_when_under():
-    keep, basics = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W'], 'manaCost': '{G}{W}'}, picked_cards(10))
-    assert len(keep) == 10 and sum(basics.values()) == 49 and set(basics) <= {'G', 'W'}
+    keep, basics, tower = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W'], 'manaCost': '{G}{W}'}, picked_cards(10),
+                                     tower=TOWER)
+    assert tower is True and len(keep) == 10 and sum(basics.values()) == 48 and set(basics) <= {'G', 'W'}
 
 
 def test_auto_build_respects_saved_choices_and_fixes_size():
     picked = picked_cards(30)
-    keep, basics = auto_build({'deckSize': 40}, {'colorIdentity': ['G']}, picked,
-                              {'keepRounds': list(range(20)), 'basics': {'G': 25, 'U': 3}})
+    keep, basics, _ = auto_build({'deckSize': 40}, {'colorIdentity': ['G']}, picked,
+                                 {'keepRounds': list(range(20)), 'basics': {'G': 25, 'U': 3}})
     assert 1 + len(keep) + sum(basics.values()) == 40 and 'U' not in basics
 
 

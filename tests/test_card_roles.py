@@ -41,6 +41,9 @@ EXPECTED = {
     'Elvish Mystic': ['ramp'], 'Birds of Paradise': ['ramp'], 'Rampant Growth': ['ramp'], 'Cultivate': ['ramp'],
     "Kodama's Reach": ['ramp'], 'Three Visits': ['ramp'], "Nature's Lore": ['ramp'], 'Smothering Tithe': ['ramp'],
     'Burgeoning': ['ramp'], 'Exploration': ['ramp'], "Wayfarer's Bauble": ['ramp'],
+    # Treasure: recurring makers are ramp, one-time 1-2 Treasures are not
+    'Captain Lannery Storm': ['ramp'], 'Black Market Tycoon': ['ramp'], 'Goldspan Dragon': ['ramp'],
+    'Brazen Freebooter': [], 'Corsair Captain': [], 'Common Crook': [],
     # --- removal (bounce counts) and wipes
     'Swords to Plowshares': ['removal'], 'Chaos Warp': ['removal'], 'Beast Within': ['removal'],
     'Unsummon': ['removal'], 'Into the Roil': ['removal'], 'Ravenous Chupacabra': ['removal'],
@@ -105,3 +108,11 @@ def test_tutors_and_counterspells_count_toward_nothing():
 def test_bounce_is_removal_and_wipes_are_wipes():
     assert classify_roles({'spot-removal'}, "Return target nonland permanent to its owner's hand.", 'Instant') == ['removal']
     assert classify_roles({'board-wipe'}, 'Destroy all creatures.', 'Sorcery') == ['wipe']
+
+
+def test_one_time_treasure_makers_are_not_ramp():
+    assert classify_roles({'ramp'}, 'When this creature enters, create a Treasure token.', 'Creature — Pirate') == []
+    tithe = "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token."
+    assert classify_roles({'ramp'}, tithe, 'Enchantment') == ['ramp']
+    assert classify_roles({'ramp'}, '{T}: Create a Treasure token.', 'Creature') == ['ramp']
+    assert classify_roles({'ramp'}, 'When this enters, create X Treasure tokens.', 'Creature') == ['ramp']

@@ -6,7 +6,7 @@ import {
 } from './deckMath.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation } from './tips.js';
 import {
-    $, attachPreview, colorPipsHtml, curveChart, el, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
+    $, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     scaledCurve, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
@@ -190,18 +190,18 @@ function essentialsPanel(cards, progress) {
     const s = S.server;
     const targets = s.you.targets;
     if (!targets?.essentials) return null;
-    const status = essentialStatus(cards, targets, progress);
+    const status = essentialStatus(cards, targets, progress).filter((row) => !row.hidden || row.status === 'toomany');
     return el('section', { class: 'essentials', 'aria-label': 'Deck essentials' },
         el('div', { class: 'panel-title' }, 'Deck essentials',
             el('span', { class: 'info-dot', 'data-tip': 'Every Commander deck needs these. Targets come from EDHREC\'s average deck for your commander, scaled to your deck size. Hover a row for details.' }, 'i')),
         status.map((row) => {
             const essential = ESSENTIALS.find((e) => e.key === row.key);
             const pct = row.target ? Math.min(100, (row.have / row.target) * 100) : 100;
-            const tip = targetExplanation(essential, targets.essentials[row.key], s.you.commander.name, s.settings.deckSize);
+            const tip = targetExplanation(essential, targets.essentials[row.key], s.you.commander.name, s.settings.deckSize, targets.bracketLabel);
             return el('div', { class: `ess-row ess-${row.status}`, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
                 el('span', { class: `ess-icon ess-icon-${row.key}`, 'aria-hidden': 'true' }),
                 el('span', { class: 'ess-label' }, row.label),
-                el('span', { class: 'ess-count' }, el('strong', {}, String(row.have)), ` / ${row.target}`),
+                el('span', { class: 'ess-count' }, el('strong', {}, String(row.have)), row.status === 'toomany' ? ' · too many' : ` / ${row.target}`),
                 el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${pct}%` } })));
         }));
 }
@@ -237,15 +237,55 @@ function renderPlayersStrip(host, players, mode) {
 // ======================================================================
 // DRAFT VIEW
 // ======================================================================
+// Draft layouts: 'cards' (big offers, deck list on the side) or 'deck' (your picks as a
+// mana curve in the middle, offers in a strip above, essentials along the bottom).
+const LAYOUT_KEY = 'edh_draft_layout';
+const draftLayout = () => (localStorage.getItem(LAYOUT_KEY) === 'deck' ? 'deck' : 'cards');
+
+function setDraftLayout(layout) {
+    localStorage.setItem(LAYOUT_KEY, layout);
+    const root = $('.draft-layout');
+    if (!root) return;
+    root.classList.toggle('layout-deck', layout === 'deck');
+    $('#layout-toggle').textContent = layout === 'deck' ? 'Card view' : 'Deck view';
+    $('#layout-toggle').setAttribute('aria-pressed', String(layout === 'deck'));
+    renderSidebar();
+    if (S.renderedRound >= 0 && S.server.offers) { const r = S.renderedRound; renderOffers(S.server.offers, r); const pick = S.server.picks?.[r]; if (pick) markPicked(pick.index, pick.auto); }
+}
+
+/** The deck-view board: picks so far as stacks by mana value, lands last. */
+function renderBoard() {
+    const board = $('#deck-board');
+    if (!board || draftLayout() !== 'deck') return;
+    const pool = currentPool();
+    const cols = new Map();
+    for (const c of pool) {
+        const key = isLand(c) ? 'Lands' : `${Math.min(7, Math.floor(c.cmc || 0)) === 7 ? '7+' : Math.floor(c.cmc || 0)}`;
+        if (!cols.has(key)) cols.set(key, []);
+        cols.get(key).push(c);
+    }
+    const order = [...cols.keys()].sort((a, b) => (a === 'Lands') - (b === 'Lands') || parseInt(a, 10) - parseInt(b, 10));
+    board.replaceChildren(...(pool.length ? order.map((key) => el('section', { class: 'deck-col' },
+        el('h3', {}, key === 'Lands' ? 'Lands' : `${key} mana`, el('span', { class: 'count' }, String(cols.get(key).length))),
+        el('div', { class: 'stack' }, cols.get(key).map((c) => {
+            const item = el('div', { class: 'stack-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
+            attachPreview(item, c);
+            return item;
+        })))) : [el('p', { class: 'muted board-empty' }, 'Your deck builds up here as you pick, sorted by mana value.')]));
+}
+
 function mountDraft() {
     S.view = 'draft';
     S.renderedRound = -1;
     const s = S.server;
-    app.replaceChildren(el('div', { class: 'draft-layout' },
+    app.replaceChildren(el('div', { class: `draft-layout ${draftLayout() === 'deck' ? 'layout-deck' : ''}` },
         el('header', { class: 'topbar' },
             el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info', id: 'round-info' }),
             el('div', { class: 'timer-text', id: 'timer-text', hidden: !s.settings.pickSeconds, role: 'timer', 'aria-live': 'off' }),
+            el('button', { class: 'btn layout-toggle', id: 'layout-toggle', type: 'button', 'aria-pressed': String(draftLayout() === 'deck'),
+                title: 'Switch between big cards and seeing your deck as a mana curve',
+                onclick: () => setDraftLayout(draftLayout() === 'deck' ? 'cards' : 'deck') }, draftLayout() === 'deck' ? 'Card view' : 'Deck view'),
             el('div', { class: 'players-strip', id: 'players-strip' })),
         el('div', { class: 'timer', id: 'timer', hidden: !s.settings.pickSeconds },
             el('div', { class: 'timer-fill', id: 'timer-fill' })),
@@ -254,6 +294,7 @@ function mountDraft() {
             el('div', { class: 'tip-banner', id: 'tip-banner', hidden: true, role: 'status' }),
             el('div', { class: 'offers', id: 'offers' }),
             el('div', { class: 'stage-foot', id: 'stage-foot' })),
+        el('section', { class: 'deck-board deck-columns', id: 'deck-board', 'aria-label': 'Your deck so far' }),
         el('aside', { class: 'sidebar', id: 'sidebar' })));
     renderSidebar();
     requestAnimationFrame(tickTimer);
@@ -295,14 +336,17 @@ function rarityClass(card) {
 }
 
 function cardBadges(card, chips) {
-    const badges = chips.map((chip) => el('span', {
-        class: `badge role role-${chip.key} ${chip.status}`,
-        title: chip.status === 'plenty' ? `You already have ${chip.have} (typical ~${chip.target})`
-            : chip.status === 'need' ? `You're short: ${chip.have} of ~${chip.target}` : `${chip.have} of ~${chip.target} so far`,
-    }, chip.label));
+    const chipTitle = (chip) => ({
+        plenty: `You already have ${chip.have} (typical ~${chip.target})`,
+        need: `You're short: ${chip.have} of ~${chip.target}`,
+        toomany: `You already have ${chip.have} board wipes; most decks like yours run ~${chip.target}`,
+        good: 'Ramp at this cost lets you cast your commander a turn early',
+        warn: `You already have ${chip.have} cards at this mana value (~${chip.target} typical by now)`,
+    }[chip.status] || `${chip.have} of ~${chip.target} so far`);
+    const badges = chips.map((chip) => el('span', { class: `badge role role-${chip.key} ${chip.status}`, title: chipTitle(chip) }, chip.label));
     if ((card.synergy || 0) >= 0.2) badges.push(el('span', { class: 'badge synergy', title: 'EDHREC synergy with your commander' }, `+${Math.round(card.synergy * 100)}% synergy`));
     else if ((card.inclusionRate || 0) >= 0.25) badges.push(el('span', { class: 'badge staple', title: 'Share of decks with this commander that play it' }, `In ${Math.round(card.inclusionRate * 100)}% of decks`));
-    const price = formatPrice(card.price);
+    const price = SHOW_PRICES ? formatPrice(card.price) : '';
     if (price) badges.push(el('span', { class: `badge price ${Number(card.price) >= 10 ? 'pricey' : ''}` }, price));
     if (card.source === 'scryfall') badges.push(el('span', { class: 'badge wild', title: 'Popular card in your colors that isn\'t on your commander\'s EDHREC page' }, 'Wildcard'));
     return badges;
@@ -314,7 +358,8 @@ function renderOffers(offers, round) {
     const pool = currentPool();
     const progress = spellProgress();
     const isLandRound = s.roundKind === 'land';
-    const tip = isLandRound ? null : pickTip({ pool, offers, targets: s.you.targets, round, spellRounds: s.settings.spellRounds });
+    const tip = isLandRound ? null : pickTip({ pool, offers, targets: s.you.targets, round, spellRounds: s.settings.spellRounds,
+        commanderName: s.you.commander.name.split(',')[0] });
     const host = $('#offers');
     host.classList.remove('waiting');
     host.dataset.autoNotified = '';
@@ -324,7 +369,7 @@ function renderOffers(offers, round) {
             class: 'flip-btn', type: 'button', title: 'Show other face', 'aria-label': `Show other face of ${card.name}`,
             onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('.offer').classList.toggle('flipped'); },
         }, '⟲') : null;
-        return el('button', {
+        const offerBtn = el('button', {
             class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
             'aria-label': `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? ', suggested' : ''}`,
             onclick: () => pickCard(i, round),
@@ -335,6 +380,8 @@ function renderOffers(offers, round) {
             card.imageBack ? el('img', { class: 'face back', src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null),
         el('div', { class: 'offer-meta' }, ...cardBadges(card, chips)),
         el('span', { class: 'offer-key', 'aria-hidden': 'true' }, String(i + 1)), flip);
+        if (draftLayout() === 'deck') attachPreview(offerBtn, card);
+        return offerBtn;
     }));
     $('#stage-banner').innerHTML = `<span>${isLandRound ? 'Choose a land for your mana base' : 'Choose a card for your deck'}</span>`;
     const banner = $('#tip-banner');
@@ -476,6 +523,7 @@ function tickTimer() {
 function renderSidebar(flashNewest = false) {
     const side = $('#sidebar');
     if (!side) return;
+    renderBoard();
     const s = S.server;
     const pool = currentPool();
     side.dataset.count = String(pool.length);
@@ -509,21 +557,29 @@ function renderSidebar(flashNewest = false) {
 // ======================================================================
 // BUILD VIEW (timed)
 // ======================================================================
+/** Command Tower: automatic in 2+ color decks, optional in mono-color, impossible in colorless. */
+const towerCard = () => S.server?.you?.commandTower || null;
+const towerDefault = () => !!towerCard() && identityColors().filter((c) => c !== 'C').length >= 2;
+
 function initBuildState() {
     const s = S.server;
     const pool = currentPool();
     const prev = s.deck;
     const saved = s.savedBuild;
     if (prev) {
-        S.build = { cut: new Set(prev.cut.map((c) => c.round)), basics: { ...prev.basics } };
+        S.build = { cut: new Set(prev.cut.map((c) => c.round)), basics: { ...prev.basics },
+            tower: prev.cards.some((c) => c.name === 'Command Tower') };
     } else if (saved) {
         // Restore an autosave (page reload, crash, switched device).
         const keep = new Set(saved.keepRounds);
-        S.build = { cut: new Set(pool.filter((c) => !keep.has(c.round)).map((c) => c.round)), basics: { ...saved.basics } };
+        S.build = { cut: new Set(pool.filter((c) => !keep.has(c.round)).map((c) => c.round)), basics: { ...saved.basics },
+            tower: saved.commandTower ?? towerDefault() };
     } else {
+        const tower = towerDefault();
         const spells = pool.filter((c) => !isLand(c));
-        const basics = recommendBasics({ commander: s.you.commander, spells, nonbasicLands: pool.filter(isLand), deckSize: s.settings.deckSize }).basics;
-        S.build = { cut: new Set(), basics };
+        const nonbasics = [...pool.filter(isLand), ...(tower ? [towerCard()] : [])];
+        const basics = recommendBasics({ commander: s.you.commander, spells, nonbasicLands: nonbasics, deckSize: s.settings.deckSize }).basics;
+        S.build = { cut: new Set(), basics, tower };
     }
 }
 
@@ -532,12 +588,13 @@ function buildNumbers() {
     const pool = currentPool();
     const kept = pool.filter((c) => !S.build.cut.has(c.round));
     const keptSpells = kept.filter((c) => !isLand(c));
-    const keptLands = kept.filter(isLand);
+    const tower = S.build.tower && towerCard() ? towerCard() : null;
+    const keptLands = [...kept.filter(isLand), ...(tower ? [tower] : [])];   // nonbasic lands, tower included
     const basicsCount = Object.values(S.build.basics).reduce((a, b) => a + (b || 0), 0);
-    const total = 1 + kept.length + basicsCount;
+    const total = 1 + kept.length + (tower ? 1 : 0) + basicsCount;
     const rec = recommendedLandCount(keptSpells, s.settings.deckSize);
     return { pool, kept, keptSpells, keptLands, basicsCount, total, diff: total - s.settings.deckSize, rec,
-        landsTotal: keptLands.length + basicsCount };
+        landsTotal: keptLands.length + basicsCount, tower };
 }
 
 function identityColors() {
@@ -594,11 +651,11 @@ function changed() {
 async function saveBuild() {
     if (S.view !== 'build' || buildLocked()) return;
     const n = buildNumbers();
-    const payload = { keepRounds: n.kept.map((c) => c.round), basics: S.build.basics };
+    const payload = { keepRounds: n.kept.map((c) => c.round), basics: S.build.basics, commandTower: !!S.build.tower };
     const key = JSON.stringify(payload);
     if (key === S.lastSaved) return;
     try {
-        await draftApi.saveBuild(S.draftId, S.playerId, payload.keepRounds, payload.basics);
+        await draftApi.saveBuild(S.draftId, S.playerId, payload.keepRounds, payload.basics, payload.commandTower);
         S.lastSaved = key;
     } catch {
         S.saveTimer = setTimeout(saveBuild, 1500);   // retry quietly
@@ -699,6 +756,10 @@ function renderBuildSide() {
                     el('div', {}, 'Recommended: ', el('strong', {}, String(n.rec.lands))),
                     el('div', { class: 'muted small' }, `Avg mana value ${n.rec.avgManaValue.toFixed(2)} · ${n.rec.rampCount} ramp`)),
                 stepper(n.landsTotal, (v) => setLandTarget(v), 'Total lands', Math.max(n.keptLands.length, 0))),
+            towerCard() ? el('label', { class: 'tower-row', title: 'Command Tower taps for any color in your commander\'s identity. It counts as one of your lands.' },
+                el('input', { type: 'checkbox', checked: !!S.build.tower, onchange: (e) => toggleTower(e.target.checked) }),
+                el('span', {}, 'Command Tower'),
+                el('span', { class: 'muted small' }, towerDefault() ? 'auto-included for 2+ colors' : 'optional')) : null,
             el('div', { class: 'basics' }, basicsRows),
             el('button', { class: 'btn btn-wide', type: 'button', onclick: () => setLandTarget(n.rec.lands) }, `Use recommended (${n.rec.lands} lands)`),
             sourceBars),
@@ -717,6 +778,21 @@ function stepper(value, onChange, label, min = 0) {
         el('button', { type: 'button', 'aria-label': `Decrease ${label}`, onclick: () => guard(Math.max(min, value - 1)) }, '−'),
         input,
         el('button', { type: 'button', 'aria-label': `Increase ${label}`, onclick: () => guard(Math.min(99, value + 1)) }, '+'));
+}
+
+/** Add or remove Command Tower; one basic makes room for it (or fills its slot) so the size stays put. */
+function toggleTower(on) {
+    if (buildLocked() || !towerCard() || !!S.build.tower === on) return;
+    S.build.tower = on;
+    const colors = Object.keys(S.build.basics).filter((c) => S.build.basics[c] > 0);
+    if (on && colors.length) {
+        const biggest = colors.reduce((a, b) => (S.build.basics[a] >= S.build.basics[b] ? a : b));
+        S.build.basics[biggest] -= 1;
+    } else if (!on) {
+        const main = identityColors()[0];
+        S.build.basics[main] = (S.build.basics[main] || 0) + 1;
+    }
+    changed();
 }
 
 /** Set the total land count; basics get re-split by color. */
@@ -766,7 +842,7 @@ async function finishDeck() {
     btn.textContent = 'Saving…';
     try {
         const keep = n.kept.map((c) => c.round);
-        const deck = await draftApi.finalize(S.draftId, S.playerId, keep, S.build.basics);
+        const deck = await draftApi.finalize(S.draftId, S.playerId, keep, S.build.basics, !!S.build.tower);
         S.server.deck = deck;
         S.editing = false;
         toast(deck.autoBuilt ? 'Time ran out: your deck was finished automatically.' : 'Deck saved!', deck.autoBuilt ? 'warn' : 'gold');
