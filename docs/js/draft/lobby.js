@@ -1,0 +1,765 @@
+// Everything before the first pick: home -> lobby -> perks -> commander -> launch.
+// Playing alone is a lobby with one player, so solo and multiplayer share every step.
+import { draftApi } from './api.js';
+import { sessionApi } from './sessionApi.js';
+import { $, colorPipsHtml, copyText, el, manaSymbolUrl, toast } from './ui.js';
+
+const POLL_MS = 1500;
+const MAX_PLAYERS = 8;
+const COLORS = ['W', 'U', 'B', 'R', 'G'];
+const COLOR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+const NAME_KEY = 'edh_draft_name';
+const LAST_GAME_KEY = 'edh_last_game';
+
+const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 10, buildSeconds: 60, bracket: 2,
+    includeGameChangers: false, adaptive: true };
+const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
+const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;
+
+const L = {
+    app: null, code: '', playerId: '', session: null, view: null, pollTimer: null, failures: 0,
+    onDraft: null, busy: false, selected: null, colors: new Set(), generating: false, genError: false, launching: false,
+    settingsTimer: null, spellsTouched: false, healthChecked: false,
+};
+
+// ---------- seats (which player you are in which game) ----------
+const seatKey = (code) => `edh_session_${code}`;
+export function seatFor(code) {
+    try { return JSON.parse(localStorage.getItem(seatKey(code)) || 'null')?.playerId || ''; } catch { return ''; }
+}
+function rememberSeat(code, playerId) {
+    localStorage.setItem(seatKey(code), JSON.stringify({ playerId, timestamp: Date.now() }));
+    localStorage.setItem(LAST_GAME_KEY, code);
+}
+
+function setGameUrl(code) {
+    const url = new URL(location.href);
+    const api = url.searchParams.get('api');
+    url.search = '';
+    if (code) url.searchParams.set('game', code);
+    if (api) url.searchParams.set('api', api);
+    history.replaceState(null, '', url);
+}
+
+export function gameLink(code) {
+    const url = new URL('draft.html', location.href);
+    url.search = `?game=${code}`;
+    const api = new URLSearchParams(location.search).get('api');
+    if (api) url.searchParams.set('api', api);
+    return url.toString();
+}
+
+// ---------- entry ----------
+export function startLobby(app, { code, onDraft }) {
+    L.app = app;
+    L.onDraft = onDraft;
+    if (code) enterGame(code.toUpperCase());
+    else renderHome();
+}
+
+async function enterGame(code, playerId = seatFor(code)) {
+    L.code = code;
+    setGameUrl(code);
+    if (!playerId) { renderJoin(code); return; }
+    L.app.replaceChildren(loading('Joining the game…'));
+    try {
+        const res = await sessionApi.rejoin(code, playerId);
+        L.playerId = playerId;
+        rememberSeat(code, playerId);
+        apply(res.sessionData);
+        schedulePoll();
+    } catch (e) {
+        if (e.status === 404 && /player/i.test(e.message)) renderJoin(code);
+        else if (e.status === 404) renderMissing(code);
+        else renderJoin(code, e.message);
+    }
+}
+
+function loading(text) {
+    return el('div', { class: 'center-screen' }, el('div', { class: 'spinner' }), el('p', {}, text));
+}
+
+function brandBar(...right) {
+    return el('header', { class: 'topbar flow-topbar' },
+        el('a', { class: 'brand', href: 'draft.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+        el('div', { class: 'topbar-spacer' }), ...right);
+}
+
+function steps(active) {
+    const names = ['Lobby', 'Perks', 'Commander', 'Draft', 'Build'];
+    return el('ol', { class: 'flow-steps', 'aria-label': 'Game progress' }, names.map((n, i) =>
+        el('li', { class: `${i === active ? 'active' : ''} ${i < active ? 'done' : ''}`, 'aria-current': i === active ? 'step' : null },
+            el('span', { class: 'step-num' }, i < active ? '✓' : String(i + 1)), n)));
+}
+
+const nameValue = () => (localStorage.getItem(NAME_KEY) || '').slice(0, 20);
+function nameInput(id) {
+    return el('input', { id, type: 'text', maxlength: 20, placeholder: 'Your name', value: nameValue(), autocomplete: 'nickname',
+        oninput: (e) => localStorage.setItem(NAME_KEY, e.target.value.trim()) });
+}
+
+// ======================================================================
+// HOME
+// ======================================================================
+function renderHome(error = '') {
+    stopPoll();
+    L.view = 'home';
+    document.title = 'Arena Draft · EDH Randomizer';
+    const last = localStorage.getItem(LAST_GAME_KEY);
+    const codeInput = el('input', { id: 'join-code', type: 'text', maxlength: 5, placeholder: 'ABCDE', autocomplete: 'off',
+        'aria-label': 'Game code', class: 'code-input', oninput: (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); } });
+    const createBtn = el('button', { class: 'btn btn-gold btn-big', id: 'create-game', type: 'button', onclick: createGame }, 'Create game');
+    const joinBtn = el('button', { class: 'btn btn-big', id: 'join-game', type: 'button', onclick: () => joinGame(codeInput.value) }, 'Join');
+    codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(codeInput.value); });
+
+    L.app.replaceChildren(el('div', { class: 'flow home' },
+        brandBar(),
+        el('main', { class: 'home-main' },
+            el('section', { class: 'home-hero' },
+                el('h1', {}, 'Draft a Commander deck, one pick at a time'),
+                el('p', { class: 'muted' }, 'Roll perks, get a random commander, then build your deck from three-card offers. Play alone or send the link to friends: everyone drafts at the same time.')),
+            error ? el('div', { class: 'notice error', role: 'alert' }, error) : null,
+            el('div', { class: 'home-name' }, el('label', { for: 'home-name' }, 'Your name'), nameInput('home-name')),
+            el('div', { class: 'home-cards' },
+                el('section', { class: 'home-card' },
+                    el('h2', {}, 'New game'),
+                    el('p', { class: 'muted' }, 'You set the rules and share the link. Want to play alone? Just press Start in the lobby.'),
+                    createBtn),
+                el('section', { class: 'home-card' },
+                    el('h2', {}, 'Join a game'),
+                    el('p', { class: 'muted' }, 'Enter the 5-letter code from the host\'s link.'),
+                    el('div', { class: 'join-row' }, codeInput, joinBtn))),
+            last && seatFor(last) ? el('p', { class: 'home-resume' }, el('a', { href: gameLink(last) }, `Return to your last game (${last}) →`)) : null,
+            el('ol', { class: 'home-how' },
+                howStep('🎲', 'Perks', 'Everyone rolls perks that bend the rules for them.'),
+                howStep('👑', 'Commander', 'Pick one of a few random commanders.'),
+                howStep('🃏', 'Draft', 'Take one of three cards every round, in sync with the table.'),
+                howStep('🛠', 'Build', 'Cut to size, add basics, share your deck.')))));
+    (nameValue() ? createBtn : $('#home-name')).focus();
+}
+
+function howStep(icon, title, text) {
+    return el('li', {}, el('span', { class: 'how-icon', 'aria-hidden': 'true' }, icon), el('strong', {}, title), el('span', { class: 'muted' }, text));
+}
+
+async function createGame() {
+    if (L.busy) return;
+    L.busy = true;
+    const btn = $('#create-game');
+    btn.disabled = true;
+    btn.textContent = 'Creating…';
+    try {
+        const res = await sessionApi.create(nameValue() || 'Player 1', { perksCount: 3, avatarMode: false, draft: DRAFT_DEFAULTS });
+        L.code = res.sessionCode;
+        L.playerId = res.playerId;
+        rememberSeat(L.code, L.playerId);
+        setGameUrl(L.code);
+        apply(res.sessionData);
+        schedulePoll();
+    } catch (e) {
+        toast(e.message || 'Could not create a game', 'error', 5000);
+        btn.disabled = false;
+        btn.textContent = 'Create game';
+    } finally {
+        L.busy = false;
+    }
+}
+
+async function joinGame(raw) {
+    const code = (raw || '').trim().toUpperCase();
+    if (code.length !== 5) { toast('Game codes are 5 letters and numbers', 'warn'); return; }
+    if (seatFor(code)) { enterGame(code); return; }
+    if (L.busy) return;
+    L.busy = true;
+    try {
+        const res = await sessionApi.join(code, nameValue());
+        L.code = code;
+        L.playerId = res.playerId;
+        rememberSeat(code, res.playerId);
+        setGameUrl(code);
+        apply(res.sessionData);
+        schedulePoll();
+    } catch (e) {
+        if (L.view === 'join') renderJoin(code, e.message);
+        else toast(e.status === 404 ? `No game with code ${code}` : e.message, 'error', 5000);
+    } finally {
+        L.busy = false;
+    }
+}
+
+function renderJoin(code, error = '') {
+    stopPoll();
+    L.view = 'join';
+    L.code = code;
+    const btn = el('button', { class: 'btn btn-gold btn-big', id: 'join-confirm', type: 'button', onclick: () => joinGame(code) }, 'Join game');
+    const input = nameInput('join-name');
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(code); });
+    L.app.replaceChildren(el('div', { class: 'flow' }, brandBar(),
+        el('main', { class: 'center-screen join-screen' },
+            el('div', { class: 'code-badge large' }, code),
+            el('h1', {}, 'Join this game'),
+            error ? el('div', { class: 'notice error', role: 'alert' }, error) : null,
+            el('div', { class: 'join-form' }, input, btn),
+            el('a', { class: 'muted small', href: 'draft.html' }, 'Start your own game instead'))));
+    input.focus();
+}
+
+function renderMissing(code) {
+    stopPoll();
+    L.view = 'missing';
+    L.app.replaceChildren(el('div', { class: 'flow' }, brandBar(),
+        el('main', { class: 'center-screen' },
+            el('h1', {}, 'Game not found'),
+            el('p', { class: 'muted' }, `There's no game with code ${code}. It may have expired.`),
+            el('a', { class: 'btn btn-gold', href: 'draft.html' }, 'Start a new game'))));
+}
+
+// ======================================================================
+// POLLING + ROUTING
+// ======================================================================
+function stopPoll() { clearTimeout(L.pollTimer); L.pollTimer = null; }
+
+function schedulePoll(ms = POLL_MS) {
+    clearTimeout(L.pollTimer);
+    L.pollTimer = setTimeout(poll, ms);
+}
+
+async function poll() {
+    if (!L.code || !L.playerId || L.view === 'draft') return;
+    try {
+        const session = await sessionApi.get(L.code);
+        L.failures = 0;
+        $('#conn-banner')?.remove();
+        apply(session);
+    } catch (e) {
+        L.failures += 1;
+        if (e.status === 404 && L.failures >= 3) { renderMissing(L.code); return; }
+        if (L.failures >= 2 && !$('#conn-banner')) {
+            document.body.append(el('div', { id: 'conn-banner', role: 'status' }, 'Reconnecting to the game server…'));
+        }
+    }
+    if (L.view !== 'draft') schedulePoll(L.failures ? Math.min(5000, POLL_MS * (L.failures + 1)) : POLL_MS);
+}
+
+const me = () => L.session?.players.find((p) => p.id === L.playerId) || null;
+const activePlayers = () => (L.session?.players || []).filter((p) => !p.isKicked);
+const isHost = () => L.session?.hostId === L.playerId;
+const playerLabel = (p) => (p.id === L.playerId ? `${p.name} (you)` : p.name);
+
+function apply(session) {
+    if (L.view === 'draft') return;     // the draft owns the page now (late responses are ignored)
+    L.session = session;
+    const mine = me();
+    if (!mine) { renderJoin(L.code, 'You are no longer in this game. Join again?'); return; }
+    if (mine.isKicked) { renderKicked(); return; }
+    if (session.draftId) { show('launch', mountLaunch, updateLaunch); return; }
+    const state = session.state;
+    if (state === 'waiting' || state === 'rolling') show('lobby', mountLobby, updateLobby);
+    else if ((mine.perks || []).length && !mine.hasSeenPerks) show('perks', mountPerks, updatePerks);
+    else if (state === 'complete' || state === 'drafting') show('launch', mountLaunch, updateLaunch);
+    else show('commander', mountCommander, updateCommander);
+}
+
+function show(view, mount, update) {
+    if (L.view !== view) {
+        L.view = view;
+        mount();
+    }
+    update();
+}
+
+function renderKicked() {
+    stopPoll();
+    L.view = 'kicked';
+    L.app.replaceChildren(el('div', { class: 'flow' }, brandBar(),
+        el('main', { class: 'center-screen' },
+            el('h1', {}, 'You were removed from this game'),
+            el('p', { class: 'muted' }, 'The host removed you. You can rejoin if it was a mistake.'),
+            el('div', { class: 'row-gap' },
+                el('button', { class: 'btn btn-gold', type: 'button', onclick: () => enterGame(L.code, L.playerId) }, 'Rejoin'),
+                el('a', { class: 'btn', href: 'draft.html' }, 'Leave')))));
+}
+
+// ======================================================================
+// LOBBY
+// ======================================================================
+function mountLobby() {
+    document.title = `Lobby ${L.code} · Arena Draft`;
+    const link = gameLink(L.code);
+    L.app.replaceChildren(el('div', { class: 'flow lobby' },
+        brandBar(el('div', { class: 'code-badge', title: 'Game code' }, L.code)),
+        steps(0),
+        el('main', { class: 'lobby-main' },
+            el('section', { class: 'panel-card lobby-players' },
+                el('div', { class: 'panel-head' }, el('h2', {}, 'Players'), el('span', { class: 'muted', id: 'player-count' })),
+                el('ul', { class: 'player-list', id: 'player-list' }),
+                el('div', { class: 'invite' },
+                    el('div', { class: 'invite-label' }, 'Invite friends with this link'),
+                    el('div', { class: 'invite-row' },
+                        el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'Game link', onfocus: (e) => e.target.select() }),
+                        el('button', { class: 'btn', type: 'button', onclick: async () => { if (await copyText(link)) toast('Link copied'); } }, 'Copy')),
+                    el('p', { class: 'muted small' }, 'Playing alone? Just press Start.')),
+                el('div', { id: 'health-note' })),
+            el('section', { class: 'panel-card lobby-settings' },
+                el('div', { class: 'panel-head' }, el('h2', {}, 'Game settings'), el('span', { class: 'muted small', id: 'settings-owner' })),
+                el('div', { class: 'settings-grid', id: 'settings-grid' }),
+                el('p', { class: 'muted small settings-summary', id: 'settings-summary' }),
+                el('div', { class: 'lobby-start', id: 'lobby-start' })))));
+    renderSettings();
+    checkHealth();
+}
+
+function updateLobby() {
+    const s = L.session;
+    const players = activePlayers();
+    $('#player-count').textContent = `${players.length} / ${MAX_PLAYERS}`;
+    $('#player-list').replaceChildren(...players.map((p) => {
+        const mine = p.id === L.playerId;
+        return el('li', { class: `player-row ${mine ? 'you' : ''}` },
+            el('span', { class: 'player-avatar', style: { '--hue': String((p.number || 1) * 47 % 360) } }, (p.name || '?').slice(0, 1).toUpperCase()),
+            mine ? el('input', { class: 'name-edit', type: 'text', maxlength: 20, value: p.name, 'aria-label': 'Your name',
+                onchange: (e) => renameMe(e.target.value) }) : el('span', { class: 'player-name' }, p.name),
+            p.id === s.hostId ? el('span', { class: 'tag tag-gold' }, 'Host') : null,
+            mine ? el('span', { class: 'tag' }, 'You') : null,
+            isHost() && !mine ? el('button', { class: 'icon-btn', type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`,
+                onclick: () => kick(p) }, '✕') : null);
+    }));
+    // Keep the name box intact while it's being edited.
+    const focused = document.activeElement;
+    if (focused?.classList.contains('name-edit')) return;
+    if (!isHost()) renderSettings();
+    renderStart();
+}
+
+function renderStart() {
+    const host = $('#lobby-start');
+    if (!host) return;
+    const hostPlayer = L.session.players.find((p) => p.id === L.session.hostId);
+    if (L.session.state === 'rolling') { host.replaceChildren(el('div', { class: 'waiting-line' }, el('span', { class: 'spinner small' }), ' Rolling perks…')); return; }
+    if (isHost()) {
+        const n = activePlayers().length;
+        host.replaceChildren(el('button', { class: 'btn btn-gold btn-big btn-wide', id: 'start-game', type: 'button', onclick: startGame },
+            n === 1 ? 'Start solo game' : `Start game with ${n} players`));
+    } else {
+        host.replaceChildren(el('div', { class: 'waiting-line' }, el('span', { class: 'pulse-dot' }), ` Waiting for ${hostPlayer?.name || 'the host'} to start…`));
+    }
+}
+
+async function renameMe(name) {
+    const clean = name.trim().slice(0, 20);
+    if (!clean) return;
+    localStorage.setItem(NAME_KEY, clean);
+    try { apply(await sessionApi.updateName(L.code, L.playerId, clean)); } catch (e) { toast(e.message, 'error'); }
+}
+
+async function kick(p) {
+    if (!confirm(`Remove ${p.name} from the game?`)) return;
+    try { apply((await sessionApi.kick(L.code, L.playerId, p.id)).sessionData); } catch (e) { toast(e.message, 'error'); }
+}
+
+async function startGame() {
+    const btn = $('#start-game');
+    if (btn) { btn.disabled = true; btn.textContent = 'Starting…'; }
+    clearTimeout(L.settingsTimer);
+    try {
+        await flushSettings();
+        apply(await sessionApi.start(L.code, L.playerId));
+    } catch (e) {
+        toast(e.message || 'Could not start', 'error', 5000);
+        renderStart();
+    }
+}
+
+// ---------- settings ----------
+function currentSettings() {
+    const st = L.session.settings || {};
+    return { perksCount: st.perksCount ?? 3, avatarMode: !!st.avatarMode, draft: { ...DRAFT_DEFAULTS, ...(st.draft || {}) } };
+}
+
+function field(label, control, hint) {
+    return el('label', { class: 'field' }, el('span', { class: 'field-label' }, label), control, hint ? el('span', { class: 'field-hint muted' }, hint) : null);
+}
+
+function select(id, options, value, disabled) {
+    return el('select', { id, disabled }, options.map(([v, t]) => el('option', { value: String(v), selected: String(v) === String(value) }, t)));
+}
+
+function toggle(id, label, checked, disabled, hint) {
+    return el('label', { class: 'toggle', title: hint || null },
+        el('input', { id, type: 'checkbox', checked, disabled }), el('span', { class: 'toggle-ui', 'aria-hidden': 'true' }), el('span', {}, label));
+}
+
+function renderSettings() {
+    const grid = $('#settings-grid');
+    if (!grid) return;
+    const host = isHost();
+    const { perksCount, avatarMode, draft } = currentSettings();
+    const ro = !host;
+    $('#settings-owner').textContent = host ? 'You\'re the host' : 'Set by the host';
+    grid.replaceChildren(
+        field('Perks per player', select('set-perks', [[0, 'No perks'], ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n} perk${n > 1 ? 's' : ''}`])], perksCount, ro)),
+        field('Deck size', select('set-deck', [[60, '60 cards'], [80, '80 cards'], [100, '100 cards']], draft.deckSize, ro)),
+        field('Power level', select('set-bracket', BRACKETS, draft.bracket, ro), 'Which EDHREC decks the cards come from'),
+        field('Pick timer', select('set-pick', [[10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']], draft.pickSeconds, ro)),
+        field('Card picks', el('input', { id: 'set-spells', type: 'number', min: 1, max: 99, value: draft.spellRounds, disabled: ro })),
+        field('Land picks', el('input', { id: 'set-lands', type: 'number', min: 0, max: 15, value: draft.landRounds, disabled: ro })),
+        field('Deck building', select('set-build', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], draft.buildSeconds, ro)),
+        el('div', { class: 'toggles' },
+            toggle('set-adaptive', 'Offers adapt to your picks', draft.adaptive !== false, ro, 'Uses Recommander to lean later offers toward what you\'ve drafted'),
+            toggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro, 'Includes the official Game Changers list (and Sol Ring)'),
+            toggle('set-avatar', 'Avatar commanders only', avatarMode, ro, 'Commanders from the Avatar: The Last Airbender sets')));
+    if (host) {
+        grid.querySelectorAll('select, input').forEach((node) => node.addEventListener('change', onSettingChange));
+        $('#set-spells').addEventListener('input', () => { L.spellsTouched = true; });
+    }
+    updateSummary(draft);
+}
+
+function readSettings() {
+    const num = (id, fallback) => { const v = parseInt($(id).value, 10); return Number.isFinite(v) ? v : fallback; };
+    const bracketRaw = $('#set-bracket').value;
+    return {
+        perksCount: num('#set-perks', 3),
+        avatarMode: $('#set-avatar').checked,
+        draft: {
+            deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 40), landRounds: num('#set-lands', 10),
+            pickSeconds: num('#set-pick', 10), buildSeconds: num('#set-build', 60),
+            bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw),
+            adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked,
+        },
+    };
+}
+
+function onSettingChange(e) {
+    if (e.target.id === 'set-deck' && !L.spellsTouched) $('#set-spells').value = recommendedSpells(Number(e.target.value));
+    const patch = readSettings();
+    updateSummary(patch.draft);
+    clearTimeout(L.settingsTimer);
+    L.settingsTimer = setTimeout(flushSettings, 250);
+}
+
+async function flushSettings() {
+    if (!isHost() || !$('#settings-grid')) return;
+    const patch = readSettings();
+    try {
+        const session = await sessionApi.updateSettings(L.code, L.playerId, patch);
+        L.session = session;
+        updateSummary(currentSettings().draft);
+    } catch (e) {
+        toast(e.message, 'error');
+    }
+}
+
+function updateSummary(d) {
+    const node = $('#settings-summary');
+    if (!node) return;
+    const lands = Math.round((39 * (d.deckSize - 1)) / 99);
+    const cuts = Math.max(0, d.spellRounds + Math.min(d.landRounds, lands) - (d.deckSize - 1 - Math.max(0, lands - d.landRounds)));
+    node.textContent = `${d.spellRounds} card picks + ${d.landRounds} land picks, then basics. With ~${lands} lands you'll cut about ${cuts} card${cuts === 1 ? '' : 's'} to reach ${d.deckSize}.`;
+}
+
+async function checkHealth() {
+    // The local dev server is in-memory on purpose; only warn about real deployments.
+    if (L.healthChecked || ['localhost', '127.0.0.1'].includes(location.hostname)) return;
+    L.healthChecked = true;
+    try {
+        const health = await draftApi.health();
+        if (health.multiplayerReady === false) {
+            $('#health-note')?.replaceChildren(el('div', { class: 'notice warn small' },
+                'Heads up: the game server is running without its database right now, so games may lose track of players.'));
+        }
+    } catch { /* best effort */ }
+}
+
+// ======================================================================
+// PERKS
+// ======================================================================
+const PHASE_LABEL = { commander_selection: 'Commander', drafting: 'Draft' };
+
+function perkCard(perk, i, { compact = false } = {}) {
+    const rarity = (perk.rarity || 'common').toLowerCase();
+    return el('article', { class: `perk-card rarity-${rarity} ${compact ? 'compact' : ''}`, style: { animationDelay: `${i * 140}ms` },
+        title: compact ? `${perk.name}: ${perk.description || ''}` : null },
+    el('div', { class: 'perk-top' },
+        el('span', { class: 'perk-rarity' }, rarity),
+        el('span', { class: `perk-phase phase-${perk.perkPhase === 'drafting' ? 'draft' : 'cmd'}` }, PHASE_LABEL[perk.perkPhase] || 'Draft')),
+    el('div', { class: 'perk-icon', 'aria-hidden': 'true' }, perk.icon || '✨'),
+    el('h3', { class: 'perk-name' }, perk.name),
+    compact ? null : el('p', { class: 'perk-desc' }, perk.description || ''));
+}
+
+export function perkChips(perks) {
+    return el('div', { class: 'perk-chips' }, (perks || []).map((p) => el('span', {
+        class: `perk-chip rarity-${(p.rarity || 'common').toLowerCase()}`, title: `${p.name}: ${p.description || ''}`, tabindex: '0',
+    }, el('span', { 'aria-hidden': 'true' }, p.icon || '✨'), p.name)));
+}
+
+function mountPerks() {
+    document.title = 'Your perks · Arena Draft';
+    const mine = me();
+    const perks = mine.perks || [];
+    L.app.replaceChildren(el('div', { class: 'flow perks' },
+        brandBar(el('div', { class: 'code-badge' }, L.code)),
+        steps(1),
+        el('main', { class: 'perks-main' },
+            el('header', { class: 'flow-head' },
+                el('h1', {}, perks.length === 1 ? 'Your perk' : 'Your perks'),
+                el('p', { class: 'muted' }, 'Commander perks change which commanders you\'re offered. Draft perks kick in once the picks start.')),
+            el('div', { class: 'perk-hand' }, perks.map((p, i) => perkCard(p, i))),
+            el('button', { class: 'btn btn-gold btn-big', id: 'perks-continue', type: 'button', onclick: perksSeen,
+                style: { animationDelay: `${perks.length * 140 + 200}ms` } }, 'Choose my commander →'),
+            el('section', { class: 'table-perks', id: 'table-perks' }))));
+}
+
+function updatePerks() {
+    const others = activePlayers().filter((p) => p.id !== L.playerId && (p.perks || []).length);
+    const host = $('#table-perks');
+    if (!host) return;
+    host.replaceChildren(...(others.length ? [el('h2', {}, 'The rest of the table'),
+        el('div', { class: 'table-perk-list' }, others.map((p) => el('div', { class: 'table-perk-row' },
+            el('span', { class: 'player-name' }, p.name), perkChips(p.perks))))] : []));
+}
+
+async function perksSeen() {
+    const btn = $('#perks-continue');
+    btn.disabled = true;
+    try {
+        await sessionApi.markPerksSeen(L.code, L.playerId);
+        me().hasSeenPerks = true;
+        apply(L.session);
+    } catch (e) {
+        toast(e.message, 'error');
+        btn.disabled = false;
+    }
+}
+
+// ======================================================================
+// COMMANDER
+// ======================================================================
+function colorRule() {
+    for (const p of me()?.perks || []) {
+        const e = p.effects || {};
+        if (e.colorFilterMode) return { mode: e.colorFilterMode, count: e.colorFilterCount || null, perk: p };
+    }
+    return null;
+}
+
+function colorRuleText(rule) {
+    if (rule.mode === 'exclude') return `Choose ${rule.count || 1} color${(rule.count || 1) > 1 ? 's' : ''} your commander must not have.`;
+    if (rule.mode === 'include') return `Choose ${rule.count || 1} color${(rule.count || 1) > 1 ? 's' : ''} your commander must have.`;
+    return 'Choose your commander\'s exact colors. Choose none for a colorless commander.';
+}
+
+const commanderImage = (c) => c?.image_url || (c?.name ? `https://api.scryfall.com/cards/named?format=image&exact=${encodeURIComponent(c.name)}` : '');
+const commanderArt = (c) => c?.art_crop || (c?.name ? `https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=${encodeURIComponent(c.name)}` : '');
+
+function mountCommander() {
+    document.title = 'Choose your commander · Arena Draft';
+    L.selected = null;
+    L.app.replaceChildren(el('div', { class: 'flow commander' },
+        brandBar(el('div', { class: 'code-badge' }, L.code)),
+        steps(2),
+        el('main', { class: 'cmd-main' },
+            el('header', { class: 'flow-head' },
+                el('h1', {}, 'Choose your commander'),
+                el('div', { id: 'my-perks' })),
+            el('section', { class: 'cmd-stage', id: 'cmd-stage' }),
+            el('aside', { class: 'panel-card cmd-table', id: 'cmd-table', 'aria-label': 'Other players' }))));
+    const perks = me().perks || [];
+    $('#my-perks').replaceChildren(perks.length ? perkChips(perks) : el('p', { class: 'muted' }, 'Pick the commander you want to draft around.'));
+}
+
+function updateCommander() {
+    const mine = me();
+    renderCommanderTable();
+    const stage = $('#cmd-stage');
+    if (mine.commanderLocked) {
+        if (stage.dataset.mode === 'locked') return;
+        stage.dataset.mode = 'locked';
+        const c = mine.commanderData || {};
+        stage.replaceChildren(el('div', { class: 'locked-in' },
+            el('img', { class: 'locked-card', src: commanderImage(c), alt: c.name || 'Your commander' }),
+            el('div', {},
+                el('div', { class: 'eyebrow' }, 'Locked in'),
+                el('h2', {}, c.name || 'Your commander'),
+                el('p', { class: 'muted', id: 'locked-wait' }, 'Waiting for everyone else to choose…'))));
+        return;
+    }
+    const rule = colorRule();
+    if (!mine.commandersGenerated) {
+        if (L.genError) return;     // showing the error until the player retries
+        if (rule && !L.generating) {
+            if (stage.dataset.mode !== 'colors') renderColorPicker(stage, rule);
+            return;
+        }
+        if (stage.dataset.mode !== 'rolling') {
+            stage.dataset.mode = 'rolling';
+            stage.replaceChildren(el('div', { class: 'rolling' }, el('div', { class: 'card-back-stack' },
+                el('div', { class: 'card-back' }), el('div', { class: 'card-back' }), el('div', { class: 'card-back' })),
+            el('p', {}, 'Rolling your commanders…')));
+        }
+        if (!rule) generate([]);
+        return;
+    }
+    const sig = (mine.commanders || []).map((c) => c.name).join('|');
+    if (stage.dataset.mode === 'choices' && stage.dataset.sig === sig) return;
+    stage.dataset.mode = 'choices';
+    stage.dataset.sig = sig;
+    renderChoices(stage, mine.commanders || []);
+}
+
+function renderColorPicker(stage, rule) {
+    stage.dataset.mode = 'colors';
+    const needed = rule.count || null;
+    const btn = el('button', { class: 'btn btn-gold btn-big', id: 'roll-commanders', type: 'button', disabled: true, onclick: () => generate([...L.colors]) }, 'Roll commanders');
+    const refresh = () => {
+        stage.querySelectorAll('.color-toggle').forEach((b) => b.setAttribute('aria-pressed', String(L.colors.has(b.dataset.color))));
+        btn.disabled = needed ? L.colors.size !== needed : (rule.mode !== 'exact' && !L.colors.size);
+        btn.textContent = rule.mode === 'exact' && !L.colors.size ? 'Roll colorless commanders' : 'Roll commanders';
+    };
+    stage.replaceChildren(el('div', { class: 'color-picker' },
+        el('div', { class: 'eyebrow' }, `${rule.perk.icon || '🎨'} ${rule.perk.name}`),
+        el('h2', {}, colorRuleText(rule)),
+        el('div', { class: 'color-row' }, COLORS.map((c) => el('button', {
+            class: 'color-toggle', type: 'button', 'data-color': c, 'aria-pressed': 'false', 'aria-label': COLOR_NAMES[c],
+            onclick: () => {
+                if (L.colors.has(c)) L.colors.delete(c);
+                else {
+                    if (needed && L.colors.size >= needed) L.colors.delete([...L.colors][0]);
+                    L.colors.add(c);
+                }
+                refresh();
+            },
+        }, el('img', { src: manaSymbolUrl(c), alt: '', width: 44, height: 44 }), el('span', {}, COLOR_NAMES[c])))),
+        btn));
+    refresh();
+}
+
+async function generate(colors) {
+    if (L.generating) return;
+    L.generating = true;
+    const stage = $('#cmd-stage');
+    stage.dataset.mode = '';
+    updateCommander();
+    try {
+        apply(await sessionApi.generateCommanders(L.code, L.playerId, colors));
+    } catch (e) {
+        L.genError = true;
+        stage.dataset.mode = 'error';
+        stage.replaceChildren(el('div', { class: 'rolling' },
+            el('p', { class: 'error-text' }, e.message || 'Could not roll commanders'),
+            el('button', { class: 'btn btn-gold', type: 'button', onclick: () => { stage.dataset.mode = ''; L.genError = false; updateCommander(); } }, 'Try again')));
+    } finally {
+        L.generating = false;
+    }
+}
+
+function renderChoices(stage, commanders) {
+    const lockBtn = el('button', { class: 'btn btn-gold btn-big', id: 'lock-commander', type: 'button', disabled: true, onclick: lockIn }, 'Choose a commander');
+    stage.replaceChildren(
+        el('div', { class: `cmd-options n${Math.min(commanders.length, 8)}` }, commanders.map((c, i) => el('button', {
+            class: 'cmd-option', type: 'button', style: { animationDelay: `${i * 110}ms` }, 'data-index': String(i),
+            'aria-label': `${c.name}${c.rank ? `, EDHREC rank ${c.rank}` : ''}`,
+            onclick: () => {
+                L.selected = i;
+                stage.querySelectorAll('.cmd-option').forEach((b) => b.classList.toggle('selected', Number(b.dataset.index) === i));
+                lockBtn.disabled = false;
+                lockBtn.textContent = `Lock in ${c.name.split(',')[0]}`;
+            },
+            ondblclick: () => { L.selected = i; lockIn(); },
+        },
+        el('img', { src: commanderImage(c), alt: c.name, draggable: 'false' }),
+        el('div', { class: 'cmd-option-meta' },
+            el('span', { class: 'muted' }, c.rank ? `#${c.rank} on EDHREC` : ''),
+            el('span', { class: 'pips', html: colorPipsHtml(c.colors || [], 16) }))))),
+        el('div', { class: 'cmd-actions' }, lockBtn));
+}
+
+async function lockIn() {
+    if (L.selected === null) return;
+    const btn = $('#lock-commander');
+    if (btn) { btn.disabled = true; btn.textContent = 'Locking in…'; }
+    try {
+        apply(await sessionApi.lockCommander(L.code, L.playerId, L.selected));
+    } catch (e) {
+        toast(e.message, 'error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Lock in'; }
+    }
+}
+
+function renderCommanderTable() {
+    const host = $('#cmd-table');
+    if (!host) return;
+    const players = activePlayers();
+    const waiting = players.filter((p) => !p.commanderLocked);
+    if (players.length < 2) { host.hidden = true; return; }
+    host.hidden = false;
+    host.replaceChildren(...[
+        el('div', { class: 'panel-head' }, el('h2', {}, 'Table'), el('span', { class: 'muted small' }, `${players.length - waiting.length} / ${players.length} ready`)),
+        el('ul', { class: 'table-list' }, players.map((p) => {
+            const c = p.commanderLocked ? p.commanderData : null;
+            return el('li', { class: `table-row ${p.commanderLocked ? 'ready' : ''}` },
+                el('span', { class: 'table-art', style: c ? { backgroundImage: `url("${commanderArt(c)}")` } : null }, c ? '' : '?'),
+                el('div', { class: 'table-text' },
+                    el('strong', {}, playerLabel(p)),
+                    el('span', { class: 'muted small' }, c ? c.name : ((p.perks || []).length && !p.hasSeenPerks ? 'Looking at perks…' : 'Choosing…'))),
+                p.commanderLocked ? el('span', { class: 'check' }, '✓') : el('span', { class: 'pulse-dot' }));
+        })),
+        isHost() && waiting.length && me().commanderLocked ? el('button', { class: 'btn btn-quiet btn-wide small', type: 'button', onclick: forceAdvance,
+            title: 'Players who haven\'t chosen get a random commander' }, `Don't wait (random commander for ${waiting.map((p) => p.name).join(', ')})`) : null,
+    ].filter(Boolean));
+}
+
+async function forceAdvance() {
+    if (!confirm('Give everyone who hasn\'t chosen yet a random commander and start the draft?')) return;
+    try { apply(await sessionApi.forceAdvance(L.code, L.playerId)); } catch (e) { toast(e.message, 'error'); }
+}
+
+// ======================================================================
+// LAUNCH (everyone locked in -> build the draft -> hand off)
+// ======================================================================
+function mountLaunch() {
+    document.title = 'Starting the draft · Arena Draft';
+    L.app.replaceChildren(el('div', { class: 'flow launch' },
+        brandBar(el('div', { class: 'code-badge' }, L.code)),
+        steps(3),
+        el('main', { class: 'center-screen launch-main' },
+            el('h1', {}, activePlayers().length > 1 ? 'Everyone\'s locked in' : 'Locked in'),
+            el('div', { class: 'launch-lineup', id: 'launch-lineup' }),
+            el('div', { class: 'waiting-line', id: 'launch-status' }, el('span', { class: 'spinner small' }), ' Building card pools from EDHREC…'),
+            el('div', { id: 'launch-error' }))));
+    $('#launch-lineup').replaceChildren(...activePlayers().map((p, i) => el('figure', {
+        class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
+    el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }),
+    el('figcaption', {}, el('strong', {}, p.id === L.playerId ? 'You' : p.name), el('span', { class: 'muted small' }, p.commanderData?.name || '')))));
+}
+
+function updateLaunch() {
+    if (L.session.draftId) { handOff(L.session.draftId); return; }
+    startDraft();
+}
+
+async function startDraft(attempt = 0) {
+    if (L.launching) return;
+    L.launching = true;
+    try {
+        const res = await draftApi.startFromSession(L.code, L.playerId);
+        L.launching = false;
+        if (res.draftId) { handOff(res.draftId); return; }
+        setTimeout(() => startDraft(attempt + 1), 2000);    // another player is building it
+    } catch (e) {
+        L.launching = false;
+        if (attempt < 3 && e.status !== 409) { setTimeout(() => startDraft(attempt + 1), 1500 * (attempt + 1)); return; }
+        const host = $('#launch-error');
+        $('#launch-status')?.replaceChildren();
+        host?.replaceChildren(el('p', { class: 'error-text' }, `Couldn't start the draft: ${e.message}`),
+            el('button', { class: 'btn btn-gold', type: 'button', onclick: () => { host.replaceChildren(); startDraft(0); } }, 'Try again'));
+    }
+}
+
+function handOff(draftId) {
+    if (L.view === 'draft') return;
+    L.view = 'draft';
+    stopPoll();
+    L.onDraft(draftId, L.playerId, L.code);
+}

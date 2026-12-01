@@ -1,46 +1,28 @@
 import { API_BASE } from '../apiBase.js';
+import { requestJson } from './http.js';
 
 const BASE = `${API_BASE}/draft`;
-
-async function request(path, { method = 'GET', body, timeout = 15000 } = {}) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-    try {
-        const res = await fetch(`${BASE}${path}`, {
-            method,
-            headers: body ? { 'Content-Type': 'application/json' } : undefined,
-            body: body ? JSON.stringify(body) : undefined,
-            signal: controller.signal,
-            cache: 'no-store',
-        });
-        let data;
-        try { data = await res.json(); } catch { data = { message: `HTTP ${res.status}` }; }
-        if (!res.ok || data.error) {
-            const err = new Error(data.message || `HTTP ${res.status}`);
-            err.status = res.status;
-            throw err;
-        }
-        return data;
-    } catch (e) {
-        if (e.name === 'AbortError') throw new Error('The server took too long to respond');
-        throw e;
-    } finally {
-        clearTimeout(timer);
-    }
-}
+const request = (path, opts) => requestJson(`${BASE}${path}`, opts);
+const q = (playerId) => `?player=${encodeURIComponent(playerId || '')}`;
 
 export const draftApi = {
-    startSolo: (playerName, commander, settings) =>
-        request('/start', { method: 'POST', body: { solo: true, playerName, commander, settings }, timeout: 90000 }),
-    startFromSession: (sessionCode, playerId, settings) =>
-        request('/start', { method: 'POST', body: { sessionCode, playerId, settings }, timeout: 90000 }),
+    startFromSession: (sessionCode, playerId) =>
+        request('/start', { method: 'POST', body: { sessionCode, playerId }, timeout: 90000 }),
     state: (draftId, playerId, includePool = false) =>
-        request(`/state/${draftId}?player=${encodeURIComponent(playerId || '')}${includePool ? '&pool=1' : ''}`),
-    pick: (draftId, playerId, round, index) =>
-        request('/pick', { method: 'POST', body: { draftId, playerId, round, index } }),
+        request(`/state/${draftId}${q(playerId)}${includePool ? '&pool=1' : ''}`),
+    prep: (draftId, playerId, archetype) =>
+        request('/prep', { method: 'POST', body: { draftId, playerId, archetype }, timeout: 45000 }),
+    pick: (draftId, playerId, round, index, index2 = null) =>
+        request('/pick', { method: 'POST', body: { draftId, playerId, round, index, ...(index2 !== null ? { index2 } : {}) } }),
+    reroll: (draftId, playerId, round, seen) =>
+        request('/reroll', { method: 'POST', body: { draftId, playerId, round, seen } }),
+    table: (draftId, playerId) => request(`/table/${draftId}${q(playerId)}`, { timeout: 8000 }),
+    playerPicks: (draftId, playerId, targetId) =>
+        request(`/picks/${draftId}/${encodeURIComponent(targetId)}${q(playerId)}`, { timeout: 8000 }),
     saveBuild: (draftId, playerId, keepRounds, basics, commandTower) =>
         request('/save-build', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower }, timeout: 8000 }),
     finalize: (draftId, playerId, keepRounds, basics, commandTower, name) =>
         request('/finalize', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower, name } }),
     deck: (code) => request(`/deck/${encodeURIComponent(code)}`),
+    health: () => request('/health', { timeout: 6000 }),
 };

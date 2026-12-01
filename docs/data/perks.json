@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "description": "Perk system with type-based deduplication Pack/drafting perks removed for the Arena Draft rework (see tag tts-packs-final).",
+  "description": "Perks for the EDH Randomizer game: commander-selection perks and Arena Draft perks.",
   "rarityWeights": {
     "common": 44,
     "uncommon": 29,
@@ -22,7 +22,8 @@
           },
           "extended_description": "The pool of commanders you are offered will be of lower average EDHRec rank, so more popular.",
           "emoji": "📈",
-          "description": "Slightly more popular commanders."
+          "description": "Slightly more popular commanders.",
+          "icon": "📈"
         },
         {
           "id": "popular_considerable",
@@ -34,7 +35,8 @@
           },
           "extended_description": "The pool of commanders you are offered will be of lower average EDHRec rank, so more popular.",
           "emoji": "📊",
-          "description": "Considerably more popular commanders"
+          "description": "Considerably more popular commanders",
+          "icon": "📈"
         },
         {
           "id": "popular_much",
@@ -47,7 +49,8 @@
           },
           "extended_description": "The pool of commanders you are offered will be of lower average EDHRec rank, so more popular.",
           "emoji": "🔥",
-          "description": "Much more popular commanders"
+          "description": "Much more popular commanders",
+          "icon": "📈"
         }
       ]
     },
@@ -66,7 +69,8 @@
           },
           "extended_description": "All of your commander options will feature commanders with a high salt rating from EDHRec. This typically correlates with power.",
           "emoji": "🧂",
-          "description": "All commander options from the salty pool"
+          "description": "All commander options from the salty pool",
+          "icon": "🧂"
         }
       ]
     },
@@ -86,7 +90,8 @@
           },
           "extended_description": "Choose one color, your commander options WILL NOT include commanders that have that color in their color identity.",
           "emoji": "🚫",
-          "description": "Exclude one color from commander pool"
+          "description": "Exclude one color from commander pool",
+          "icon": "🎨"
         },
         {
           "id": "color_include_1",
@@ -100,7 +105,8 @@
           },
           "extended_description": "Choose one color, your commander options WILL include commanders that have that color in their color identity.",
           "emoji": "🎨",
-          "description": "Pick 1 color to include in commander"
+          "description": "Pick 1 color to include in commander",
+          "icon": "🎨"
         },
         {
           "id": "color_exact",
@@ -112,7 +118,8 @@
           },
           "extended_description": "Decide exactly which colors your commander options will have in their color identity.",
           "emoji": "🎯",
-          "description": "Pick exactly which colors in commander"
+          "description": "Pick exactly which colors in commander",
+          "icon": "🎨"
         }
       ]
     },
@@ -131,11 +138,12 @@
           },
           "extended_description": "You will be shown 1 additional random commander option to choose from.",
           "emoji": "➕",
-          "description": "Pick from 1 additional commander"
+          "description": "Pick from 1 additional commander",
+          "icon": "➕"
         },
         {
           "id": "extra_choice_3",
-          "name": "+3 Commander Choices",
+          "name": "+2 Commander Choices",
           "rarity": "uncommon",
           "weightMultiplier": 1.1,
           "perkPhase": "commander_selection",
@@ -144,11 +152,12 @@
           },
           "extended_description": "You will be shown 3 additional random commander options to choose from.",
           "emoji": "✨",
-          "description": "Pick from 3 additional commanders"
+          "description": "Pick from 2 additional commanders",
+          "icon": "➕"
         },
         {
           "id": "extra_choice_5",
-          "name": "+5 Commander Choices",
+          "name": "+3 Commander Choices",
           "rarity": "rare",
           "perkPhase": "commander_selection",
           "effects": {
@@ -156,7 +165,105 @@
           },
           "extended_description": "You will be shown 5 additional random commander options to choose from.",
           "emoji": "🌟",
-          "description": "Pick from 5 additional commanders"
+          "description": "Pick from 3 additional commanders",
+          "icon": "➕"
+        }
+      ]
+    },
+    {
+      "type": "draft_archetype",
+      "name": "Draft: Archetype Focus",
+      "perks": [
+        {
+          "id": "archetype_focus",
+          "name": "Archetype Focus",
+          "rarity": "rare",
+          "perkPhase": "drafting",
+          "type": "draft_archetype",
+          "icon": "🧭",
+          "effects": {
+            "archetype": true,
+            "archetypeRounds": 20
+          },
+          "description": "Before the draft starts, pick one of your commander's EDHREC archetypes (or decline). Your first 20 picks come from that archetype, and your deck targets follow it."
+        }
+      ]
+    },
+    {
+      "type": "draft_extra_option",
+      "name": "Draft: Fourth Option",
+      "perks": [
+        {
+          "id": "fourth_option",
+          "name": "Fourth Option",
+          "rarity": "uncommon",
+          "perkPhase": "drafting",
+          "type": "draft_extra_option",
+          "icon": "🃏",
+          "effects": {
+            "extraOptions": 1
+          },
+          "description": "See 4 cards instead of 3 on every pick."
+        }
+      ]
+    },
+    {
+      "type": "draft_reroll",
+      "name": "Draft: Mulligan",
+      "perks": [
+        {
+          "id": "mulligan_2",
+          "name": "Mulligan",
+          "rarity": "common",
+          "perkPhase": "drafting",
+          "type": "draft_reroll",
+          "icon": "🔄",
+          "effects": {
+            "rerolls": 2
+          },
+          "description": "Twice per draft, swap all the cards you're offered for new ones."
+        },
+        {
+          "id": "mulligan_4",
+          "name": "Free Mulligans",
+          "rarity": "uncommon",
+          "perkPhase": "drafting",
+          "type": "draft_reroll",
+          "icon": "🔄",
+          "effects": {
+            "rerolls": 4
+          },
+          "description": "Four times per draft, swap all the cards you're offered for new ones."
+        }
+      ]
+    },
+    {
+      "type": "draft_double_pick",
+      "name": "Draft: Double Pick",
+      "perks": [
+        {
+          "id": "double_pick_1",
+          "name": "Double Pick",
+          "rarity": "rare",
+          "perkPhase": "drafting",
+          "type": "draft_double_pick",
+          "icon": "✌️",
+          "effects": {
+            "doublePicks": 1
+          },
+          "description": "Once per draft, take two of the cards you are offered."
+        },
+        {
+          "id": "double_pick_3",
+          "name": "Greedy",
+          "rarity": "mythic",
+          "perkPhase": "drafting",
+          "type": "draft_double_pick",
+          "icon": "💰",
+          "effects": {
+            "doublePicks": 3
+          },
+          "description": "Three times per draft, take two of the cards you are offered."
         }
       ]
     }

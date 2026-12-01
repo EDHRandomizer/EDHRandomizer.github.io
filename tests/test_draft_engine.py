@@ -58,6 +58,15 @@ class FakeRecs:
             return None
         return {c: 1.0 for c in candidates if '-spell-1' in c}
 
+    IDENTITIES = [['W'], ['U'], ['B'], ['R'], ['G'], ['W', 'U'], ['B', 'G'], ['R', 'G'], ['U', 'B', 'R'], []]
+
+    def scryfall_collection(self, names):
+        """Commander lookups for the lobby's commander roll: every name is a legal commander."""
+        found = [{'name': n, 'legalities': {'commander': 'legal'}, 'cmc': 3, 'type_line': 'Legendary Creature',
+                  'color_identity': self.IDENTITIES[sum(map(ord, n)) % len(self.IDENTITIES)], 'set': 'fake',
+                  'image_uris': {'normal': f'https://img/{n}.jpg', 'art_crop': f'https://img/{n}-art.jpg'}} for n in names]
+        return found, []
+
 
 SMALL = {'spellRounds': 5, 'landRounds': 2, 'pickSeconds': 30, 'buildSeconds': 60, 'startDelaySeconds': 5, 'deckSize': 40}
 
@@ -147,7 +156,7 @@ def test_timeout_autopicks_the_highest_inclusion_card(setup):
     s = engine.get_state(d, 'p1')
     assert s['round'] == 1 and s['picks']['0']['auto'] is True
     assert s['picks']['0']['index'] == max(range(len(offers)), key=lambda i: offers[i]['inclusionRate'])
-    assert engine.get_state(d, 'p0')['picks']['0'] == {'index': 0, 'auto': False}
+    assert engine.get_state(d, 'p0')['picks']['0'] == {'index': 0, 'index2': None, 'auto': False}
 
 
 def test_best_offer_index_breaks_ties_on_synergy():
@@ -160,7 +169,7 @@ def test_pick_inside_grace_period_is_accepted(setup):
     d = start(engine, clock, n=1)
     clock.advance(30 + PICK_GRACE_SECONDS / 2)
     s = engine.submit_pick(d, 'p0', 0, 2)
-    assert s['pickAccepted'] and s['picks']['0'] == {'index': 2, 'auto': False}
+    assert s['pickAccepted'] and s['picks']['0'] == {'index': 2, 'index2': None, 'auto': False}
 
 
 def test_long_absence_autopicks_every_round_then_auto_builds(setup):
@@ -580,3 +589,307 @@ def test_round_ends_when_everyone_picked_even_slightly_before_official_start(set
     engine.submit_pick(meta['id'], 'p0', 0, 0)
     s = engine.submit_pick(meta['id'], 'p1', 0, 1)
     assert s['round'] == 1
+
+
+# ---------- drafting perks ----------
+
+from api.draft_engine import (  # noqa: E402
+    ARCHETYPE_ROUNDS, BONUS_ROUND, PREP_BUILD_GRACE_SECONDS, PREP_GRACE_SECONDS, PREP_SECONDS,
+    archetypes_from_taglinks, build_theme_pool, draft_effects,
+)
+
+ARCHETYPE = {'id': 'archetype_focus', 'name': 'Archetype Focus', 'effects': {'archetype': True, 'archetypeRounds': 20}}
+FOURTH = {'id': 'fourth_option', 'name': 'Fourth Option', 'effects': {'extraOptions': 1}}
+MULLIGAN = {'id': 'mulligan_2', 'name': 'Mulligan', 'effects': {'rerolls': 2}}
+DOUBLE = {'id': 'double_pick_1', 'name': 'Double Pick', 'effects': {'doublePicks': 1}}
+
+
+def perk_pool_builder(source, slug, name, settings, rng):
+    pool = fake_pool_builder(source, slug, name, settings, rng)
+    pool['archetypes'] = [{'slug': 'tokens', 'name': 'Tokens', 'count': 900}, {'slug': 'burn', 'name': 'Burn', 'count': 300}]
+    return pool
+
+
+def fake_theme_builder(source, slug, archetype, commander, settings, base_targets):
+    if archetype['slug'] == 'burn':
+        raise DraftError('EDHREC is down', 502)
+    spells = [fake_card(f'{archetype["slug"]}-theme-{i}', inc=0.5) for i in range(80)]
+    targets = dict(base_targets or {}, archetype=archetype['name'], marker='theme-targets')
+    return {'slug': archetype['slug'], 'name': archetype['name'], 'count': archetype['count'],
+            'spells': spells, 'targets': targets, 'typeWeights': None}
+
+
+@pytest.fixture
+def perk_setup():
+    clock = Clock()
+    store = MemoryStore(clock=clock)
+    engine = DraftEngine(store, source=FakeRecs(), clock=clock, pool_builder=perk_pool_builder,
+                         theme_builder=fake_theme_builder)
+    return engine, clock, store
+
+
+def perk_players(*perk_lists):
+    out = players(len(perk_lists))
+    for p, perks in zip(out, perk_lists):
+        p['perks'] = list(perks)
+    return out
+
+
+def test_draft_effects_combine_and_cap_extra_options():
+    eff = draft_effects([FOURTH, FOURTH, FOURTH, MULLIGAN, DOUBLE, ARCHETYPE, {'id': 'x', 'effects': {'distributionShift': -50}}])
+    assert eff == {'archetype': True, 'archetypeRounds': 20, 'extraOptions': 2, 'rerolls': 2, 'doublePicks': 1}
+    assert draft_effects(None) == {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0}
+
+
+def test_archetypes_come_from_taglinks_by_popularity():
+    tags = [{'slug': 'tokens', 'value': 'Tokens', 'count': 50}, {'slug': 'goblins', 'value': 'Goblins', 'count': 900},
+            {'slug': 'rare', 'value': 'Rare', 'count': 2}] + [{'slug': f't{i}', 'value': f'T{i}', 'count': 10 + i} for i in range(10)]
+    out = archetypes_from_taglinks(tags)
+    assert out[0] == {'slug': 'goblins', 'name': 'Goblins', 'count': 900}
+    assert len(out) == 8 and all(a['slug'] != 'rare' for a in out)
+
+
+def test_without_archetype_perk_there_is_no_prep_phase(perk_setup):
+    engine, clock, _ = perk_setup
+    meta = engine.create_draft(perk_players([MULLIGAN], []), SMALL)
+    assert meta['phase'] == 'drafting'
+    assert engine.get_state(meta['id'], 'p0')['phase'] == 'drafting'
+
+
+def test_archetype_prep_holds_everyone_until_chosen(perk_setup):
+    engine, clock, _ = perk_setup
+    meta = engine.create_draft(perk_players([ARCHETYPE], []), SMALL)
+    d = meta['id']
+    s1 = engine.get_state(d, 'p1')
+    assert s1['phase'] == 'prep' and 'offers' not in s1 and s1['prepDeadline'] == clock() + PREP_SECONDS
+    assert [p['choosingArchetype'] for p in s1['players']] == [True, False]
+    s0 = engine.get_state(d, 'p0')
+    assert [a['slug'] for a in s0['you']['archetypes']] == ['tokens', 'burn']
+    with pytest.raises(DraftError):
+        engine.submit_pick(d, 'p1', 0, 0)            # nobody drafts during prep
+    with pytest.raises(DraftError):
+        engine.submit_prep(d, 'p1', 'tokens')        # p1 has no Archetype Focus
+    s = engine.submit_prep(d, 'p0', 'tokens')
+    assert s['phase'] == 'drafting' and s['roundStartedAt'] == clock() + SMALL['startDelaySeconds']
+    assert s['you']['theme']['name'] == 'Tokens' and s['you']['themeRounds'] == SMALL['spellRounds']
+    assert s['you']['targets']['marker'] == 'theme-targets'
+    assert engine.get_state(d, 'p1')['players'][0]['theme']['name'] == 'Tokens'   # others see it
+
+
+def test_archetype_picks_come_from_the_archetype_then_the_commander_pool(perk_setup):
+    engine, clock, _ = perk_setup
+    settings = dict(SMALL, spellRounds=24, landRounds=1)
+    meta = engine.create_draft(perk_players([ARCHETYPE]), settings)
+    s = engine.submit_prep(meta['id'], 'p0', 'tokens')
+    assert s['you']['themeRounds'] == ARCHETYPE_ROUNDS
+    clock.advance(settings['startDelaySeconds'])
+    for r in range(24):
+        s = engine.get_state(meta['id'], 'p0')
+        from_theme = all('-theme-' in c['name'] for c in s['offers'])
+        assert from_theme == (r < ARCHETYPE_ROUNDS) and s['themeRound'] == (r < ARCHETYPE_ROUNDS)
+        engine.submit_pick(meta['id'], 'p0', r, 0)
+        clock.advance(1.5)
+
+
+def test_declining_the_archetype_drafts_normally(perk_setup):
+    engine, clock, _ = perk_setup
+    meta = engine.create_draft(perk_players([ARCHETYPE]), SMALL)
+    s = engine.submit_prep(meta['id'], 'p0', None)
+    assert s['phase'] == 'drafting' and s['you']['theme'] is None and s['you']['themeRounds'] == 0
+    clock.advance(SMALL['startDelaySeconds'])
+    assert not any('-theme-' in c['name'] for c in engine.get_state(meta['id'], 'p0')['offers'])
+
+
+def test_prep_times_out_for_everyone_together(perk_setup):
+    engine, clock, _ = perk_setup
+    meta = engine.create_draft(perk_players([ARCHETYPE], [ARCHETYPE]), SMALL)
+    engine.submit_prep(meta['id'], 'p0', 'tokens')
+    clock.advance(PREP_SECONDS + PREP_GRACE_SECONDS - 0.5)
+    assert engine.get_state(meta['id'], 'p0')['phase'] == 'prep'      # p1 still deciding
+    clock.advance(1)
+    s = engine.get_state(meta['id'], 'p1')
+    assert s['phase'] == 'drafting' and s['you']['theme'] is None
+    assert s['players'][0]['theme']['name'] == 'Tokens'
+    with pytest.raises(DraftError):
+        engine.submit_prep(meta['id'], 'p1', 'tokens')
+
+
+def test_a_loading_archetype_gets_extra_time_at_the_deadline(perk_setup):
+    engine, clock, store = perk_setup
+    meta = engine.create_draft(perk_players([ARCHETYPE]), SMALL)
+    store.set(f'draft:{meta["id"]}:prep:p0', '{"status": "building", "slug": "tokens", "name": "Tokens"}')
+    clock.advance(PREP_SECONDS + PREP_GRACE_SECONDS + 1)
+    assert engine.get_state(meta['id'], 'p0')['phase'] == 'prep'
+    clock.advance(PREP_BUILD_GRACE_SECONDS)
+    assert engine.get_state(meta['id'], 'p0')['phase'] == 'drafting'
+
+
+def test_failed_archetype_load_lets_the_player_choose_again(perk_setup):
+    engine, clock, _ = perk_setup
+    meta = engine.create_draft(perk_players([ARCHETYPE]), SMALL)
+    with pytest.raises(DraftError):
+        engine.submit_prep(meta['id'], 'p0', 'burn')
+    assert engine.get_state(meta['id'], 'p0')['phase'] == 'prep'
+    assert engine.submit_prep(meta['id'], 'p0', 'tokens')['you']['theme']['slug'] == 'tokens'
+
+
+def test_unknown_archetype_is_rejected(perk_setup):
+    engine, clock, _ = perk_setup
+    meta = engine.create_draft(perk_players([ARCHETYPE]), SMALL)
+    with pytest.raises(DraftError):
+        engine.submit_prep(meta['id'], 'p0', 'not-offered')
+
+
+def test_fourth_option_shows_more_cards_only_to_its_owner(perk_setup):
+    engine, clock, _ = perk_setup
+    d = engine.create_draft(perk_players([FOURTH], []), SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'])
+    assert len(engine.get_state(d, 'p0')['offers']) == 4
+    assert len(engine.get_state(d, 'p1')['offers']) == 3
+
+
+def test_mulligan_replaces_the_offer_and_never_repeats_cards(perk_setup):
+    engine, clock, _ = perk_setup
+    d = engine.create_draft(perk_players([MULLIGAN], []), SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'])
+    first = engine.get_state(d, 'p0')['offers']
+    s = engine.reroll(d, 'p0', 0, seen=0)
+    second = s['offers']
+    assert s['rerolled'] and s['rerollsThisRound'] == 1 and s['you']['rerollsLeft'] == 1
+    assert {c['name'] for c in first}.isdisjoint({c['name'] for c in second})
+    again = engine.reroll(d, 'p0', 0, seen=0)          # double click: same mulligan, not a second one
+    assert again['offers'] == second and again['you']['rerollsLeft'] == 1
+    engine.submit_pick(d, 'p0', 0, 1)
+    with pytest.raises(DraftError):
+        engine.reroll(d, 'p0', 0, seen=1)              # already picked
+    picked = engine.get_state(d, 'p0', include_pool=True)['pool']
+    assert picked[0]['name'] == second[1]['name']
+    with pytest.raises(DraftError):
+        engine.reroll(d, 'p1', 0, seen=0)              # no perk
+
+
+def test_mulligans_run_out_and_mulliganed_cards_never_return(perk_setup):
+    engine, clock, _ = perk_setup
+    settings = dict(SMALL, spellRounds=30)
+    d = engine.create_draft(perk_players([MULLIGAN]), settings)['id']
+    clock.advance(settings['startDelaySeconds'])
+    gone = {c['name'] for c in engine.get_state(d, 'p0')['offers']}
+    engine.reroll(d, 'p0', 0, seen=0)
+    s = engine.reroll(d, 'p0', 0, seen=1)
+    gone |= {c['name'] for c in engine.get_state(d, 'p0')['offers']}
+    assert s['you']['rerollsLeft'] == 0
+    with pytest.raises(DraftError):
+        engine.reroll(d, 'p0', 0, seen=2)
+    seen_later = set()
+    for r in range(30):
+        offers = engine.get_state(d, 'p0')['offers']
+        if r:
+            seen_later |= {c['name'] for c in offers}
+        engine.submit_pick(d, 'p0', r, 0)
+        clock.advance(1.5)
+    assert not gone & seen_later
+
+
+def test_mulligan_is_refused_after_the_deadline(perk_setup):
+    engine, clock, _ = perk_setup
+    d = engine.create_draft(perk_players([MULLIGAN]), SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'] + SMALL['pickSeconds'] + 0.5)
+    with pytest.raises(DraftError):
+        engine.reroll(d, 'p0', 0, seen=0)
+    assert engine.get_state(d, 'p0')['you']['rerollsLeft'] == 2
+
+
+def test_double_pick_takes_two_cards_once(perk_setup):
+    engine, clock, _ = perk_setup
+    d = engine.create_draft(perk_players([DOUBLE]), SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'])
+    offers = engine.get_state(d, 'p0')['offers']
+    with pytest.raises(DraftError):
+        engine.submit_pick(d, 'p0', 0, 1, index2=1)    # same card twice
+    s = engine.submit_pick(d, 'p0', 0, 0, index2=2)
+    assert s['picks']['0'] == {'index': 0, 'index2': 2, 'auto': False} and s['you']['doublePicksLeft'] == 0
+    pool = engine.get_state(d, 'p0', include_pool=True)['pool']
+    assert [c['name'] for c in pool] == [offers[0]['name'], offers[2]['name']]
+    assert pool[1]['round'] == BONUS_ROUND and pool[1]['bonus']
+    clock.advance(1.5)
+    with pytest.raises(DraftError):
+        engine.submit_pick(d, 'p0', 1, 0, index2=1)    # used up
+
+
+def test_rejected_double_pick_does_not_spend_the_perk(perk_setup):
+    engine, clock, _ = perk_setup
+    d = engine.create_draft(perk_players([DOUBLE], []), SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'])
+    engine.submit_pick(d, 'p0', 0, 0)
+    s = engine.submit_pick(d, 'p0', 0, 1, index2=2)    # already picked this round
+    assert not s['pickAccepted'] and s['you']['doublePicksLeft'] == 1
+
+
+def test_bonus_card_from_a_double_pick_can_be_kept_in_the_deck(perk_setup):
+    engine, clock, _ = perk_setup
+    d = engine.create_draft(perk_players([DOUBLE]), SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'])
+    engine.submit_pick(d, 'p0', 0, 0, index2=1)
+    clock.advance(1.5)
+    for r in range(1, 7):
+        engine.submit_pick(d, 'p0', r, 0)
+        clock.advance(1.5)
+    s = engine.get_state(d, 'p0')
+    keep = [c['round'] for c in s['pool']]
+    assert BONUS_ROUND in keep and len(keep) == 8
+    deck = engine.finalize(d, 'p0', keep, {'G': 31}, command_tower=False)
+    assert any(c['round'] == BONUS_ROUND for c in deck['cards'])
+
+
+def test_table_shows_everyones_picks_live(perk_setup):
+    engine, clock, _ = perk_setup
+    d = engine.create_draft(perk_players([], []), SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'])
+    offers = engine.get_state(d, 'p1')['offers']
+    engine.submit_pick(d, 'p1', 0, 2)
+    t = engine.get_table(d, 'p0')
+    me, other = t['players']
+    assert me['isYou'] and me['pickCount'] == 0
+    assert other['pickCount'] == 1 and other['recent'][0]['name'] == offers[2]['name']   # before the round ends
+    picks = engine.get_player_picks(d, 'p0', 'p1')
+    assert [c['name'] for c in picks['cards']] == [offers[2]['name']] and picks['player']['commander']['name']
+    with pytest.raises(DraftError):
+        engine.get_table(d, 'stranger')
+    with pytest.raises(DraftError):
+        engine.get_player_picks(d, 'p0', 'nobody')
+
+
+class ThemeSource(FakeSource):
+    def __init__(self, thin_bracket=False):
+        super().__init__()
+        self.thin_bracket = thin_bracket
+        self.calls = []
+
+    def edhrec_theme_page(self, slug, bracket, theme):
+        self.calls.append(('page', bracket))
+        n = 20 if (self.thin_bracket and bracket != 'any') else 150
+        return {'cardlists': [{'tag': 'creatures', 'cardviews': [
+            {'name': f'Spell {i}', 'synergy': 0.2, 'num_decks': 40, 'potential_decks': 80} for i in range(n)]},
+            {'tag': 'lands', 'cardviews': [{'name': 'Land 1', 'num_decks': 9, 'potential_decks': 80}]}]}
+
+    def average_deck(self, slug, bracket, theme=None):
+        self.calls.append(('avg', bracket))
+        return {'typeWeights': {'Creature': 1.0}, 'cards': self.spells[:59] + ['Forest'] * 40}
+
+
+def test_build_theme_pool_uses_the_archetype_page_and_average_deck():
+    commander = {'name': 'Test Commander', 'colorIdentity': ['G']}
+    src = ThemeSource()
+    theme = build_theme_pool(src, 'test-commander', {'slug': 'tokens', 'name': 'Tokens', 'count': 99}, commander,
+                             normalize_settings({}), {'commanderCmc': 4})
+    assert len(theme['spells']) == 150 and all(c['type'] != 'Land' for c in theme['spells'])
+    assert all(c['archetype'] == 'Tokens' for c in theme['spells'])
+    assert theme['targets']['archetype'] == 'Tokens' and theme['targets']['commanderCmc'] == 4
+    assert ('page', 'any') not in src.calls
+
+
+def test_build_theme_pool_falls_back_to_all_brackets_when_thin():
+    src = ThemeSource(thin_bracket=True)
+    theme = build_theme_pool(src, 'x', {'slug': 'tokens', 'name': 'Tokens'}, {'name': 'C', 'colorIdentity': ['G']},
+                             normalize_settings({'bracket': 2}))
+    assert ('page', 'any') in src.calls and len(theme['spells']) == 150

@@ -6,7 +6,17 @@ engine builds each player's candidate pool (EDHRec recommendations for that
 commander, enriched with Scryfall data and card roles) and their deck targets
 (essentials + mana curve, from EDHRec's average deck). Then rounds run in sync:
 
-    countdown -> spell rounds -> land rounds -> building (timed) -> complete
+    [prep] -> countdown -> spell rounds -> land rounds -> building (timed) -> complete
+
+"prep" only happens when someone has the Archetype Focus perk: everyone waits (synced,
+at most PREP_SECONDS) while those players choose one of their commander's EDHREC
+archetypes or decline. A chosen archetype supplies that player's first picks and deck
+targets (from the archetype's average deck).
+
+Drafting perks (from the lobby's perk roll) are applied per player:
+  extraOptions  - more cards per offer
+  rerolls       - "mulligan" the current offer for new cards
+  doublePicks   - take two cards from one offer
 
 Offers are generated one round at a time from the remaining pool, weighted toward
 cards with high EDHRec inclusion/synergy. After every human pick, Recommander
@@ -42,6 +52,14 @@ BUILD_GRACE_SECONDS = 2.0         # accept a finished deck this long after the b
 ROUND_GAP_SECONDS = 1.2           # pause between rounds for the pick animation
 RECS_EVERY_PICKS = 3              # refresh a player's Recommander scores every N picks
 RECS_CALLS_PER_MINUTE = 12        # global cap on Recommander calls (their public API is rate limited)
+PREP_SECONDS = 30                 # archetype choice window, the same for everyone
+PREP_GRACE_SECONDS = 2.0
+PREP_BUILD_GRACE_SECONDS = 15.0   # an archetype pool still loading at the deadline gets this much longer
+ARCHETYPE_ROUNDS = 20             # picks that come from the chosen archetype
+MAX_ARCHETYPES = 8                # archetypes offered to choose from
+MIN_ARCHETYPE_DECKS = 5           # ignore archetypes with fewer decks than this
+MAX_EXTRA_OPTIONS = 2             # cards per offer can grow to at most optionsPerRound + 2
+BONUS_ROUND = 1000                # the second card of a double pick is stored as round BONUS_ROUND + r
 
 DEFAULT_SETTINGS = {
     'deckSize': 60,
@@ -138,6 +156,23 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return settings
 
 
+def draft_effects(perks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Combined drafting-perk effects for one player."""
+    eff = {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0}
+    for perk in perks or []:
+        e = (perk or {}).get('effects') or {}
+        if e.get('archetype'):
+            eff['archetype'] = True
+            eff['archetypeRounds'] = max(eff['archetypeRounds'], int(e.get('archetypeRounds') or ARCHETYPE_ROUNDS))
+        for key in ('extraOptions', 'rerolls', 'doublePicks'):
+            try:
+                eff[key] += max(0, int(e.get(key) or 0))
+            except (TypeError, ValueError):
+                pass
+    eff['extraOptions'] = min(MAX_EXTRA_OPTIONS, eff['extraOptions'])
+    return eff
+
+
 def recommended_spell_rounds(deck_size: int) -> int:
     """Spell picks so that a ~40% land deck needs ~5 cuts."""
     return int(round((deck_size - 1) * 0.6)) + 5
@@ -224,17 +259,32 @@ class CardSource:
         return {1: '/exhibition', 2: '/core', 3: '/upgraded', 4: '/optimized', 5: '/cedh'}.get(bracket, '')
 
     def edhrec_page(self, slug: str, bracket, budget: str) -> Optional[Dict[str, Any]]:
+        """A commander page's card lists. The page's archetype links ride along as `_taglinks`."""
         budget_path = {'budget': '/budget', 'expensive': '/expensive'}.get(budget, '')
         url = f'https://json.edhrec.com/pages/commanders/{slug}{self._bracket_path(bracket)}{budget_path}.json'
         try:
-            return self._open(url).get('container', {}).get('json_dict')
+            data = self._open(url)
         except Exception as e:  # noqa: BLE001
             print(f'[draft] EDHRec fetch failed {url}: {e}')
             return None
+        page = (data.get('container') or {}).get('json_dict')
+        if isinstance(page, dict):
+            page['_taglinks'] = (data.get('panels') or {}).get('taglinks') or []
+        return page
 
-    def average_deck(self, slug: str, bracket) -> Optional[Dict[str, Any]]:
+    def edhrec_theme_page(self, slug: str, bracket, theme: str) -> Optional[Dict[str, Any]]:
+        """Card lists for one archetype of a commander (e.g. krenko-mob-boss/core/goblins)."""
+        url = f'https://json.edhrec.com/pages/commanders/{slug}{self._bracket_path(bracket)}/{theme}.json'
+        try:
+            return (self._open(url).get('container') or {}).get('json_dict')
+        except Exception as e:  # noqa: BLE001
+            print(f'[draft] EDHRec theme fetch failed {url}: {e}')
+            return None
+
+    def average_deck(self, slug: str, bracket, theme: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """EDHRec's average deck: type weights and the full card list (names, with copies)."""
-        url = f'https://json.edhrec.com/pages/average-decks/{slug}{self._bracket_path(bracket)}.json'
+        theme_path = f'/{theme}' if theme else ''
+        url = f'https://json.edhrec.com/pages/average-decks/{slug}{self._bracket_path(bracket)}{theme_path}.json'
         try:
             data = self._open(url)
         except Exception as e:  # noqa: BLE001
@@ -358,6 +408,37 @@ def collect_edhrec_candidates(pages: List[Tuple[str, Optional[Dict[str, Any]]]],
     return cands
 
 
+def scryfall_finder(sf_cards: List[Dict[str, Any]]) -> Callable[[str], Optional[Dict[str, Any]]]:
+    by_name: Dict[str, Dict[str, Any]] = {}
+    for sf in sf_cards:
+        by_name[sf.get('name', '').lower()] = sf
+        by_name[sf.get('name', '').split(' // ')[0].lower()] = sf
+
+    def find(name: str) -> Optional[Dict[str, Any]]:
+        return by_name.get(name.lower()) or by_name.get(name.split(' // ')[0].lower())
+    return find
+
+
+def card_allowed(card: Dict[str, Any], colors: List[str], excluded_names: set, include_gc: bool) -> bool:
+    """Can this card be offered to a deck with these colors? (commander, Command Tower, banned, GCs excluded)"""
+    if card['name'] in excluded_names or card['name'] == COMMAND_TOWER or not card['legal']:
+        return False
+    if (card['gameChanger'] or card['name'] in EXTRA_GAME_CHANGERS) and not include_gc:
+        return False
+    return all(col in colors for col in card['colorIdentity'])
+
+
+def archetypes_from_taglinks(taglinks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The commander's most-played EDHREC archetypes: [{slug, name, count}]."""
+    out = []
+    for t in taglinks or []:
+        slug, name, count = t.get('slug'), t.get('value'), int(t.get('count') or 0)
+        if slug and name and count >= MIN_ARCHETYPE_DECKS:
+            out.append({'slug': slug, 'name': name, 'count': count})
+    out.sort(key=lambda a: -a['count'])
+    return out[:MAX_ARCHETYPES]
+
+
 def build_player_pool(source: CardSource, commander_slug: str, commander_name: Optional[str],
                       settings: Dict[str, Any], rng: random.Random) -> Dict[str, Any]:
     """Everything needed to draft for one player: commander, candidate spells/lands, targets."""
@@ -386,13 +467,7 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     avg_names = [n for n in avg.get('cards', []) if n not in BASIC_LAND_NAMES]
     lookup = list(dict.fromkeys([commander_name, COMMAND_TOWER] + list(cands) + avg_names))
     sf_cards, _missing = source.scryfall_collection(lookup)
-    by_name: Dict[str, Dict[str, Any]] = {}
-    for sf in sf_cards:
-        by_name[sf.get('name', '').lower()] = sf
-        by_name[sf.get('name', '').split(' // ')[0].lower()] = sf
-
-    def find(name: str) -> Optional[Dict[str, Any]]:
-        return by_name.get(name.lower()) or by_name.get(name.split(' // ')[0].lower())
+    find = scryfall_finder(sf_cards)
 
     sf_cmd = find(commander_name)
     if not sf_cmd:
@@ -405,11 +480,7 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     command_tower = scryfall_to_card(sf_tower, {'round': -1, 'source': 'auto'}) if sf_tower and colors else None
 
     def acceptable(card: Dict[str, Any], seen: set) -> bool:
-        if card['name'] in seen or card['name'] in commander_names or card['name'] == COMMAND_TOWER or not card['legal']:
-            return False
-        if (card['gameChanger'] or card['name'] in EXTRA_GAME_CHANGERS) and not include_gc:
-            return False
-        return all(col in colors for col in card['colorIdentity'])
+        return card['name'] not in seen and card_allowed(card, colors, commander_names, include_gc)
 
     spells: List[Dict[str, Any]] = []
     lands: List[Dict[str, Any]] = []
@@ -459,7 +530,67 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     rng.shuffle(spells)
     rng.shuffle(lands)
     return {'commander': commander, 'spells': spells, 'lands': lands, 'typeWeights': weights, 'targets': targets,
-            'commandTower': command_tower}
+            'commandTower': command_tower, 'archetypes': archetypes_from_taglinks(default_page.get('_taglinks'))}
+
+
+def _thin(page: Optional[Dict[str, Any]]) -> bool:
+    """Too little data to draft from (e.g. a rare archetype at one bracket)."""
+    if not page:
+        return True
+    views = [cv for cl in page.get('cardlists', []) or [] for cv in cl.get('cardviews', []) or []]
+    decks = max([cv.get('potential_decks') or 0 for cv in views] or [0])
+    return len(views) < 60 or decks < 15
+
+
+def build_theme_pool(source: CardSource, commander_slug: str, archetype: Dict[str, Any], commander: Dict[str, Any],
+                     settings: Dict[str, Any], base_targets: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Spells and deck targets for one archetype (EDHREC theme page + the archetype's average deck).
+
+    Uses the player's bracket when EDHREC has enough decks there, otherwise all brackets.
+    """
+    bracket = settings['bracket']
+    theme = archetype['slug']
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_page = ex.submit(source.edhrec_theme_page, commander_slug, bracket, theme)
+        f_avg = ex.submit(source.average_deck, commander_slug, bracket, theme)
+        page, avg = f_page.result(), f_avg.result()
+    if _thin(page) and bracket != 'any':
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            f_page = ex.submit(source.edhrec_theme_page, commander_slug, 'any', theme)
+            f_avg = ex.submit(source.average_deck, commander_slug, 'any', theme)
+            page, avg = f_page.result() or page, f_avg.result() or avg
+    if not page:
+        raise DraftError(f'Could not load the {archetype.get("name", theme)} archetype from EDHREC', 502)
+    avg = avg or {}
+    cands = collect_edhrec_candidates([('theme', page)], settings['includeGameChangers'])
+    names = [n for n, c in cands.items() if not c.get('isLand')]
+    avg_names = [n for n in avg.get('cards', []) if n not in BASIC_LAND_NAMES]
+    sf_cards, _missing = source.scryfall_collection(list(dict.fromkeys(names + avg_names)))
+    find = scryfall_finder(sf_cards)
+    colors = commander.get('colorIdentity') or []
+    excluded = {commander['name'], commander['name'].split(' // ')[0]}
+    spells: List[Dict[str, Any]] = []
+    seen: set = set()
+    for name in names:
+        sf = find(name)
+        if not sf:
+            continue
+        c = cands[name]
+        card = scryfall_to_card(sf, {'synergy': round(c.get('synergy') or 0, 3),
+                                     'inclusionRate': round(c.get('inclusionRate') or 0, 3),
+                                     'tiers': ['theme'], 'source': 'edhrec', 'archetype': archetype.get('name')})
+        if card['type'] == 'Land' or card['name'] in seen or not card_allowed(card, colors, excluded, settings['includeGameChangers']):
+            continue
+        seen.add(card['name'])
+        spells.append(card)
+    avg_cards = [scryfall_to_card(sf) for sf in (find(n) for n in avg.get('cards', [])) if sf]
+    targets = None
+    if avg_cards:
+        targets = dict(base_targets or {})
+        targets.update(compute_targets(settings['deckSize'], avg_cards, average_deck_size=len(avg.get('cards', [])) or None))
+        targets['archetype'] = archetype.get('name')
+    return {'slug': theme, 'name': archetype.get('name', theme), 'count': archetype.get('count'),
+            'spells': spells, 'targets': targets, 'typeWeights': avg.get('typeWeights')}
 
 
 # ==========================================
@@ -710,11 +841,12 @@ def _code(n: int, alphabet: str = string.ascii_uppercase + string.digits) -> str
 
 class DraftEngine:
     def __init__(self, store, source: Optional[CardSource] = None, clock: Callable[[], float] = time.time,
-                 pool_builder: Optional[Callable] = None):
+                 pool_builder: Optional[Callable] = None, theme_builder: Optional[Callable] = None):
         self.store = store
         self.source = source or CardSource()
         self.clock = clock
         self.pool_builder = pool_builder or build_player_pool
+        self.theme_builder = theme_builder or build_theme_pool
 
     # ---------- keys ----------
     @staticmethod
@@ -735,6 +867,26 @@ class DraftEngine:
     def _k_adv(d, r): return f'draft:{d}:adv:{r}'
     @staticmethod
     def _k_share(code): return f'deck:{code}'
+    @staticmethod
+    def _k_prep(d, p): return f'draft:{d}:prep:{p}'
+    @staticmethod
+    def _k_theme(d, p): return f'draft:{d}:theme:{p}'
+    @staticmethod
+    def _k_perkuse(d, p): return f'draft:{d}:perkuse:{p}'
+
+    # ---------- limited-use perks (one SET NX slot per use: safe under concurrency) ----------
+    def _use_slot(self, draft_id: str, player_id: str, kind: str, allowed: int) -> Optional[int]:
+        for n in range(max(0, int(allowed or 0))):
+            if self.store.set_nx(f'draft:{draft_id}:use:{player_id}:{kind}:{n}', '1', ex=DRAFT_TTL):
+                return n
+        return None
+
+    def _release_slot(self, draft_id: str, player_id: str, kind: str, n: int) -> None:
+        self.store.delete(f'draft:{draft_id}:use:{player_id}:{kind}:{n}')
+
+    def _uses(self, draft_id: str, player_id: str, kind: str, allowed: int) -> int:
+        keys = [f'draft:{draft_id}:use:{player_id}:{kind}:{n}' for n in range(max(0, int(allowed or 0)))]
+        return sum(1 for v in (self.store.multi_get(keys) if keys else []) if v is not None)
 
     def _load_meta(self, draft_id: str) -> Dict[str, Any]:
         raw = self.store.get(self._k_meta(draft_id))
@@ -756,10 +908,13 @@ class DraftEngine:
         settings = normalize_settings(raw_settings)
         draft_id = _code(8)
         seed = random.SystemRandom().randrange(2 ** 31)
+        effects = {p['id']: draft_effects(p.get('perks')) for p in players}
 
         def build(p):
             rng = random.Random(f'{seed}:{p["id"]}')
-            return self.pool_builder(self.source, p['commanderSlug'], p.get('commanderName'), settings, rng)
+            # Players with more cards per offer need a bigger pool.
+            mine = dict(settings, optionsPerRound=settings['optionsPerRound'] + effects[p['id']]['extraOptions'])
+            return self.pool_builder(self.source, p['commanderSlug'], p.get('commanderName'), mine, rng)
 
         with ThreadPoolExecutor(max_workers=min(4, len(players))) as ex:
             results = list(ex.map(build, players))
@@ -771,21 +926,104 @@ class DraftEngine:
             pool = {'spells': res['spells'], 'lands': res['lands'], 'typeWeights': res['typeWeights'],
                     'idealRampCmc': (res.get('targets') or {}).get('idealRampCmc', [])}
             self.store.set(self._k_pool(draft_id, p['id']), json.dumps(pool), ex=DRAFT_TTL)
+            eff = effects[p['id']]
             meta_players.append({
                 'id': p['id'], 'name': p.get('name') or 'Player', 'number': p.get('number'),
                 'commander': res['commander'], 'perks': p.get('perks', []), 'targets': res['targets'],
-                'commandTower': res.get('commandTower'),
+                'commandTower': res.get('commandTower'), 'effects': eff,
+                'options': settings['optionsPerRound'] + eff['extraOptions'],
+                'archetypes': (res.get('archetypes') or []) if eff['archetype'] else [],
+                'theme': None, 'themeRounds': 0,
             })
 
+        # Archetype choices happen first, in sync: nobody starts drafting until everyone has chosen.
+        prep = any(mp['archetypes'] for mp in meta_players)
         meta = {
             'id': draft_id, 'sessionCode': session_code, 'seed': seed,
             'settings': settings, 'players': meta_players,
-            'phase': 'drafting', 'round': 0, 'totalRounds': total_rounds,
-            'roundStartedAt': now + settings['startDelaySeconds'],
+            'phase': 'prep' if prep else 'drafting', 'round': 0, 'totalRounds': total_rounds,
+            'prepDeadline': now + PREP_SECONDS if prep else None,
+            'roundStartedAt': now + settings['startDelaySeconds'] + (PREP_SECONDS if prep else 0),
             'createdAt': now, 'buildStartedAt': None, 'buildDeadline': None,
         }
         self._save_meta(meta)
-        for p in meta_players:      # round 0 is ready before the countdown ends
+        if not prep:
+            for p in meta_players:      # round 0 is ready before the countdown ends
+                self.ensure_offers(meta, p['id'], 0)
+        return meta
+
+    # ---------- archetype prep ----------
+    def _choosers(self, meta: Dict[str, Any]) -> List[Dict[str, Any]]:
+        return [p for p in meta['players'] if p.get('archetypes')]
+
+    def _prep_states(self, meta: Dict[str, Any]) -> Dict[str, Optional[Dict[str, Any]]]:
+        choosers = self._choosers(meta)
+        raw = self.store.multi_get([self._k_prep(meta['id'], p['id']) for p in choosers]) if choosers else []
+        return {p['id']: (json.loads(v) if v else None) for p, v in zip(choosers, raw)}
+
+    def submit_prep(self, draft_id: str, player_id: str, archetype_slug: Optional[str]) -> Dict[str, Any]:
+        """Choose an archetype (or None to decline). One choice per player; loading it takes a few seconds."""
+        meta = self._maybe_advance(self._load_meta(draft_id))
+        me = self._player(meta, player_id)
+        if not me:
+            raise DraftError('You are not in this draft', 403)
+        if meta['phase'] != 'prep':
+            raise DraftError('The archetype choice is over', 409)
+        if not me.get('archetypes'):
+            raise DraftError('You do not have Archetype Focus', 400)
+        if self.clock() > meta['prepDeadline'] + PREP_GRACE_SECONDS:
+            raise DraftError('Time is up for choosing an archetype', 409)
+        key = self._k_prep(draft_id, player_id)
+        if not archetype_slug:
+            self.store.set_nx(key, json.dumps({'status': 'declined'}), ex=DRAFT_TTL)
+            return self.get_state(draft_id, player_id)
+        archetype = next((a for a in me['archetypes'] if a['slug'] == archetype_slug), None)
+        if not archetype:
+            raise DraftError('Choose one of the archetypes offered to you')
+        if not self.store.set_nx(key, json.dumps({'status': 'building', 'slug': archetype['slug'], 'name': archetype['name']}),
+                                 ex=DRAFT_TTL):
+            return self.get_state(draft_id, player_id)     # already chosen (double click / second tab)
+        try:
+            theme = self.theme_builder(self.source, me['commander'].get('edhrecSlug') or '', archetype,
+                                       me['commander'], meta['settings'], me.get('targets'))
+            if len(theme.get('spells') or []) < 10:
+                raise DraftError(f'EDHREC has too few {archetype["name"]} cards for this commander; pick another', 502)
+        except Exception:
+            self.store.delete(key)    # let the player choose again
+            raise
+        self.store.set(self._k_theme(draft_id, player_id), json.dumps(theme), ex=DRAFT_TTL)
+        self.store.set(key, json.dumps({'status': 'done', 'slug': archetype['slug'], 'name': archetype['name']}), ex=DRAFT_TTL)
+        state = self.get_state(draft_id, player_id)
+        return state
+
+    def _maybe_finish_prep(self, meta: Dict[str, Any], now: float) -> Dict[str, Any]:
+        states = self._prep_states(meta)
+        done = all(s and s.get('status') in ('done', 'declined') for s in states.values())
+        if not done:
+            loading = any(s and s.get('status') == 'building' for s in states.values())
+            limit = meta['prepDeadline'] + (PREP_BUILD_GRACE_SECONDS if loading else PREP_GRACE_SECONDS)
+            if now <= limit:
+                return meta
+        if not self.store.set_nx(f'draft:{meta["id"]}:prepdone', '1', ex=DRAFT_TTL):
+            time.sleep(0.05)
+            return self._load_meta(meta['id'])
+        choosers = self._choosers(meta)
+        themes = self.store.multi_get([self._k_theme(meta['id'], p['id']) for p in choosers]) if choosers else []
+        for p, raw in zip(choosers, themes):
+            st = states.get(p['id'])
+            if not (st and st.get('status') == 'done' and raw):
+                continue
+            theme = json.loads(raw)
+            p['theme'] = {'slug': theme['slug'], 'name': theme['name'], 'count': theme.get('count')}
+            p['themeRounds'] = min(p['effects'].get('archetypeRounds') or ARCHETYPE_ROUNDS, meta['settings']['spellRounds'])
+            if theme.get('targets'):
+                p['targets'] = theme['targets']
+        meta['phase'] = 'drafting'
+        meta['round'] = 0
+        meta['roundStartedAt'] = now + meta['settings']['startDelaySeconds']
+        meta['prepFinishedAt'] = now
+        self._save_meta(meta)
+        for p in meta['players']:
             self.ensure_offers(meta, p['id'], 0)
         return meta
 
@@ -793,14 +1031,11 @@ class DraftEngine:
     def round_kind(self, meta: Dict[str, Any], r: int) -> str:
         return 'spell' if r < meta['settings']['spellRounds'] else 'land'
 
-    def ensure_offers(self, meta: Dict[str, Any], player_id: str, r: int) -> List[Dict[str, Any]]:
-        """This player's offers for round r, generating them on first use (first writer wins)."""
-        key = self._k_offers(meta['id'], player_id)
-        existing = self.store.hget(key, str(r))
-        if existing is not None:
-            return json.loads(existing)
+    def _generate(self, meta: Dict[str, Any], player_id: str, r: int, history: Dict[str, str],
+                  salt: str = '') -> List[Dict[str, Any]]:
+        """A fresh offer for round r that repeats nothing offered before (including mulliganed cards)."""
+        me = self._player(meta, player_id) or {}
         pool = json.loads(self.store.get(self._k_pool(meta['id'], player_id)) or '{}')
-        history = self.store.hgetall(key)
         used = set()
         offered_types: Dict[str, int] = {}
         for raw in history.values():
@@ -809,17 +1044,82 @@ class DraftEngine:
                 offered_types[c['type']] = offered_types.get(c['type'], 0) + 1
         recs_raw = self.store.get(self._k_recs(meta['id'], player_id)) if meta['settings'].get('adaptive', True) else None
         recs = json.loads(recs_raw) if recs_raw else None
-        rng = random.Random(f'{meta["seed"]}:{player_id}:{r}')
-        kind = self.round_kind(meta, r)
-        k = meta['settings']['optionsPerRound']
-        if kind == 'spell':
-            offer = generate_offer(pool.get('spells', []), used, offered_types, pool.get('typeWeights'), recs, k, rng,
-                                   ideal_ramp=pool.get('idealRampCmc'))
-        else:
-            offer = generate_offer(pool.get('lands', []), used, {}, None, recs, k, rng)
+        rng = random.Random(f'{meta["seed"]}:{player_id}:{r}{salt}')
+        k = me.get('options') or meta['settings']['optionsPerRound']
+        if self.round_kind(meta, r) == 'land':
+            return generate_offer(pool.get('lands', []), used, {}, None, recs, k, rng)
+        offer: List[Dict[str, Any]] = []
+        if r < (me.get('themeRounds') or 0):
+            theme = json.loads(self.store.get(self._k_theme(meta['id'], player_id)) or 'null')
+            if theme:
+                offer = generate_offer(theme.get('spells', []), used, offered_types,
+                                       theme.get('typeWeights') or pool.get('typeWeights'), recs, k, rng,
+                                       ideal_ramp=pool.get('idealRampCmc'))
+        if len(offer) < k:     # (archetype pool ran dry) top up from the commander's pool
+            more = generate_offer(pool.get('spells', []), used | {c['name'] for c in offer}, offered_types,
+                                  pool.get('typeWeights'), recs, k - len(offer), rng, ideal_ramp=pool.get('idealRampCmc'))
+            offer += more
+        return offer
+
+    def ensure_offers(self, meta: Dict[str, Any], player_id: str, r: int) -> List[Dict[str, Any]]:
+        """This player's offers for round r, generating them on first use (first writer wins)."""
+        key = self._k_offers(meta['id'], player_id)
+        existing = self.store.hget(key, str(r))
+        if existing is not None:
+            return json.loads(existing)
+        offer = self._generate(meta, player_id, r, self.store.hgetall(key))
         self.store.hsetnx(key, str(r), json.dumps(offer))
         self.store.expire(key, DRAFT_TTL)
         return json.loads(self.store.hget(key, str(r)) or '[]')
+
+    def reroll(self, draft_id: str, player_id: str, round_idx: int, seen: int = 0) -> Dict[str, Any]:
+        """Mulligan perk: replace this round's offer with new cards. `seen` = mulligans the client has
+        already seen applied to this round, so a double click can't spend two."""
+        meta = self._maybe_advance(self._load_meta(draft_id))
+        me = self._player(meta, player_id)
+        if not me:
+            raise DraftError('You are not in this draft', 403)
+        allowed = (me.get('effects') or {}).get('rerolls', 0)
+        if not allowed:
+            raise DraftError('You do not have a mulligan perk', 400)
+        if meta['phase'] != 'drafting' or round_idx != meta['round']:
+            raise DraftError('That round is over', 409)
+        now = self.clock()
+        deadline = self._deadline(meta)
+        if now < meta['roundStartedAt'] - 0.3:
+            raise DraftError('This round has not started yet', 409)
+        if deadline is not None and now > deadline:
+            raise DraftError('Time is up for this round', 409)
+        picks_key = self._k_picks(draft_id, player_id)
+        if self.store.hget(picks_key, str(round_idx)) is not None:
+            raise DraftError('You already picked this round', 409)
+        version_key = f'draft:{draft_id}:rr:{player_id}:{round_idx}:{int(seen)}'
+        if not self.store.set_nx(version_key, '1', ex=DRAFT_TTL):
+            return self.get_state(draft_id, player_id)          # this mulligan already happened
+        slot = self._use_slot(draft_id, player_id, 'reroll', allowed)
+        if slot is None:
+            self.store.delete(version_key)
+            raise DraftError('No mulligans left', 409)
+        key = self._k_offers(draft_id, player_id)
+        current = self.ensure_offers(meta, player_id, round_idx)
+        history = self.store.hgetall(key)
+        fresh = self._generate(meta, player_id, round_idx, history, salt=f':mull{int(seen) + 1}')
+        if not fresh:
+            self._release_slot(draft_id, player_id, 'reroll', slot)
+            self.store.delete(version_key)
+            raise DraftError('No other cards left to offer', 409)
+        previous = json.loads(history.get(f'x{round_idx}', '[]'))
+        self.store.hset_many(key, {str(round_idx): json.dumps(fresh), f'x{round_idx}': json.dumps(previous + current)})
+        self.store.hset_many(self._k_perkuse(draft_id, player_id), {f'rr{round_idx}': str(int(seen) + 1)})
+        self.store.expire(self._k_perkuse(draft_id, player_id), DRAFT_TTL)
+        if self.store.hget(picks_key, str(round_idx)) is not None:
+            # A pick (or the timeout auto-pick) landed meanwhile: it was made from the old cards.
+            self.store.hset_many(key, {str(round_idx): json.dumps(current)})
+            self._release_slot(draft_id, player_id, 'reroll', slot)
+            raise DraftError('You already picked this round', 409)
+        state = self.get_state(draft_id, player_id)
+        state['rerolled'] = True
+        return state
 
     def _recs_allowed(self) -> bool:
         """Global (cross-draft, cross-instance) budget for Recommander calls, plus backoff after a 429."""
@@ -845,8 +1145,11 @@ class DraftEngine:
         if not self._recs_allowed():
             return
         pool = json.loads(self.store.get(self._k_pool(meta['id'], player_id)) or '{}')
+        theme = json.loads(self.store.get(self._k_theme(meta['id'], player_id)) or 'null') if me.get('theme') else None
         offered = {c['name'] for raw in self.store.hgetall(self._k_offers(meta['id'], player_id)).values() for c in json.loads(raw)}
-        remaining = [c['name'] for c in pool.get('spells', []) + pool.get('lands', []) if c['name'] not in offered]
+        extra = (theme or {}).get('spells', [])
+        remaining = list(dict.fromkeys(c['name'] for c in extra + pool.get('spells', []) + pool.get('lands', [])
+                                       if c['name'] not in offered))
         scores = self.source.recommander_scores(me['commander']['name'], [c['name'] for c in picked.values()], remaining)
         if getattr(self.source, 'rate_limited', False):
             self.store.set('recs:backoff', '1', ex=120)
@@ -866,8 +1169,13 @@ class DraftEngine:
 
     def _maybe_advance(self, meta: Dict[str, Any]) -> Dict[str, Any]:
         """Advance through every finished round (and finish building at the deadline)."""
-        for _ in range(meta['totalRounds'] + 2):
+        for _ in range(meta['totalRounds'] + 3):
             now = self.clock()
+            if meta['phase'] == 'prep':
+                meta = self._maybe_finish_prep(meta, now)
+                if meta['phase'] == 'prep':
+                    return meta
+                continue
             if meta['phase'] == 'building':
                 return self._maybe_finish_building(meta, now)
             if meta['phase'] != 'drafting':
@@ -924,22 +1232,73 @@ class DraftEngine:
         return meta
 
     # ---------- reads ----------
-    def _picks(self, draft_id: str, player_id: str) -> Dict[int, Tuple[int, bool]]:
+    def _picks(self, draft_id: str, player_id: str) -> Dict[int, Dict[str, Any]]:
+        """round -> {index, index2 (double pick or None), auto}. Stored as "i", "i:auto" or "i,j"."""
         out = {}
         for r, v in self.store.hgetall(self._k_picks(draft_id, player_id)).items():
-            idx, _, flag = v.partition(':')
-            out[int(r)] = (int(idx), flag == 'auto')
+            body, _, flag = v.partition(':')
+            first, _, second = body.partition(',')
+            out[int(r)] = {'index': int(first), 'index2': int(second) if second else None, 'auto': flag == 'auto'}
         return out
 
     def _picked_cards(self, draft_id: str, player_id: str) -> Dict[int, Dict[str, Any]]:
+        """round -> card. The second card of a double pick is keyed BONUS_ROUND + round."""
         picks = self._picks(draft_id, player_id)
         offers = self.store.hgetall(self._k_offers(draft_id, player_id))
         cards = {}
-        for r, (idx, auto) in picks.items():
+        for r, pick in picks.items():
             row = json.loads(offers.get(str(r), '[]'))
-            if 0 <= idx < len(row):
-                cards[r] = dict(row[idx], round=r, autoPicked=auto)
+            if 0 <= pick['index'] < len(row):
+                cards[r] = dict(row[pick['index']], round=r, autoPicked=pick['auto'])
+            if pick['index2'] is not None and 0 <= pick['index2'] < len(row):
+                cards[BONUS_ROUND + r] = dict(row[pick['index2']], round=BONUS_ROUND + r, autoPicked=False, bonus=True)
         return cards
+
+    @staticmethod
+    def _in_pick_order(picked: Dict[int, Dict[str, Any]]) -> List[Dict[str, Any]]:
+        return [c for _, c in sorted(picked.items(), key=lambda kv: (kv[0] % BONUS_ROUND, kv[0]))]
+
+    @staticmethod
+    def _slim(card: Dict[str, Any]) -> Dict[str, Any]:
+        keep = ('name', 'image', 'imageBack', 'cmc', 'type', 'typeLine', 'manaCost', 'colorIdentity', 'roles',
+                'round', 'autoPicked', 'bonus', 'rarity', 'archetype')
+        return {k: card[k] for k in keep if k in card}
+
+    def get_table(self, draft_id: str, player_id: Optional[str]) -> Dict[str, Any]:
+        """What everyone at the table has drafted so far (live: picks show up as soon as they're made)."""
+        meta = self._maybe_advance(self._load_meta(draft_id))
+        if not self._player(meta, player_id):
+            raise DraftError('You are not in this draft', 403)
+        players = []
+        for p in meta['players']:
+            cards = self._in_pick_order(self._picked_cards(draft_id, p['id']))
+            curve: Dict[str, int] = {}
+            for c in cards:
+                if c.get('type') != 'Land':
+                    b = str(min(7, int(c.get('cmc') or 0)))
+                    curve[b] = curve.get(b, 0) + 1
+            players.append({
+                'id': p['id'], 'name': p['name'], 'number': p.get('number'), 'isYou': p['id'] == player_id,
+                'commander': {k: p['commander'].get(k) for k in ('name', 'image', 'artCrop', 'colorIdentity')},
+                'theme': p.get('theme'), 'pickCount': len(cards),
+                'lands': sum(1 for c in cards if c.get('type') == 'Land'), 'curve': curve,
+                'recent': [self._slim(c) for c in cards[-3:][::-1]],
+            })
+        return {'draftId': draft_id, 'phase': meta['phase'], 'round': meta['round'], 'players': players,
+                'serverNow': self.clock()}
+
+    def get_player_picks(self, draft_id: str, viewer_id: Optional[str], target_id: str) -> Dict[str, Any]:
+        """Another player's picks so far, for the spectate drawer."""
+        meta = self._maybe_advance(self._load_meta(draft_id))
+        if not self._player(meta, viewer_id):
+            raise DraftError('You are not in this draft', 403)
+        target = self._player(meta, target_id)
+        if not target:
+            raise DraftError('No such player in this draft', 404)
+        cards = self._in_pick_order(self._picked_cards(draft_id, target_id))
+        return {'player': {'id': target['id'], 'name': target['name'], 'commander': target['commander'],
+                           'theme': target.get('theme'), 'targets': target.get('targets')},
+                'cards': [self._slim(c) for c in cards], 'round': meta['round'], 'phase': meta['phase']}
 
     def get_state(self, draft_id: str, player_id: Optional[str], include_pool: bool = False) -> Dict[str, Any]:
         meta = self._maybe_advance(self._load_meta(draft_id))
@@ -949,6 +1308,8 @@ class DraftEngine:
         drafting = meta['phase'] == 'drafting'
 
         pick_flags = self._picked_flags(meta, r) if drafting else [True] * len(meta['players'])
+        prepping = meta['phase'] == 'prep'
+        prep_states = self._prep_states(meta) if prepping else {}
         deck_raw = self.store.multi_get([self._k_deck(draft_id, p['id']) for p in meta['players']])
         decks = [json.loads(d) if d else None for d in deck_raw]
         all_final = all(d is not None for d in decks)
@@ -961,6 +1322,7 @@ class DraftEngine:
             'roundStartedAt': meta['roundStartedAt'] if drafting else None,
             'deadline': self._deadline(meta) if drafting else None,
             'buildDeadline': meta.get('buildDeadline') if phase == 'building' else None,
+            'prepDeadline': meta.get('prepDeadline') if prepping else None,
             'sessionCode': meta.get('sessionCode'),
             'players': [{
                 'id': p['id'], 'name': p['name'], 'number': p.get('number'),
@@ -969,20 +1331,34 @@ class DraftEngine:
                 'finalized': decks[i] is not None,
                 'deckCode': decks[i]['code'] if decks[i] else None,
                 'isYou': p['id'] == player_id,
+                'theme': p.get('theme'),
+                'choosingArchetype': bool(prepping and p.get('archetypes')),
+                'prepStatus': (prep_states.get(p['id']) or {}).get('status') if prepping else None,
             } for i, p in enumerate(meta['players'])],
         }
         if me:
+            eff = me.get('effects') or draft_effects(me.get('perks'))
             state['you'] = {'id': me['id'], 'name': me['name'], 'commander': me['commander'],
                             'perks': me.get('perks', []), 'targets': me.get('targets'),
-                            'commandTower': me.get('commandTower')}
+                            'commandTower': me.get('commandTower'), 'effects': eff,
+                            'options': me.get('options') or meta['settings']['optionsPerRound'],
+                            'theme': me.get('theme'), 'themeRounds': me.get('themeRounds') or 0,
+                            'rerollsLeft': max(0, eff.get('rerolls', 0) - self._uses(draft_id, me['id'], 'reroll', eff.get('rerolls', 0))),
+                            'doublePicksLeft': max(0, eff.get('doublePicks', 0) - self._uses(draft_id, me['id'], 'double', eff.get('doublePicks', 0)))}
+            if prepping:
+                state['you']['archetypes'] = me.get('archetypes') or []
+                state['you']['prep'] = prep_states.get(me['id'])
             picks = self._picks(draft_id, me['id'])
-            state['picks'] = {str(k): {'index': v[0], 'auto': v[1]} for k, v in picks.items()}
+            state['picks'] = {str(k): v for k, v in picks.items()}
             if drafting:
                 offers = self.ensure_offers(meta, me['id'], r)   # generated during the gap, revealed at start
                 if now >= meta['roundStartedAt'] - 0.3:
                     state['offers'] = offers
+                    state['themeRound'] = r < (me.get('themeRounds') or 0)
+                    if eff.get('rerolls'):
+                        state['rerollsThisRound'] = int(self.store.hget(self._k_perkuse(draft_id, me['id']), f'rr{r}') or 0)
             if include_pool or phase in ('building', 'complete'):
-                state['pool'] = [c for _, c in sorted(self._picked_cards(draft_id, me['id']).items())]
+                state['pool'] = self._in_pick_order(self._picked_cards(draft_id, me['id']))
             if phase == 'building':
                 saved = self.store.get(self._k_build(draft_id, me['id']))
                 state['savedBuild'] = json.loads(saved) if saved else None
@@ -992,9 +1368,12 @@ class DraftEngine:
         return state
 
     # ---------- writes ----------
-    def submit_pick(self, draft_id: str, player_id: str, round_idx: int, index: int) -> Dict[str, Any]:
+    def submit_pick(self, draft_id: str, player_id: str, round_idx: int, index: int,
+                    index2: Optional[int] = None) -> Dict[str, Any]:
+        """Pick a card. With the Double Pick perk, `index2` takes a second card from the same offer."""
         meta = self._maybe_advance(self._load_meta(draft_id))
-        if not self._player(meta, player_id):
+        me = self._player(meta, player_id)
+        if not me:
             raise DraftError('You are not in this draft', 403)
         if meta['phase'] != 'drafting':
             raise DraftError('The draft rounds are over', 409)
@@ -1009,7 +1388,19 @@ class DraftEngine:
         offers = self.ensure_offers(meta, player_id, round_idx)
         if not (0 <= index < len(offers)):
             raise DraftError('Invalid card choice')
-        accepted = self.store.hsetnx(self._k_picks(draft_id, player_id), str(round_idx), str(index))
+        value, slot = str(index), None
+        if index2 is not None and int(index2) >= 0:
+            index2 = int(index2)
+            if index2 == index or not (0 <= index2 < len(offers)):
+                raise DraftError('Choose two different cards')
+            if self.store.hget(self._k_picks(draft_id, player_id), str(round_idx)) is None:
+                slot = self._use_slot(draft_id, player_id, 'double', (me.get('effects') or {}).get('doublePicks', 0))
+                if slot is None:
+                    raise DraftError('No double picks left', 409)
+                value = f'{index},{index2}'
+        accepted = self.store.hsetnx(self._k_picks(draft_id, player_id), str(round_idx), value)
+        if not accepted and slot is not None:
+            self._release_slot(draft_id, player_id, 'double', slot)
         self.store.expire(self._k_picks(draft_id, player_id), DRAFT_TTL)
         if accepted and round_idx + 1 < meta['totalRounds']:
             self.refresh_recs(meta, player_id)

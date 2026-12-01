@@ -391,7 +391,7 @@ The test will catch BOM issues and the sync script fixes encoding.
    ```
 
 2. **Create test session:**
-   - Go to https://edhrandomizer.github.io/random_commander_game.html
+   - Go to https://edhrandomizer.github.io/draft.html
    - Create session with 5+ perks
    - Roll perks multiple times to see if yours appears
    - Lock in commander and generate packs

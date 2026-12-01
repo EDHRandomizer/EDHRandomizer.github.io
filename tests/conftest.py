@@ -18,7 +18,7 @@ from api import draft as draft_api  # noqa: E402
 from api import draft_engine, kvstore  # noqa: E402
 from api.draft_engine import DraftEngine  # noqa: E402
 from api.kvstore import MemoryStore  # noqa: E402
-from tests.test_draft_engine import FakeRecs, fake_pool_builder  # noqa: E402
+from tests.test_draft_engine import FakeRecs, fake_theme_builder, perk_pool_builder  # noqa: E402
 
 
 class Api:
@@ -54,8 +54,11 @@ class Api:
     def state(self, draft_id, pid, pool=False):
         return self.call(f'/api/draft/state/{draft_id}?player={pid}' + ('&pool=1' if pool else ''))
 
-    def pick(self, draft_id, pid, rnd, index):
-        return self.call('/api/draft/pick', {'draftId': draft_id, 'playerId': pid, 'round': rnd, 'index': index})
+    def pick(self, draft_id, pid, rnd, index, index2=None):
+        body = {'draftId': draft_id, 'playerId': pid, 'round': rnd, 'index': index}
+        if index2 is not None:
+            body['index2'] = index2
+        return self.call('/api/draft/pick', body)
 
 
 @pytest.fixture
@@ -63,7 +66,7 @@ def server():
     """Fresh in-memory server per test (clean storage, fake EDHRec/Scryfall/Recommander)."""
     store = MemoryStore()
     kvstore.set_store(store)
-    draft_api.set_engine(DraftEngine(store, source=FakeRecs(), pool_builder=fake_pool_builder))
+    draft_api.set_engine(DraftEngine(store, source=FakeRecs(), pool_builder=perk_pool_builder, theme_builder=fake_theme_builder))
     original_gap = draft_engine.ROUND_GAP_SECONDS
     draft_engine.ROUND_GAP_SECONDS = 0.05
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), dev_server.DevHandler)

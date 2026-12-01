@@ -1,7 +1,8 @@
 """
 End-to-end browser tests (Playwright + Chromium) against the in-process dev server with
-fake card data. Two real browsers play through lobby hand-off -> synced picks -> land round
--> timed deck building -> finished decks.
+fake card data. Real browsers play the whole game on draft.html: create a game, join from
+the link, perks, commander choice, archetype prep, synced picks with drafting perks,
+spectating, deck building and finished decks.
 
     pip install playwright && python -m playwright install chromium
     python -m pytest tests/test_e2e_browser.py -q
@@ -29,13 +30,21 @@ def browser():
         b.close()
 
 
-def player_page(browser, base, code, player_id):
-    """A browser context that already 'remembers' its lobby seat (as after joining)."""
+def new_page(browser, errors=None):
+    ctx = browser.new_context(viewport={'width': 1400, 'height': 900})
+    page = ctx.new_page()
+    if errors is not None:
+        page.on('pageerror', lambda e: errors.append(str(e)))
+    return page
+
+
+def player_page(browser, base, code, player_id, path='draft.html?game='):
+    """A browser that already 'remembers' its seat in the game (as after joining)."""
     ctx = browser.new_context(viewport={'width': 1400, 'height': 900})
     seed = json.dumps({'playerId': player_id, 'timestamp': 4102444800000})
     ctx.add_init_script(f"try {{ localStorage.setItem('edh_session_{code}', {json.dumps(seed)}); }} catch (e) {{}}")
     page = ctx.new_page()
-    page.goto(f'{base}/random_commander_game.html?session={code}')
+    page.goto(f'{base}/{path}{code}')
     return page
 
 
@@ -50,65 +59,150 @@ def lobby_ready(api, n):
     return code, ids
 
 
-def current_round(page):
-    return page.evaluate('window.__draft?.server?.round ?? -1')
-
-
 def pick_when_ready(page, rnd, key='1', timeout=10000):
     page.wait_for_function(f'window.__draft?.server?.round === {rnd} && document.querySelectorAll("#offers .offer:not(.placeholder)").length > 0 && window.__draft.renderedRound === {rnd}', timeout=timeout)
     page.keyboard.press(key)
     page.wait_for_function(f'window.__draft.server.picks["{rnd}"] !== undefined', timeout=timeout)
 
 
-def test_two_players_lobby_to_finished_decks(api, browser):
-    code, ids = lobby_ready(api, 2)
-    host = player_page(browser, api.base, code, ids[0])
-    guest = player_page(browser, api.base, code, ids[1])
+def choose_commander_in_ui(page):
+    """Perk reveal (if any) -> colors (if a color perk) -> pick the first commander and lock it in."""
+    page.wait_for_selector('#perks-continue, .color-toggle, .cmd-option, .locked-in', timeout=15000)
+    if page.locator('#perks-continue').count():
+        page.click('#perks-continue')
+        page.wait_for_selector('.color-toggle, .cmd-option', timeout=15000)
+    if page.locator('.color-toggle').count():
+        page.click('.color-toggle[data-color="G"]')
+        page.click('#roll-commanders')
+    page.wait_for_selector('.cmd-option', timeout=15000)
+    page.click('.cmd-option >> nth=0')
+    page.click('#lock-commander')
+    page.wait_for_selector('.locked-in, .launch-lineup, .draft-layout, .prep-layout', timeout=15000)
 
-    # Seamless hand-off: both lobby pages start the draft and land on draft.html by themselves.
+
+def test_two_players_from_the_home_page_to_finished_decks(api, browser):
+    errors = []
+    host = new_page(browser, errors)
+    host.goto(f'{api.base}/draft.html')
+    host.fill('#home-name', 'Host')
+    host.click('#create-game')
+    host.wait_for_selector('.lobby-players .player-row')
+    code = host.evaluate("new URLSearchParams(location.search).get('game')")
+
+    # The guest opens the invite link and joins with a name.
+    guest = new_page(browser, errors)
+    guest.goto(host.locator('.invite-row input').input_value())
+    guest.fill('#join-name', 'Guest')
+    guest.click('#join-confirm')
+    guest.wait_for_selector('.lobby-players')
+    host.wait_for_function("document.querySelectorAll('.player-row').length === 2", timeout=8000)
+    assert guest.locator('#settings-grid select').first.is_disabled()      # only the host edits settings
+
+    # Host sets the rules in the lobby; the guest sees them.
+    host.select_option('#set-perks', '0')
+    host.fill('#set-spells', str(SETTINGS['spellRounds']))
+    host.dispatch_event('#set-spells', 'change')
+    host.fill('#set-lands', str(SETTINGS['landRounds']))
+    host.dispatch_event('#set-lands', 'change')
+    host.select_option('#set-pick', '10')
+    host.select_option('#set-build', '0')
+    guest.wait_for_function("document.querySelector('#set-spells')?.value === '4' && document.querySelector('#set-perks')?.value === '0'", timeout=8000)
+    host.click('#start-game')
+
+    # No perks: straight to commanders, chosen in the UI.
     for page in (host, guest):
-        page.wait_for_url(re.compile(r'draft\.html\?draft='), timeout=15000)
+        choose_commander_in_ui(page)
+
+    # Seamless hand-off: both pages switch to the draft in place with one shared draft id.
+    for page in (host, guest):
+        page.wait_for_url(re.compile(r'draft\.html\?draft='), timeout=20000)
     draft_ids = {re.search(r'draft=(\w+)', p.url).group(1) for p in (host, guest)}
     assert len(draft_ids) == 1
-
-    # Countdown with both commanders in the line-up.
-    host.wait_for_selector('#countdown .lineup-player', timeout=5000)
+    assert all(f'game={code}' in p.url for p in (host, guest))
+    host.wait_for_selector('#countdown .lineup-player', timeout=8000)
     assert host.locator('#countdown .lineup-player').count() == 2
 
-    # Round 1: host picks first, guest sees the host is done, then picks; both advance together.
+    # Round 1: host picks first, the guest sees it live, then picks; both advance together.
     pick_when_ready(host, 0, '1')
     guest.wait_for_function('window.__draft.server.players.some(p => !p.isYou && p.pickedThisRound)', timeout=5000)
-    assert 'Picked' in guest.locator('.player-chip').first.inner_text() or 'Picked' in guest.locator('.player-chip').nth(1).inner_text()
+    guest.wait_for_selector('button.player-chip .chip-pick', timeout=8000)    # the host's latest pick on their chip
     pick_when_ready(guest, 0, '2')
     for page in (host, guest):
         page.wait_for_function('window.__draft.server.round === 1', timeout=8000)
-
-    # Essentials panel and curve with targets are always visible while drafting.
     assert host.locator('.ess-row').count() == 3        # ramp, card advantage, removal (wipes hidden)
     assert host.locator('.curve-target').count() == 8
 
-    # Remaining spell rounds + the land round. The guest skips round 3 entirely (time-out auto-pick).
+    # The guest peeks at the host's picks in the drawer; it gets out of the way again.
+    guest.click('button.player-chip')
+    guest.wait_for_selector('#spectate.open .stack-card', timeout=8000)
+    guest.keyboard.press('Escape')
+    guest.wait_for_function("!document.querySelector('#spectate').classList.contains('open')")
+
+    # Remaining rounds; the guest skips round 3 entirely (time-out auto-pick).
     for rnd in range(1, 5):
-        pick_when_ready(host, rnd, '1')
+        pick_when_ready(host, rnd, '1', timeout=20000)
         if rnd != 3:
-            pick_when_ready(guest, rnd, '3')
+            pick_when_ready(guest, rnd, '3', timeout=15000)
     guest.wait_for_function('window.__draft.server.picks["3"]?.auto === true', timeout=15000)
 
-    # Deck building: host auto-builds and finishes; the guest walks away and the timer finishes for them.
-    host.wait_for_selector('.build-layout', timeout=15000)
-    guest.wait_for_selector('.build-layout', timeout=15000)
-    host.get_by_role('button', name='Auto-build').click()
-    host.get_by_role('button', name='Finish deck').click()
-    host.wait_for_selector('.deck-view', timeout=8000)
-    guest.wait_for_selector('.notice', timeout=20000)        # "Time ran out… finished automatically"
-    assert guest.locator('.deck-view').count() == 1
-
-    # Both decks are legal 40-card decks and the host can open the guest's deck.
+    # Untimed deck building: both finish their decks.
+    for page in (host, guest):
+        page.wait_for_selector('.build-layout', timeout=15000)
+        page.get_by_role('button', name='Auto-build').click()
+        page.get_by_role('button', name='Finish deck').click()
+        page.wait_for_selector('.deck-view', timeout=8000)
     host.wait_for_function('window.__draft.server.phase === "complete"', timeout=15000)
     for page in (host, guest):
         deck = page.evaluate('window.__draft.server.deck')
-        assert 1 + len(deck['cards']) + sum(deck['basics'].values()) == 40
+        size = page.evaluate('window.__draft.server.settings.deckSize')
+        assert 1 + len(deck['cards']) + sum(deck['basics'].values()) == size
     host.wait_for_selector('#others a.other-card', timeout=12000)
+    assert not errors, errors
+    for page in (host, guest):
+        page.context.close()
+
+
+def test_archetype_prep_mulligan_and_double_pick_in_the_browser(api, browser):
+    from api import sessions as sessions_api
+
+    code, ids = lobby_ready(api, 2)
+    catalog = sessions_api.perk_catalog()
+    session = sessions_api.get_session(code)
+    session['players'][0]['perks'] = [sessions_api.public_perk(catalog[i]) for i in ('archetype_focus', 'mulligan_2', 'double_pick_1')]
+    sessions_api.save_session(session)
+    errors = []
+    host = player_page(browser, api.base, code, ids[0])
+    host.on('pageerror', lambda e: errors.append(str(e)))
+    guest = player_page(browser, api.base, code, ids[1])
+
+    # Everyone waits in sync while the host chooses an archetype.
+    host.wait_for_selector('.arch-card', timeout=20000)
+    guest.wait_for_selector('.prep-wait', timeout=20000)
+    assert 'choosing an archetype' in guest.locator('.prep-wait').inner_text()
+    assert guest.evaluate('window.__draft.server.phase') == 'prep'
+    host.click('.arch-card >> nth=0')
+    for page in (host, guest):
+        page.wait_for_function('window.__draft.server.phase === "drafting"', timeout=10000)
+    host.wait_for_function('window.__draft.renderedRound === 0', timeout=10000)
+    assert host.locator('.perk-pill.theme').count() == 1
+    first = host.evaluate('window.__draft.server.offers.map(c => c.name)')
+    assert all('-theme-' in n for n in first)
+
+    # Mulligan: new cards for the same round, one use left.
+    host.click('#mulligan-btn')
+    host.wait_for_function(f'window.__draft.server.offers[0].name !== {json.dumps(first[0])}', timeout=8000)
+    assert host.evaluate('window.__draft.server.you.rerollsLeft') == 1
+    second = host.evaluate('window.__draft.server.offers.map(c => c.name)')
+    assert not set(first) & set(second)
+
+    # Double pick: arm it, choose two cards, both land in the pool.
+    host.click('#double-btn')
+    host.click('#offers .offer >> nth=0')
+    host.click('#offers .offer >> nth=2')
+    host.wait_for_function('window.__draft.server.picks["0"]?.index2 === 2', timeout=8000)
+    host.wait_for_function('window.__draft.poolCards.size === 2', timeout=8000)
+    assert host.locator('.bonus-tag').count() == 1
+    assert not errors, errors
     for page in (host, guest):
         page.context.close()
 
@@ -130,11 +224,11 @@ def test_reloading_mid_draft_restores_everything(api, browser):
     page.context.close()
 
 
-def test_lobby_page_of_a_player_who_returns_late_redirects_into_the_running_draft(api, browser):
+def test_old_lobby_links_redirect_into_the_running_draft(api, browser):
     code, ids = lobby_ready(api, 2)
     status, res = api.call('/api/draft/start', {'sessionCode': code, 'playerId': ids[0]})
     assert status == 200
-    page = player_page(browser, api.base, code, ids[1])
+    page = player_page(browser, api.base, code, ids[1], path='random_commander_game.html?session=')
     page.wait_for_url(re.compile(rf'draft\.html\?draft={res["draftId"]}'), timeout=15000)
     page.wait_for_function('window.__draft?.server?.you?.id !== undefined', timeout=10000)
     assert page.evaluate('window.__draft.server.you.id') == ids[1]

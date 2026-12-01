@@ -11,8 +11,9 @@ Routes (JSON):
   POST /api/sessions/update-name       {sessionCode, playerId, playerName}
   POST /api/sessions/roll-perks        {sessionCode, playerId}            host only
   POST /api/sessions/mark-perks-seen   {sessionCode, playerId}
-  POST /api/sessions/update-commanders {sessionCode, playerId, commanders, colorSelections, force}
-  POST /api/sessions/lock-commander    {sessionCode, playerId, commanderUrl, commanderData}
+  POST /api/sessions/update-settings   {sessionCode, playerId, perksCount, avatarMode, draft}   host only, in the lobby
+  POST /api/sessions/generate-commanders {sessionCode, playerId, colors}   server rolls this player's choices once
+  POST /api/sessions/lock-commander    {sessionCode, playerId, index}   (or legacy commanderUrl + commanderData)
   POST /api/sessions/force-advance     {sessionCode, playerId}            host only
   POST /api/sessions/kick              {sessionCode, playerId, kickPlayerId}  host only
   POST /api/sessions/heartbeat         {sessionCode, playerId}
@@ -40,7 +41,7 @@ from api.perk_roller import handle_roll_perks_request
 
 SESSION_TTL = 12 * 60 * 60     # refreshed on every read/write, so active lobbies never expire
 MAX_PLAYERS = 4
-MAX_PERKS = 4                  # only 4 commander perk types exist right now
+MAX_PERKS = 6                  # 4 commander perk types + drafting perk types
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -196,7 +197,7 @@ def _player(session: Dict[str, Any], player_id: str) -> Dict[str, Any]:
 def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
     name = (data.get('playerName') or '').strip()[:20] or 'Player 1'
     try:
-        perks_count = max(1, min(MAX_PERKS, int(data.get('perksCount', 3))))
+        perks_count = max(0, min(MAX_PERKS, int(data.get('perksCount', 3))))
     except (TypeError, ValueError):
         perks_count = 3
     code = generate_session_code()
@@ -264,17 +265,126 @@ def op_update_name(data: Dict[str, Any]) -> Dict[str, Any]:
     return session
 
 
+def op_update_settings(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Host changes game settings while everyone is still in the lobby."""
+    code = (data.get('sessionCode') or '').upper()
+    with session_mutex(code):
+        session = _load(code)
+        if session['hostId'] != data.get('playerId'):
+            raise SessionError(403, 'Only the host can change settings')
+        if session['state'] != 'waiting':
+            raise SessionError(409, 'Settings are locked once the game starts')
+        settings = session.setdefault('settings', {})
+        if 'perksCount' in data:
+            try:
+                settings['perksCount'] = max(0, min(MAX_PERKS, int(data['perksCount'])))
+            except (TypeError, ValueError):
+                raise SessionError(400, 'Invalid perks count')
+        if 'avatarMode' in data:
+            settings['avatarMode'] = bool(data['avatarMode'])
+        if isinstance(data.get('draft'), dict):
+            merged = dict(settings.get('draft') or {})
+            merged.update(data['draft'])
+            settings['draft'] = normalized_draft_settings(merged)
+        save_session(session)
+    return session
+
+
 def op_roll_perks(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Host starts the game: everyone gets their perks (or none, if perks are off)."""
     code = (data.get('sessionCode') or '').upper()
     with session_mutex(code):
         session = _load(code)
         if session['state'] not in ('waiting', 'rolling'):
             return session   # already rolled: idempotent, never re-roll mid-game
+        if session['hostId'] != data.get('playerId'):
+            raise SessionError(403, 'Only the host can start the game')
+        if int((session.get('settings') or {}).get('perksCount', 3)) == 0:
+            for p in session['players']:
+                p['perks'] = []
+                p['hasSeenPerks'] = True
+            session['state'] = 'selecting'
+            save_session(session)
+            return session
         ok, status, message, updated = handle_roll_perks_request(session, data.get('playerId'))
         if not ok:
             raise SessionError(status, message)
+        for p in updated['players']:
+            p['perks'] = dedupe_perks(p.get('perks') or [])
         save_session(updated)
     return updated
+
+
+PERK_FIELDS = ('id', 'name', 'rarity', 'description', 'perkPhase', 'effects', 'icon', 'type', 'group')
+
+
+def perk_catalog() -> Dict[str, Dict[str, Any]]:
+    """Every perk by id, with its type (for "one of each type"), group name and icon."""
+    from api.perk_roller import PerkRoller
+    roller = PerkRoller()
+    catalog: Dict[str, Dict[str, Any]] = {}
+    for group in roller.perks_data.get('perkTypes', []):
+        for perk in group.get('perks', []):
+            entry = dict(perk)
+            entry['type'] = perk.get('type') or group.get('type') or roller.get_perk_type(perk)
+            entry['group'] = group.get('name')
+            entry.setdefault('perkPhase', 'drafting')
+            catalog[perk['id']] = entry
+    return catalog
+
+
+def public_perk(perk: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: perk.get(k) for k in PERK_FIELDS if perk.get(k) is not None}
+
+
+def dedupe_perks(perks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """At most one perk of each type per player; duplicates become an unused type of the same rarity."""
+    catalog = perk_catalog()
+    perks = [catalog.get(p.get('id'), p) for p in perks]
+    rolled_types = {p.get('type') for p in perks}
+    out: List[Dict[str, Any]] = []
+    used = set()
+    for perk in perks:
+        if perk.get('type') in used:
+            free = [q for q in catalog.values() if q['type'] not in used | rolled_types]
+            same_rarity = [q for q in free if q.get('rarity') == perk.get('rarity')]
+            if not (same_rarity or free):
+                continue
+            perk = random.choice(same_rarity or free)
+        used.add(perk.get('type'))
+        out.append(public_perk(perk))
+    return out
+
+
+def op_generate_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Roll this player's commander choices on the server, applying their perks. Only once per game."""
+    from api.commanders import generate_commanders
+    from api.draft import get_engine
+    code = (data.get('sessionCode') or '').upper()
+    session = _load(code)
+    player = _player(session, data.get('playerId'))
+    if player.get('commandersGenerated'):
+        return session
+    if session['state'] not in ('selecting', 'complete'):
+        raise SessionError(409, 'Commanders are chosen after the game starts')
+    taken = {(p.get('commanderData') or {}).get('name') for p in session['players'] if p.get('commanderLocked')}
+    try:
+        commanders = generate_commanders(get_engine().source, player.get('perks') or [], data.get('colors'),
+                                         avatar_mode=bool((session.get('settings') or {}).get('avatarMode')),
+                                         exclude={t for t in taken if t})
+    except ValueError as e:
+        raise SessionError(400, str(e))
+    if not commanders:
+        raise SessionError(502, 'Could not find commanders right now; please try again')
+    with session_mutex(code):
+        session = _load(code)
+        player = _player(session, data.get('playerId'))
+        if not player.get('commandersGenerated'):
+            player['commanders'] = commanders
+            player['commandersGenerated'] = True
+            player['colorSelections'] = data.get('colors') or []
+            save_session(session)
+    return session
 
 
 def op_mark_perks_seen(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -312,13 +422,25 @@ def op_lock_commander(data: Dict[str, Any]) -> Dict[str, Any]:
         player = _player(session, data.get('playerId'))
         if session.get('draftId'):
             return session
-        commander_data = data.get('commanderData') or {}
         if not player.get('commanderLocked'):
-            player['commanderUrl'] = data.get('commanderUrl') or ''
-            player['commanderData'] = commander_data
+            if data.get('index') is not None:
+                # Pick one of the commanders the server rolled for this player.
+                choices = player.get('commanders') or []
+                try:
+                    index = int(data['index'])
+                    chosen = choices[index]
+                except (TypeError, ValueError, IndexError):
+                    raise SessionError(400, 'Choose one of your commanders')
+                player['commanderUrl'] = chosen.get('edhrec_url', '')
+                player['commanderData'] = chosen
+                player['selectedCommanderIndex'] = index
+            else:
+                commander_data = data.get('commanderData') or {}
+                player['commanderUrl'] = data.get('commanderUrl') or ''
+                player['commanderData'] = commander_data
+                if 'selectedCommanderIndex' in commander_data:
+                    player['selectedCommanderIndex'] = commander_data['selectedCommanderIndex']
             player['commanderLocked'] = True
-            if 'selectedCommanderIndex' in commander_data:
-                player['selectedCommanderIndex'] = commander_data['selectedCommanderIndex']
         if all_locked(session):
             session['state'] = 'complete'   # ready to draft; any client may now start it
         save_session(session)
@@ -396,7 +518,8 @@ def op_test_perks() -> Dict[str, Any]:
 POST_ROUTES = {
     '/create': op_create, '': op_create,
     '/join': op_join, '/rejoin': op_rejoin, '/update-name': op_update_name,
-    '/roll-perks': op_roll_perks, '/roll-powerups': op_roll_perks,
+    '/roll-perks': op_roll_perks, '/roll-powerups': op_roll_perks, '/start': op_roll_perks,
+    '/update-settings': op_update_settings, '/generate-commanders': op_generate_commanders,
     '/mark-perks-seen': op_mark_perks_seen, '/update-commanders': op_update_commanders,
     '/lock-commander': op_lock_commander, '/force-advance': op_force_advance,
     '/kick': op_kick, '/heartbeat': op_heartbeat,

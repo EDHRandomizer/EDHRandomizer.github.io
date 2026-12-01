@@ -1,4 +1,6 @@
-// Arena draft page controller: setup -> synced draft rounds -> timed deck building -> finished deck.
+// Arena draft page controller. Before the draft, lobby.js runs the game (home -> lobby -> perks ->
+// commander); then this file runs the synced draft: [archetype prep] -> rounds -> timed deck
+// building -> finished deck. Solo is a game with one player: the same code path throughout.
 import { draftApi } from './api.js';
 import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, groupByType, isLand, manaCurve,
@@ -6,14 +8,17 @@ import {
 } from './deckMath.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation } from './tips.js';
 import {
-    $, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
+    $, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     scaledCurve, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
-import { renderSetup } from './setup.js';
+import { gameLink, perkChips, startLobby } from './lobby.js';
+import { closeDrawer, latestPickThumb, openDrawer, startTable } from './table.js';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
+const BONUS_ROUND = 1000;     // the second card of a Double Pick is stored as round 1000 + r
+const PREP_SECONDS = 30;
 
 const S = {
     draftId: (params.get('draft') || '').toUpperCase(),
@@ -33,21 +38,34 @@ const S = {
     saveTimer: null,
     lastSaved: '',
     editing: false,
+    gameCode: (params.get('game') || params.get('session') || '').toUpperCase(),
+    renderedSig: '',       // names in the rendered offer (changes after a mulligan)
+    doubleArmed: false,    // Double Pick perk: next pick takes two cards
+    firstChoice: -1,       // first card chosen while Double Pick is armed
+    prepSending: false,
 };
 
 // ---------- boot ----------
 if (!S.draftId) {
-    renderSetup(app, async ({ playerName, commander, settings }) => {
-        const res = await draftApi.startSolo(playerName, commander, settings);
-        const url = new URL(location.href);
-        url.search = `?draft=${res.draftId}&player=${res.playerId}`;
-        localStorage.setItem(`edh_draft_${res.draftId}`, res.playerId);
-        location.assign(url.toString());
-    });
+    startLobby(app, { code: S.gameCode, onDraft: enterDraft });
 } else {
     if (!S.playerId) S.playerId = localStorage.getItem(`edh_draft_${S.draftId}`) || '';
     else localStorage.setItem(`edh_draft_${S.draftId}`, S.playerId);
     app.replaceChildren(loadingScreen('Joining the draft…'));
+    poll();
+}
+
+/** The lobby is done: switch to the draft on this page (no reload, no new link to open). */
+function enterDraft(draftId, playerId, gameCode) {
+    S.draftId = draftId;
+    S.playerId = playerId;
+    S.gameCode = gameCode || S.gameCode;
+    localStorage.setItem(`edh_draft_${draftId}`, playerId);
+    const url = new URL(location.href);
+    const api = url.searchParams.get('api');
+    url.search = new URLSearchParams({ draft: draftId, player: playerId, ...(S.gameCode ? { game: S.gameCode } : {}), ...(api ? { api } : {}) }).toString();
+    history.replaceState(null, '', url);
+    app.replaceChildren(loadingScreen('Starting the draft…'));
     poll();
 }
 
@@ -98,6 +116,10 @@ async function poll() {
 function nextPollDelay() {
     const s = S.server;
     if (!s) return 1000;
+    if (s.phase === 'prep') {
+        const untilDeadline = ((s.prepDeadline || 0) + 2.1 - serverNow()) * 1000;
+        return untilDeadline > 0 && untilDeadline < 1000 ? untilDeadline + 50 : 900;
+    }
     if (s.phase === 'drafting') {
         const untilStart = (s.roundStartedAt - serverNow()) * 1000;
         if (untilStart > 0) return Math.max(80, Math.min(untilStart + 60, 1000));
@@ -138,10 +160,21 @@ function applyState(s) {
         const known = S.poolCards.get(round);
         if (card && (!known || known.name !== card.name)) S.poolCards.set(round, { ...card, round, autoPicked: pick.auto });
         else if (known && known.autoPicked !== pick.auto) S.poolCards.set(round, { ...known, autoPicked: pick.auto });
+        const second = pick.index2 != null ? S.offers.get(round)?.[pick.index2] : null;
+        if (second && S.poolCards.get(BONUS_ROUND + round)?.name !== second.name) {
+            S.poolCards.set(BONUS_ROUND + round, { ...second, round: BONUS_ROUND + round, bonus: true });
+        }
     }
-    S.needPool = Object.entries(s.picks || {}).some(([r, p]) => p.index >= 0 && !S.poolCards.has(Number(r)));
+    S.needPool = Object.entries(s.picks || {}).some(([r, p]) => (p.index >= 0 && !S.poolCards.has(Number(r)))
+        || (p.index2 != null && !S.poolCards.has(BONUS_ROUND + Number(r))));
+    if (s.players.length > 1) {
+        startTable({ draftId: S.draftId, playerId: S.playerId, phase: () => S.server?.phase, onUpdate: refreshChips });
+    }
 
-    if (s.phase === 'drafting') {
+    if (s.phase === 'prep') {
+        if (S.view !== 'prep') mountPrep();
+        updatePrep();
+    } else if (s.phase === 'drafting') {
         if (S.view !== 'draft') mountDraft();
         updateDraft(prev);
     } else if (s.phase === 'building' && (!s.deck || S.editing)) {
@@ -155,9 +188,9 @@ function applyState(s) {
     }
 }
 
-/** The player's drafted cards so far, in pick order. */
+/** The player's drafted cards so far, in pick order (a Double Pick's second card right after its first). */
 function currentPool() {
-    return [...S.poolCards.values()].sort((a, b) => a.round - b.round);
+    return [...S.poolCards.values()].sort((a, b) => (a.round % BONUS_ROUND) - (b.round % BONUS_ROUND) || a.round - b.round);
 }
 
 function showError(title, message) {
@@ -165,7 +198,9 @@ function showError(title, message) {
     S.view = 'error';
     app.replaceChildren(el('div', { class: 'center-screen' },
         el('h1', {}, title), el('p', { class: 'muted' }, message),
-        el('a', { class: 'btn btn-gold', href: 'draft.html' }, 'Start a new draft')));
+        el('div', { class: 'row-gap' },
+            S.gameCode ? el('a', { class: 'btn', href: gameLink(S.gameCode) }, 'Back to the lobby') : null,
+            el('a', { class: 'btn btn-gold', href: 'draft.html' }, 'Start a new game'))));
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -221,17 +256,37 @@ function stat(label, value) {
     return el('div', { class: 'stat' }, el('div', { class: 'stat-value' }, String(value)), el('div', { class: 'stat-label' }, label));
 }
 
+function chipStatus(p, mode) {
+    if (mode === 'prep') {
+        if (!p.choosingArchetype) return { done: true, label: 'Ready' };
+        if (p.prepStatus === 'done' || p.prepStatus === 'declined') return { done: true, label: p.theme?.name || (p.prepStatus === 'declined' ? 'No archetype' : 'Chosen') };
+        return { done: false, label: 'Choosing archetype…' };
+    }
+    if (mode === 'draft') return { done: p.pickedThisRound, label: p.pickedThisRound ? 'Picked' : 'Picking…' };
+    return { done: p.finalized, label: p.finalized ? 'Deck done' : 'Building…' };
+}
+
+/** Top-bar chips: who has picked, each opponent's latest pick, click to see their whole pool. */
 function renderPlayersStrip(host, players, mode) {
     if (!host || players.length < 2) { if (host) host.replaceChildren(); return; }
+    host.dataset.mode = mode;
     host.replaceChildren(...players.map((p) => {
-        const done = mode === 'draft' ? p.pickedThisRound : p.finalized;
-        const label = mode === 'draft' ? (done ? 'Picked' : 'Picking…') : (done ? 'Deck done' : 'Building…');
-        return el('div', { class: `player-chip ${done ? 'done' : ''} ${p.isYou ? 'you' : ''}`, title: `${p.name}: ${label}` },
+        const { done, label } = chipStatus(p, mode);
+        const attrs = { class: `player-chip ${done ? 'done' : ''} ${p.isYou ? 'you' : ''}`, title: p.isYou ? `${p.name}: ${label}` : `${p.name}: ${label}. Click to see their picks` };
+        const body = [
             el('div', { class: 'avatar', style: { backgroundImage: `url("${p.commander?.artCrop || ''}")` } }),
             el('div', { class: 'player-chip-text' }, el('span', { class: 'pname' }, p.isYou ? `${p.name} (you)` : p.name),
                 el('span', { class: 'pstatus' }, label)),
-            el('span', { class: 'check', 'aria-hidden': 'true' }, done ? '✓' : ''));
+            p.isYou ? null : latestPickThumb(p.id),
+            el('span', { class: 'check', 'aria-hidden': 'true' }, done ? '✓' : '')];
+        return p.isYou ? el('div', attrs, ...body)
+            : el('button', { ...attrs, type: 'button', 'aria-label': `${p.name}, ${label}. Show their picks`, onclick: () => openDrawer(p.id) }, ...body);
     }));
+}
+
+function refreshChips() {
+    const host = $('#players-strip');
+    if (host && S.server) renderPlayersStrip(host, S.server.players, host.dataset.mode || 'draft');
 }
 
 // ======================================================================
@@ -291,6 +346,7 @@ function mountDraft() {
             el('div', { class: 'timer-fill', id: 'timer-fill' })),
         el('main', { class: 'stage' },
             el('div', { class: 'stage-banner', id: 'stage-banner' }),
+            el('div', { class: 'perk-bar', id: 'perk-bar', hidden: true }),
             el('div', { class: 'tip-banner', id: 'tip-banner', hidden: true, role: 'status' }),
             el('div', { class: 'offers', id: 'offers' }),
             el('div', { class: 'stage-foot', id: 'stage-foot' })),
@@ -306,16 +362,93 @@ function updateDraft(prev) {
     renderPlayersStrip($('#players-strip'), s.players, 'draft');
 
     const started = serverNow() >= s.roundStartedAt;
+    const pick = s.picks?.[s.round];
     if (s.round !== S.renderedRound && s.offers && started) {
         S.renderedRound = s.round;
         renderOffers(s.offers, s.round);
+    } else if (s.round === S.renderedRound && s.offers && !pick && offerSig(s.offers) !== S.renderedSig) {
+        renderOffers(s.offers, s.round, true);   // mulligan: same round, new cards
     } else if (s.round !== S.renderedRound && !started && S.renderedRound < 0) {
         renderUpcoming();   // only before the first round; between rounds the last pick stays on screen
     }
-    const pick = s.picks?.[s.round];
-    if (pick && S.renderedRound === s.round) markPicked(pick.index, pick.auto);
+    if (pick && S.renderedRound === s.round) markPicked(pick.index, pick.auto, pick.index2);
 
     if (!prev || String(currentPool().length) !== $('#sidebar')?.dataset.count) renderSidebar();
+    renderStageFoot();
+    renderPerkBar();
+}
+
+const offerSig = (offers) => (offers || []).map((c) => c.name).join('|');
+
+// ---------- drafting perks: mulligan, double pick, archetype ----------
+function renderPerkBar() {
+    const bar = $('#perk-bar');
+    const s = S.server;
+    if (!bar || !s?.you) return;
+    const eff = s.you.effects || {};
+    const themeLeft = s.themeRound && s.you.theme ? s.you.themeRounds - s.round : 0;
+    const items = [];
+    if (themeLeft > 0) {
+        items.push(el('span', { class: 'perk-pill theme', title: `Your first ${s.you.themeRounds} picks come from ${s.you.theme.name} decks` },
+            `🧭 ${s.you.theme.name}`, el('span', { class: 'muted' }, ` · ${themeLeft} pick${themeLeft === 1 ? '' : 's'} left`)));
+    }
+    if (eff.extraOptions) items.push(el('span', { class: 'perk-pill', title: 'Fourth Option perk: more cards to choose from every pick' }, `🃏 ${s.you.options} cards per pick`));
+    const picked = !!s.picks?.[s.round];
+    const live = s.phase === 'drafting' && serverNow() >= s.roundStartedAt && !picked;
+    if (eff.rerolls) {
+        items.push(el('button', { class: 'perk-btn', id: 'mulligan-btn', type: 'button', disabled: !live || !s.you.rerollsLeft || !s.offers,
+            title: "Swap all the cards you're offered for new ones", onclick: mulligan },
+        '🔄 Mulligan', el('span', { class: 'perk-count' }, String(s.you.rerollsLeft))));
+    }
+    if (eff.doublePicks) {
+        items.push(el('button', { class: `perk-btn ${S.doubleArmed ? 'armed' : ''}`, id: 'double-btn', type: 'button',
+            'aria-pressed': String(S.doubleArmed), disabled: !live || (!s.you.doublePicksLeft && !S.doubleArmed) || (s.offers?.length || 0) < 2,
+            title: "Take two of the cards you're offered this round", onclick: toggleDouble },
+        S.doubleArmed ? '✌️ Choosing two…' : '✌️ Take two', el('span', { class: 'perk-count' }, String(s.you.doublePicksLeft))));
+    }
+    bar.hidden = !items.length || (s.round === 0 && serverNow() < s.roundStartedAt);   // not under the countdown
+    bar.replaceChildren(...items);
+}
+
+async function mulligan() {
+    const s = S.server;
+    const btn = $('#mulligan-btn');
+    if (btn) btn.disabled = true;
+    S.firstChoice = -1;
+    try {
+        const res = await draftApi.reroll(S.draftId, S.playerId, s.round, s.rerollsThisRound || 0);
+        applyState(res);
+        toast('Mulligan! New cards.', 'gold', 1800);
+    } catch (e) {
+        toast(e.message, 'warn');
+        poll();
+    }
+}
+
+function toggleDouble() {
+    S.doubleArmed = !S.doubleArmed;
+    S.firstChoice = -1;
+    document.querySelectorAll('#offers .offer.chosen').forEach((o) => o.classList.remove('chosen'));
+    $('#offers')?.classList.toggle('choosing-two', S.doubleArmed);
+    renderPerkBar();
+    renderStageFoot();
+}
+
+/** Click on an offer: a normal pick, or with Double Pick armed, the first then the second card. */
+function chooseOffer(index, round) {
+    if (!S.doubleArmed) { pickCard(index, round); return; }
+    const offers = [...document.querySelectorAll('#offers .offer')];
+    if (S.firstChoice === index) {
+        S.firstChoice = -1;
+        offers[index]?.classList.remove('chosen');
+    } else if (S.firstChoice < 0) {
+        S.firstChoice = index;
+        offers[index]?.classList.add('chosen');
+    } else {
+        const first = S.firstChoice;
+        S.firstChoice = -1;
+        pickCard(first, round, index);
+    }
     renderStageFoot();
 }
 
@@ -352,8 +485,10 @@ function cardBadges(card, chips) {
     return badges;
 }
 
-function renderOffers(offers, round) {
+function renderOffers(offers, round, mulliganed = false) {
     hidePreview();
+    S.renderedSig = offerSig(offers);
+    S.firstChoice = -1;
     const s = S.server;
     const pool = currentPool();
     const progress = spellProgress();
@@ -362,6 +497,9 @@ function renderOffers(offers, round) {
         commanderName: s.you.commander.name.split(',')[0] });
     const host = $('#offers');
     host.classList.remove('waiting');
+    host.classList.toggle('mulliganed', mulliganed);
+    host.classList.toggle('choosing-two', S.doubleArmed);
+    host.classList.toggle('four-up', offers.length >= 4);
     host.dataset.autoNotified = '';
     host.replaceChildren(...offers.map((card, i) => {
         const chips = isLandRound ? [] : offerChips(card, pool, s.you.targets, progress);
@@ -372,7 +510,7 @@ function renderOffers(offers, round) {
         const offerBtn = el('button', {
             class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
             'aria-label': `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? ', suggested' : ''}`,
-            onclick: () => pickCard(i, round),
+            onclick: () => chooseOffer(i, round),
         },
         tip?.index === i ? el('span', { class: 'suggest-ribbon' }, tip.kind === 'curve' ? 'Cheaper' : 'Suggested') : null,
         el('div', { class: 'offer-card' },
@@ -383,7 +521,7 @@ function renderOffers(offers, round) {
         if (draftLayout() === 'deck') attachPreview(offerBtn, card);
         return offerBtn;
     }));
-    $('#stage-banner').innerHTML = `<span>${isLandRound ? 'Choose a land for your mana base' : 'Choose a card for your deck'}</span>`;
+    $('#stage-banner').innerHTML = `<span>${isLandRound ? 'Choose a land for your mana base' : (s.themeRound && s.you.theme ? `Choose a card · ${escapeHtml(s.you.theme.name)} pick` : 'Choose a card for your deck')}</span>`;
     const banner = $('#tip-banner');
     if (tip) {
         banner.hidden = false;
@@ -401,17 +539,20 @@ function renderUpcoming() {
     const s = S.server;
     const host = $('#offers');
     host.classList.add('waiting');
-    host.replaceChildren(...Array.from({ length: s.settings.optionsPerRound }, () => el('div', { class: 'offer placeholder' }, el('div', { class: 'card-back' }))));
+    host.replaceChildren(...Array.from({ length: s.you?.options || s.settings.optionsPerRound }, () => el('div', { class: 'offer placeholder' }, el('div', { class: 'card-back' }))));
     if (s.round === 0) $('#stage-banner').innerHTML = '<span>The draft is about to begin</span>';
 }
 
-function markPicked(index, auto) {
+function markPicked(index, auto, index2 = null) {
     const offers = [...document.querySelectorAll('#offers .offer')];
     offers.forEach((o, i) => {
+        const taken = i === index || i === index2;
         o.disabled = true;
-        o.classList.toggle('picked', i === index);
-        o.classList.toggle('dismissed', i !== index);
+        o.classList.remove('chosen');
+        o.classList.toggle('picked', taken);
+        o.classList.toggle('dismissed', !taken);
     });
+    $('#offers')?.classList.remove('choosing-two');
     $('#tip-banner')?.setAttribute('hidden', '');
     if (auto && !$('#offers').dataset.autoNotified) {
         $('#offers').dataset.autoNotified = '1';
@@ -419,14 +560,15 @@ function markPicked(index, auto) {
     }
 }
 
-async function pickCard(index, round) {
+async function pickCard(index, round, index2 = null) {
     const s = S.server;
     if (s.phase !== 'drafting' || round !== s.round || S.pickingRound === round) return;
     if (serverNow() < s.roundStartedAt - 0.2) return;
     S.pickingRound = round;
-    markPicked(index, false);
+    markPicked(index, false, index2);
+    if (index2 !== null) S.doubleArmed = false;
     try {
-        const res = await draftApi.pick(S.draftId, S.playerId, round, index);
+        const res = await draftApi.pick(S.draftId, S.playerId, round, index, index2);
         if (res.pickAccepted === false) toast('Your pick arrived too late. A card was picked for you.', 'warn');
         applyState(res);
         renderSidebar(true);
@@ -442,7 +584,7 @@ async function pickCard(index, round) {
 document.addEventListener('keydown', (e) => {
     if (S.view !== 'draft' || e.target.closest('input, textarea, select')) return;
     const n = Number(e.key);
-    if (n >= 1 && n <= (S.server?.offers?.length || 0)) pickCard(n - 1, S.server.round);
+    if (n >= 1 && n <= (S.server?.offers?.length || 0)) chooseOffer(n - 1, S.server.round);
 });
 
 function renderStageFoot() {
@@ -455,6 +597,7 @@ function renderStageFoot() {
     if (!started) foot.textContent = s.round === 0 ? '' : 'Next pick…';
     else if (picked && waitingOn.length) foot.textContent = `Waiting for ${waitingOn.join(', ')}…`;
     else if (picked) foot.textContent = 'Next pick…';
+    else if (S.doubleArmed) foot.textContent = S.firstChoice >= 0 ? 'Now choose your second card' : 'Double Pick: choose two cards';
     else if (matchMedia('(hover: none)').matches) foot.textContent = 'Swipe to compare, tap a card to pick it';
     else foot.textContent = `Click a card or press 1–${s.offers?.length || 3}`;
 }
@@ -464,7 +607,8 @@ function countdownLineup() {
     return el('div', { class: 'lineup' }, s.players.map((p) => el('div', { class: `lineup-player ${p.isYou ? 'you' : ''}` },
         el('div', { class: 'lineup-art', style: { backgroundImage: `url("${p.commander?.artCrop || ''}")` } }),
         el('div', { class: 'lineup-name' }, p.isYou ? 'You' : p.name),
-        el('div', { class: 'lineup-cmd muted' }, p.commander?.name || ''))));
+        el('div', { class: 'lineup-cmd muted' }, p.commander?.name || ''),
+        p.theme ? el('div', { class: 'lineup-theme' }, `🧭 ${p.theme.name}`) : null)));
 }
 
 function tickTimer() {
@@ -473,6 +617,7 @@ function tickTimer() {
     const now = serverNow();
     const startIn = s.roundStartedAt - now;
     let overlay = $('#countdown');
+    if (!$('.stage')) return;   // the draft view was replaced
     if (s.round === 0 && startIn > 0) {
         if (!overlay) {
             overlay = $('.stage').appendChild(el('div', { id: 'countdown', class: 'countdown' },
@@ -504,6 +649,7 @@ function tickTimer() {
         const total = s.settings.pickSeconds;
         const left = Math.max(0, s.deadline - now);
         fill.style.transform = `scaleX(${startIn > 0 ? 1 : left / total})`;
+        if (S.doubleArmed && S.firstChoice >= 0 && left < 0.8 && startIn <= 0) pickCard(S.firstChoice, s.round);
         const warn = startIn <= 0 && left <= Math.min(5, total / 2);
         const danger = startIn <= 0 && left <= 3;
         for (const node of [$('#timer'), $('#timer-text')]) {
@@ -519,6 +665,106 @@ function tickTimer() {
     requestAnimationFrame(tickTimer);
 }
 
+// ======================================================================
+// ARCHETYPE PREP (Archetype Focus perk) — everyone waits together, at most 30 seconds
+// ======================================================================
+function mountPrep() {
+    S.view = 'prep';
+    hidePreview();
+    document.title = 'Choose an archetype · Arena Draft';
+    app.replaceChildren(el('div', { class: 'prep-layout' },
+        el('header', { class: 'topbar' },
+            el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Before the draft')),
+            el('div', { class: 'timer-text', id: 'prep-timer-text', role: 'timer' }),
+            el('div', { class: 'players-strip', id: 'players-strip' })),
+        el('div', { class: 'timer', id: 'prep-timer' }, el('div', { class: 'timer-fill', id: 'prep-timer-fill' })),
+        el('main', { class: 'prep-main', id: 'prep-main' })));
+    requestAnimationFrame(tickPrep);
+}
+
+function updatePrep() {
+    const s = S.server;
+    renderPlayersStrip($('#players-strip'), s.players, 'prep');
+    const host = $('#prep-main');
+    if (!host) return;
+    const me = s.you;
+    const status = me.prep?.status;
+    const choosing = (me.archetypes || []).length && !['done', 'declined'].includes(status);
+    let mode;
+    if (choosing && (status === 'building' || S.prepSending)) mode = 'loading';
+    else if (choosing) mode = 'choose';
+    else mode = `wait:${status || ''}`;
+    const waitingOn = s.players.filter((p) => p.choosingArchetype && !['done', 'declined'].includes(p.prepStatus) && !p.isYou);
+    const sig = `${mode}|${waitingOn.map((p) => p.id).join(',')}|${s.players.map((p) => p.theme?.slug || p.prepStatus || '').join(',')}`;
+    if (host.dataset.sig === sig) return;
+    host.dataset.sig = sig;
+
+    if (mode === 'choose') {
+        const top = Math.max(...me.archetypes.map((a) => a.count || 1));
+        const rounds = me.effects?.archetypeRounds || 20;
+        host.replaceChildren(
+            el('header', { class: 'flow-head' },
+                el('div', { class: 'eyebrow' }, '🧭 Archetype Focus'),
+                el('h1', {}, 'Choose an archetype'),
+                el('p', { class: 'muted' }, `Your first ${rounds} picks come from ${me.commander.name.split(',')[0]} decks built around it, and your deck targets follow its average deck. Everyone starts drafting together once you choose.`)),
+            el('div', { class: 'arch-grid' }, me.archetypes.map((a, i) => el('button', {
+                class: 'arch-card', type: 'button', style: { animationDelay: `${i * 60}ms` }, 'data-slug': a.slug,
+                'aria-label': `${a.name}, ${a.count.toLocaleString()} decks`, onclick: () => choosePrep(a.slug),
+            },
+            el('span', { class: 'arch-name' }, a.name),
+            el('span', { class: 'arch-count muted' }, `${a.count.toLocaleString()} decks`),
+            el('span', { class: 'arch-bar', 'aria-hidden': 'true' }, el('span', { style: { width: `${Math.max(6, (a.count / top) * 100)}%` } }))))),
+            el('button', { class: 'btn btn-quiet', id: 'decline-archetype', type: 'button', onclick: () => choosePrep(null) },
+                'No thanks, draft from my whole commander pool'));
+        return;
+    }
+    if (mode === 'loading') {
+        const name = me.prep?.name || '';
+        host.replaceChildren(el('div', { class: 'center-screen' }, el('div', { class: 'spinner' }),
+            el('p', {}, name ? `Loading ${name} cards from EDHREC…` : 'Loading your archetype…')));
+        return;
+    }
+    const mine = status === 'done' ? `You're drafting ${me.prep?.name || 'your archetype'}.` : status === 'declined' ? 'You\'ll draft from your whole commander pool.' : '';
+    host.replaceChildren(el('div', { class: 'center-screen prep-wait' },
+        el('h1', {}, waitingOn.length ? 'Waiting for the table' : 'Starting the draft…'),
+        mine ? el('p', {}, mine) : null,
+        waitingOn.length ? el('p', { class: 'muted' }, `${waitingOn.map((p) => p.name).join(', ')} ${waitingOn.length === 1 ? 'is' : 'are'} choosing an archetype (Archetype Focus perk). Everyone starts together.`) : null,
+        countdownLineup()));
+}
+
+async function choosePrep(slug) {
+    if (S.prepSending) return;
+    S.prepSending = true;
+    updatePrep();
+    try {
+        const res = await draftApi.prep(S.draftId, S.playerId, slug);
+        S.prepSending = false;
+        applyState(res);
+    } catch (e) {
+        S.prepSending = false;
+        toast(e.message || 'Could not load that archetype', 'error', 5000);
+        $('#prep-main').dataset.sig = '';
+        poll();
+    }
+}
+
+function tickPrep() {
+    if (S.view !== 'prep') return;
+    const s = S.server;
+    const left = Math.max(0, (s.prepDeadline || 0) - serverNow());
+    const fill = $('#prep-timer-fill');
+    if (fill) fill.style.transform = `scaleX(${left / PREP_SECONDS})`;
+    const tt = $('#prep-timer-text');
+    const text = `${Math.ceil(left)}s`;
+    if (tt && tt.textContent !== text) tt.textContent = text;
+    for (const node of [$('#prep-timer'), tt]) {
+        node?.classList.toggle('warn', left <= 10);
+        node?.classList.toggle('danger', left <= 5);
+    }
+    requestAnimationFrame(tickPrep);
+}
+
 // ---------- sidebar (current pool) ----------
 function renderSidebar(flashNewest = false) {
     const side = $('#sidebar');
@@ -532,8 +778,9 @@ function renderSidebar(flashNewest = false) {
     const newest = pool.reduce((m, c) => (c.round > (m?.round ?? -1) ? c : m), null);
     const progress = spellProgress();
 
-    side.replaceChildren(
-        commanderHeader(s.you.commander),
+    side.replaceChildren(...[
+        commanderHeader(s.you.commander, s.you.theme ? el('span', { class: 'tag tag-gold cmd-theme' }, `🧭 ${s.you.theme.name}`) : null),
+        (s.you.perks || []).length ? perkChips(s.you.perks) : null,
         el('div', { class: 'side-stats' },
             stat('Spells', spells.length), stat('Lands', lands.length), stat('Avg MV', averageManaValue(spells).toFixed(2))),
         ...[essentialsPanel(pool, progress), curvePanel(pool, progress)].filter(Boolean),
@@ -544,6 +791,7 @@ function renderSidebar(flashNewest = false) {
                     el('span', { class: 'row-name' }, c.name),
                     ...(c.roles || []).filter((r) => r !== 'ramp' || !isLand(c)).slice(0, 2).map((r) => el('span', { class: `role-dot role-${r}`, title: ROLE_LABELS[r] || r })),
                     c.autoPicked ? el('span', { class: 'auto-tag', title: 'Picked automatically when time ran out' }, 'auto') : null,
+                    c.bonus ? el('span', { class: 'auto-tag bonus-tag', title: 'Second card from a Double Pick' }, '×2') : null,
                     el('span', { class: 'row-cost', html: manaCostHtml(c.manaCost, 13) }));
                 attachPreview(row, c);
                 return row;
@@ -551,7 +799,8 @@ function renderSidebar(flashNewest = false) {
         ...(pool.length ? [] : [el('p', { class: 'muted side-empty' }, 'Your picks will appear here.')]),
         s.settings.adaptive !== false ? el('p', { class: 'attribution muted' }, 'Offers adapt to your picks using ',
             el('a', { href: 'https://recommander.cards', target: '_blank', rel: 'noopener' }, 'Recommander'), ' and ',
-            el('a', { href: 'https://edhrec.com', target: '_blank', rel: 'noopener' }, 'EDHREC'), ' data.') : null);
+            el('a', { href: 'https://edhrec.com', target: '_blank', rel: 'noopener' }, 'EDHREC'), ' data.') : null,
+    ].filter(Boolean));
 }
 
 // ======================================================================
@@ -609,6 +858,7 @@ const buildLocked = () => {
 
 function mountBuild() {
     S.view = 'build';
+    closeDrawer();
     document.title = 'Deck building · Arena Draft';
     hidePreview();
     if (!S.build) initBuildState();
@@ -860,6 +1110,7 @@ async function finishDeck() {
 // ======================================================================
 function mountDone() {
     S.view = 'done';
+    closeDrawer();
     hidePreview();
     const s = S.server;
     const deck = s.deck;
@@ -873,7 +1124,7 @@ function mountDone() {
             el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'Deck complete')),
             el('div', { class: 'players-strip', id: 'players-strip' }),
-            el('a', { class: 'btn', href: 'draft.html' }, 'New draft')),
+            el('a', { class: 'btn', href: 'draft.html' }, 'New game')),
         deck.autoBuilt ? el('div', { class: 'notice' }, 'Time ran out during deck building, so your deck was finished automatically from your last changes.') : null,
         el('div', { id: 'deck-view' }),
         el('section', { class: 'others', id: 'others' })));

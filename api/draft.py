@@ -1,11 +1,16 @@
 """
 Draft API (Vercel serverless function).
 
+Every draft starts from a lobby session; playing alone is just a lobby with one player.
+
 Routes (all JSON):
   POST /api/draft/start        {sessionCode, playerId}                 start the lobby's draft (any player, idempotent)
-  POST /api/draft/start        {solo: true, playerName, commander{name,url}, settings}   solo draft
   GET  /api/draft/state/{id}?player={pid}&pool=1                       synced state for a player
-  POST /api/draft/pick         {draftId, playerId, round, index}
+  POST /api/draft/prep         {draftId, playerId, archetype|null}     Archetype Focus choice (null = decline)
+  POST /api/draft/pick         {draftId, playerId, round, index, index2?}   index2 = Double Pick perk
+  POST /api/draft/reroll       {draftId, playerId, round, seen}        Mulligan perk
+  GET  /api/draft/table/{id}?player={pid}                              everyone's picks so far (live)
+  GET  /api/draft/picks/{id}/{target}?player={pid}                     one player's picks (spectating)
   POST /api/draft/save-build   {draftId, playerId, keepRounds[], basics{W..C}}   deck builder autosave
   POST /api/draft/finalize     {draftId, playerId, keepRounds[], basics{W..C}, name}
   GET  /api/draft/deck/{code}                                          shared final deck
@@ -13,9 +18,7 @@ Routes (all JSON):
 """
 
 import json
-import random
 import re
-import string
 import time
 import traceback
 import unicodedata
@@ -86,7 +89,8 @@ def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int,
                 'id': p['id'], 'name': p.get('name'), 'number': p.get('number'),
                 'commanderSlug': commander_slug(p.get('commanderUrl') or cdata.get('edhrec_url') or cdata.get('name', '')),
                 'commanderName': cdata.get('name'),
-                'perks': [{'id': k.get('id'), 'name': k.get('name')} for k in p.get('perks', []) if isinstance(k, dict)],
+                'perks': [{key: k.get(key) for key in ('id', 'name', 'rarity', 'description', 'perkPhase', 'effects', 'icon', 'type')}
+                          for k in p.get('perks', []) if isinstance(k, dict)],
             })
         settings = dict((session.get('settings') or {}).get('draft') or {})
         meta = engine.create_draft(players, settings, session_code=code)
@@ -104,20 +108,6 @@ def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int,
         raise
 
 
-def _start_solo(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
-    commander = body.get('commander') or {}
-    slug = commander_slug(commander.get('url') or commander.get('name', ''))
-    if not slug:
-        raise DraftError('Pick a commander first')
-    player_id = ''.join(random.choices(string.ascii_lowercase + string.digits, k=16))
-    name = (body.get('playerName') or 'You').strip()[:20] or 'You'
-    meta = engine.create_draft([{
-        'id': player_id, 'name': name, 'number': 1,
-        'commanderSlug': slug, 'commanderName': commander.get('name'),
-    }], body.get('settings'))
-    return 200, {'draftId': meta['id'], 'playerId': player_id}
-
-
 def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
     engine = get_engine()
     path = path.rstrip('/')
@@ -126,12 +116,24 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
     parts = [p for p in path.split('/') if p]
     try:
         if method == 'POST' and parts == ['start']:
-            return _start_solo(engine, body) if body.get('solo') else _start_from_session(engine, body)
+            return _start_from_session(engine, body)
         if method == 'GET' and len(parts) == 2 and parts[0] == 'state':
             return 200, engine.get_state(parts[1].upper(), query.get('player'), include_pool=query.get('pool') == '1')
+        if method == 'POST' and parts == ['prep']:
+            return 200, engine.submit_prep(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
+                                           body.get('archetype') or None)
         if method == 'POST' and parts == ['pick']:
+            index2 = body.get('index2')
             return 200, engine.submit_pick(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
-                                           int(body.get('round', -1)), int(body.get('index', -1)))
+                                           int(body.get('round', -1)), int(body.get('index', -1)),
+                                           int(index2) if index2 is not None else None)
+        if method == 'POST' and parts == ['reroll']:
+            return 200, engine.reroll(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
+                                      int(body.get('round', -1)), int(body.get('seen', 0) or 0))
+        if method == 'GET' and len(parts) == 2 and parts[0] == 'table':
+            return 200, engine.get_table(parts[1].upper(), query.get('player'))
+        if method == 'GET' and len(parts) == 3 and parts[0] == 'picks':
+            return 200, engine.get_player_picks(parts[1].upper(), query.get('player'), parts[2])
         if method == 'POST' and parts == ['save-build']:
             return 200, engine.save_build(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
                                           body.get('keepRounds') or [], body.get('basics') or {}, body.get('commandTower'))

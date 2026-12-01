@@ -21,15 +21,18 @@ The data is automatically updated **every night at 4 AM UTC** via GitHub Actions
 
 ## Arena Draft
 
-Hearthstone-Arena-style Commander drafting on the website. Players randomize a commander
-(with commander perks) in a lobby, then draft in synced, timed rounds: pick 1 of 3 cards,
-then land rounds, then a timed deck-building phase (basics + cuts), then share the deck.
+Hearthstone-Arena-style Commander drafting on the website. A game is a lobby of 1–8 players
+(solo is just a one-player lobby): roll perks, choose a random commander, optionally pick an
+EDHREC archetype, then draft in synced, timed rounds (pick 1 of 3, then land rounds), then a
+timed deck-building phase (basics + cuts), then share the deck. See `docs/GAME_MODE_README.md`.
 
-- `docs/random_commander_game.html` — lobby: perks, commander selection, automatic hand-off to the draft
-- `docs/draft.html` — solo setup, pick rounds (deck essentials, curve, pick tips), deck builder, finished deck
+- `docs/draft.html` — the whole game: home, lobby, perks, commander, archetype prep, pick rounds
+  (deck essentials, curve, pick tips, drafting perks, live view of other players' picks), deck builder, finished deck
 - `docs/deck.html?code=XXXXXXXX` — public share page for a finished deck
-- `api/sessions.py` — lobby API (per-session locking; reads never write)
-- `api/draft.py` → `api/draft_engine.py` — draft API and engine (pools, adaptive offers, synced rounds, auto-build)
+- `docs/random_commander_game.html` — redirect for old lobby links
+- `api/sessions.py` — lobby API (per-session locking; reads never write); `api/commanders.py` rolls commanders server-side
+- `api/draft.py` → `api/draft_engine.py` — draft API and engine (pools, archetypes, drafting perks, adaptive offers,
+  synced rounds, spectating, auto-build)
 - `api/card_roles.py` + `api/data/card_roles.json` — ramp / draw / removal / counter / wipe tags from Scryfall
   (rebuilt weekly by `.github/workflows/update-card-roles.yml` via `scripts/build_card_roles.py`)
 - `api/kvstore.py` — storage: TCP Redis, Upstash REST, or in-memory

@@ -143,7 +143,7 @@ def test_roll_perks_is_idempotent(api):
     s2 = api.call('/api/sessions/roll-perks', {'sessionCode': code, 'playerId': ids[0]})[1]
     assert s1['state'] == 'selecting' and s1['players'] == s2['players']
     assert all(len(p['perks']) == 3 for p in s1['players'])
-    assert all(k['perkPhase'] == 'commander_selection' for p in s1['players'] for k in p['perks'] if 'perkPhase' in k)
+    assert all(k['perkPhase'] in ('commander_selection', 'drafting') for p in s1['players'] for k in p['perks'])
 
 
 # ---------------------------------------------------------------- draft start
@@ -187,7 +187,7 @@ def test_stale_and_duplicate_picks_never_corrupt_state(api):
     wait_round(api, d, ids[0], 1)
     assert api.pick(d, ids[0], 0, 0)[0] == 409                          # stale tab replays old round
     _, s = api.state(d, ids[0])
-    assert s['picks']['0'] == {'index': 1, 'auto': False}
+    assert s['picks']['0'] == {'index': 1, 'index2': None, 'auto': False}
 
 
 def test_two_tabs_for_one_player_store_exactly_one_pick(api):
@@ -304,3 +304,163 @@ def test_four_bots_with_random_delays_and_dropped_requests_all_finish(api):
         deck = full['deck']
         assert 1 + len(deck['cards']) + sum(deck['basics'].values()) == 40
         assert api.call(f"/api/draft/deck/{deck['code']}")[0] == 200
+
+
+# ---------------------------------------------------------------- unified game flow (lobby -> perks -> commander -> draft)
+
+from api import sessions as sessions_api  # noqa: E402
+
+ARCHETYPE_PERK = {'id': 'archetype_focus', 'name': 'Archetype Focus', 'rarity': 'rare', 'perkPhase': 'drafting',
+                  'type': 'draft_archetype', 'effects': {'archetype': True, 'archetypeRounds': 20}}
+MULLIGAN_PERK = {'id': 'mulligan_2', 'name': 'Mulligan', 'rarity': 'common', 'perkPhase': 'drafting',
+                 'type': 'draft_reroll', 'effects': {'rerolls': 2}}
+DOUBLE_PERK = {'id': 'double_pick_1', 'name': 'Double Pick', 'rarity': 'rare', 'perkPhase': 'drafting',
+               'type': 'draft_double_pick', 'effects': {'doublePicks': 1}}
+
+
+def colors_for(perks):
+    for p in perks:
+        e = p.get('effects') or {}
+        if e.get('colorFilterMode'):
+            return ['G'] if e.get('colorFilterCount') in (None, 1) else ['G', 'U']
+    return []
+
+
+def choose_commander(api, code, pid):
+    _, session = api.session(code)
+    me = next(p for p in session['players'] if p['id'] == pid)
+    if me['perks'] and not me['hasSeenPerks']:
+        assert api.call('/api/sessions/mark-perks-seen', {'sessionCode': code, 'playerId': pid})[0] == 200
+    status, session = api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': pid, 'colors': colors_for(me['perks'])})
+    assert status == 200, session
+    mine = next(p for p in session['players'] if p['id'] == pid)
+    assert mine['commandersGenerated'] and len(mine['commanders']) >= 3
+    again = api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': pid, 'colors': []})[1]
+    assert next(p for p in again['players'] if p['id'] == pid)['commanders'] == mine['commanders']   # never re-rolled
+    status, session = api.call('/api/sessions/lock-commander', {'sessionCode': code, 'playerId': pid, 'index': 0})
+    assert status == 200, session
+    return session
+
+
+def finish_prep(api, draft_id, ids):
+    _, s = api.state(draft_id, ids[0])
+    if s['phase'] != 'prep':
+        return
+    for i, pid in enumerate(ids):
+        _, mine = api.state(draft_id, pid)
+        if mine['you'].get('archetypes'):
+            choice = mine['you']['archetypes'][0]['slug'] if i % 2 == 0 else None
+            status, res = api.call('/api/draft/prep', {'draftId': draft_id, 'playerId': pid, 'archetype': choice})
+            assert status == 200, res
+    _, s = api.state(draft_id, ids[0])
+    assert s['phase'] == 'drafting'
+
+
+def test_full_game_with_random_perks_reaches_finished_decks(api):
+    code, ids = lobby(api, 3)
+    host = ids[0]
+    assert api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': ids[1], 'perksCount': 1})[0] == 403
+    status, session = api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': host, 'perksCount': 6,
+                                                                  'draft': {'spellRounds': 5}})
+    assert status == 200 and session['settings']['perksCount'] == 6 and session['settings']['draft']['spellRounds'] == 5
+    assert session['settings']['draft']['deckSize'] == FAST['deckSize']      # partial update keeps the rest
+    assert api.call('/api/sessions/start', {'sessionCode': code, 'playerId': ids[1]})[0] == 403
+    status, session = api.call('/api/sessions/start', {'sessionCode': code, 'playerId': host})
+    assert status == 200 and session['state'] == 'selecting'
+    for p in session['players']:
+        types = [k['type'] for k in p['perks']]
+        assert len(types) == len(set(types)) and all('icon' in k and 'effects' in k for k in p['perks'])
+    assert api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': host, 'perksCount': 2})[0] == 409
+    for pid in ids:
+        session = choose_commander(api, code, pid)
+    assert session['state'] == 'complete'
+    draft_id = start_draft(api, code, ids[2])
+    finish_prep(api, draft_id, ids)
+    total = 5 + FAST['landRounds']
+    for r in range(total):
+        for pid in ids:
+            s = wait_round(api, draft_id, pid, r)
+            assert len(s['offers']) == s['you']['options']
+            status, res = api.pick(draft_id, pid, r, 0)
+            assert status == 200, res
+    for pid in ids:
+        _, s = api.state(draft_id, pid)
+        assert s['phase'] == 'building'
+        keep = [c['round'] for c in s['pool']]
+        deck_size = s['settings']['deckSize']
+        status, deck = api.call('/api/draft/finalize', {'draftId': draft_id, 'playerId': pid, 'keepRounds': keep,
+                                                        'basics': {'C': deck_size - 1 - len(keep)}, 'commandTower': False})
+        if status != 200:   # colored commanders can't play Wastes: use their first color
+            color = s['you']['commander']['colorIdentity'][0]
+            status, deck = api.call('/api/draft/finalize', {'draftId': draft_id, 'playerId': pid, 'keepRounds': keep,
+                                                            'basics': {color: deck_size - 1 - len(keep)}, 'commandTower': False})
+        assert status == 200, deck
+    _, s = api.state(draft_id, host)
+    assert s['phase'] == 'complete'
+
+
+def test_solo_is_a_one_player_lobby_with_the_same_steps(api):
+    created = api.create('Solo', FAST)
+    code, pid = created['sessionCode'], created['playerId']
+    api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': pid, 'perksCount': 0})
+    status, session = api.call('/api/sessions/start', {'sessionCode': code, 'playerId': pid})
+    assert status == 200 and session['state'] == 'selecting'
+    assert session['players'][0]['perks'] == [] and session['players'][0]['hasSeenPerks']
+    session = choose_commander(api, code, pid)
+    assert session['state'] == 'complete'
+    draft_id = start_draft(api, code, pid)
+    s = wait_round(api, draft_id, pid, 0)
+    assert s['phase'] == 'drafting' and len(s['players']) == 1
+    assert api.call('/api/draft/start', {'solo': True, 'commander': {'name': 'X'}})[0] in (403, 404)   # no separate solo path
+
+
+def test_commander_roll_validates_color_perks_and_lock_index(api):
+    created = api.create('Host', FAST)
+    code, pid = created['sessionCode'], created['playerId']
+    api.call('/api/sessions/start', {'sessionCode': code, 'playerId': pid})
+    session = sessions_api.get_session(code)
+    session['players'][0]['perks'] = [{'id': 'color_include_1', 'name': 'Include 1 Color', 'rarity': 'common',
+                                       'perkPhase': 'commander_selection', 'effects': {'colorFilterMode': 'include', 'colorFilterCount': 1}}]
+    session['players'][0]['hasSeenPerks'] = True
+    sessions_api.save_session(session)
+    status, res = api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': pid, 'colors': ['G', 'U']})
+    assert status == 400 and 'exactly 1' in res['message']
+    status, session = api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': pid, 'colors': ['G']})
+    assert status == 200
+    assert all('G' in c['colors'] for c in session['players'][0]['commanders'])
+    assert api.call('/api/sessions/lock-commander', {'sessionCode': code, 'playerId': pid, 'index': 99})[0] == 400
+    assert api.call('/api/sessions/lock-commander', {'sessionCode': code, 'playerId': pid, 'index': 1})[0] == 200
+
+
+def test_drafting_perks_and_spectating_over_http(api):
+    code, ids = lobby(api, 2, dict(FAST, spellRounds=4, landRounds=1))
+    session = sessions_api.get_session(code)
+    session['players'][0]['perks'] = [ARCHETYPE_PERK, MULLIGAN_PERK, DOUBLE_PERK]
+    sessions_api.save_session(session)
+    for i, pid in enumerate(ids):
+        api.lock(code, pid, i)
+    draft_id = start_draft(api, code, ids[1])
+
+    # Prep: the guest waits while the host chooses; nobody can pick yet.
+    _, guest = api.state(draft_id, ids[1])
+    assert guest['phase'] == 'prep' and guest['players'][0]['choosingArchetype'] and not guest['you']['archetypes']
+    assert api.pick(draft_id, ids[1], 0, 0)[0] == 409
+    status, host = api.call('/api/draft/prep', {'draftId': draft_id, 'playerId': ids[0], 'archetype': 'tokens'})
+    assert status == 200 and host['phase'] == 'drafting' and host['you']['theme']['name'] == 'Tokens'
+
+    s = wait_round(api, draft_id, ids[0], 0)
+    first = s['offers']
+    assert all('-theme-' in c['name'] for c in first)
+    status, s = api.call('/api/draft/reroll', {'draftId': draft_id, 'playerId': ids[0], 'round': 0, 'seen': 0})
+    assert status == 200 and s['you']['rerollsLeft'] == 1 and {c['name'] for c in s['offers']}.isdisjoint({c['name'] for c in first})
+    assert api.call('/api/draft/reroll', {'draftId': draft_id, 'playerId': ids[1], 'round': 0, 'seen': 0})[0] == 400
+    status, s = api.pick(draft_id, ids[0], 0, 0, index2=1)
+    assert status == 200 and s['picks']['0']['index2'] == 1 and s['you']['doublePicksLeft'] == 0
+
+    # Spectating: the guest sees the host's two cards right away; strangers see nothing.
+    _, table = api.call(f'/api/draft/table/{draft_id}?player={ids[1]}')
+    host_row = next(p for p in table['players'] if p['id'] == ids[0])
+    assert host_row['pickCount'] == 2 and host_row['theme']['name'] == 'Tokens'
+    _, picks = api.call(f'/api/draft/picks/{draft_id}/{ids[0]}?player={ids[1]}')
+    assert [c['name'] for c in picks['cards']] == [s['offers'][0]['name'], s['offers'][1]['name']]
+    assert api.call(f'/api/draft/table/{draft_id}?player=stranger')[0] == 403
