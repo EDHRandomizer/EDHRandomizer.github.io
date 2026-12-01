@@ -4,8 +4,8 @@
   "rarityWeights": {
     "common": 44,
     "uncommon": 29,
-    "rare": 17,
-    "mythic": 8
+    "rare": 12,
+    "mythic": 1.2
   },
   "perkTypes": [
     {
@@ -61,8 +61,8 @@
         {
           "id": "salty_pool",
           "name": "Salty Commander",
-          "weightMultiplier": 0.25,
-          "rarity": "rare",
+          "weightMultiplier": 1,
+          "rarity": "mythic",
           "perkPhase": "commander_selection",
           "effects": {
             "saltMode": "salty"
