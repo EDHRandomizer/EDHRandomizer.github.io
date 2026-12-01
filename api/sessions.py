@@ -52,6 +52,42 @@ except ImportError:
     KV_ENABLED = False
     print("ΓÜá∩╕Å redis package not installed - using in-memory storage")
 
+
+class _KVStoreAdapter:
+    """Lets the session code use api.kvstore (TCP Redis or Upstash REST) through the
+    small redis-client surface it calls: setex / get / delete / ping."""
+
+    def __init__(self, store):
+        self._store = store
+
+    def setex(self, key, ttl, value):
+        self._store.set(key, value, ex=ttl)
+
+    def get(self, key):
+        return self._store.get(key)
+
+    def delete(self, key):
+        self._store.delete(key)
+
+    def ping(self):
+        self._store.get('__ping__')
+        return True
+
+
+if not KV_ENABLED:
+    # KV_REST_API_URL is an https:// REST endpoint, which redis.from_url() can't open.
+    # Fall back to the shared store, which speaks both TCP Redis and Upstash REST.
+    try:
+        from api.kvstore import MemoryStore, get_store
+        _store = get_store()
+        if not isinstance(_store, MemoryStore):
+            kv_client = _KVStoreAdapter(_store)
+            kv_client.ping()
+            KV_ENABLED = True
+            print(f"[sessions] Using shared store: {type(_store).__name__}")
+    except Exception as e:
+        print(f"[sessions] Shared store unavailable, staying in memory: {e}")
+
 # In-memory session storage (sessions are temporary, pack codes use KV)
 SESSIONS: Dict[str, dict] = {}
 

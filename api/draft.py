@@ -119,7 +119,10 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
             return 200, engine.get_shared_deck(parts[1])
         if method == 'GET' and parts == ['health']:
             # Shows which storage backend is live (MemoryStore in production would break multiplayer).
-            return 200, {'ok': True, 'store': type(engine.store).__name__}
+            from api import sessions
+            return 200, {'ok': True, 'store': type(engine.store).__name__,
+                         'sessionsPersistent': bool(sessions.KV_ENABLED),
+                         'sessionsStore': type(sessions.kv_client).__name__ if sessions.kv_client else 'memory'}
         return 404, {'error': True, 'message': f'Unknown draft endpoint: {method} {path}'}
     except DraftError as e:
         return e.status, {'error': True, 'message': str(e)}

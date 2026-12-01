@@ -142,7 +142,9 @@ def test_timed_round_autopicks_idle_players_over_http(server):
 
 
 def test_health_and_unknown_routes(server):
-    assert call(server, '/api/draft/health') == (200, {'ok': True, 'store': 'MemoryStore'})
+    status, health = call(server, '/api/draft/health')
+    assert status == 200 and health['ok'] and health['store'] == 'MemoryStore'
+    assert 'sessionsPersistent' in health
     status, _ = call(server, '/api/draft/nope')
     assert status == 404
     status, body = call(server, '/api/draft/state/NOPE1234?player=x')
