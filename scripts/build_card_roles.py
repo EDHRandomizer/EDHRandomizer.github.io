@@ -69,19 +69,23 @@ CACHE = ROOT / '.cache' / 'card_tags.json'
 
 def fetch_tags(use_cache: bool):
     """name -> set of tags and name -> (oracle, type line). Cached so rule tweaks don't refetch."""
+    tags, texts, done = {}, {}, []
     if use_cache and CACHE.exists():
         raw = json.loads(CACHE.read_text(encoding='utf-8'))
         print(f'Using cached Scryfall tags from {CACHE} ({raw["fetchedAt"]})')
-        return {k: set(v) for k, v in raw['tags'].items()}, {k: tuple(v) for k, v in raw['texts'].items()}
-    tags, texts = {}, {}
-    for tag in SOURCE_TAGS:
+        tags = {k: set(v) for k, v in raw['tags'].items()}
+        texts = {k: tuple(v) for k, v in raw['texts'].items()}
+        done = raw.get('fetchedTags') or [t for t in SOURCE_TAGS if t not in ('theft', 'cost-reducer')]
+        if all(t in done for t in SOURCE_TAGS):
+            return tags, texts
+    for tag in [t for t in SOURCE_TAGS if t not in done]:
         found = search_all(f'otag:{tag} f:commander')
         print(f'otag:{tag:15} {len(found):5} cards')
         for card in found:
             tags.setdefault(card['name'], set()).add(tag)
             texts.setdefault(card['name'], card_text(card))
     CACHE.parent.mkdir(exist_ok=True)
-    CACHE.write_text(json.dumps({'fetchedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+    CACHE.write_text(json.dumps({'fetchedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'fetchedTags': SOURCE_TAGS,
                                  'tags': {k: sorted(v) for k, v in tags.items()}, 'texts': texts}), encoding='utf-8')
     return tags, texts
 
@@ -93,7 +97,7 @@ def main():
     counts = {role: 0 for role in LETTER_TO_ROLE.values()}
     for name, card_tags in tags.items():
         oracle, type_line = texts[name]
-        roles = classify_roles(card_tags, oracle, type_line)
+        roles = classify_roles(card_tags, oracle, type_line, name)
         if not roles:
             continue
         letters = ''.join(sorted(ROLE_TO_LETTER[r] for r in roles))

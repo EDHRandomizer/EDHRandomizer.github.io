@@ -116,3 +116,28 @@ def test_one_time_treasure_makers_are_not_ramp():
     assert classify_roles({'ramp'}, tithe, 'Enchantment') == ['ramp']
     assert classify_roles({'ramp'}, '{T}: Create a Treasure token.', 'Creature') == ['ramp']
     assert classify_roles({'ramp'}, 'When this enters, create X Treasure tokens.', 'Creature') == ['ramp']
+
+
+# ---------- the user's calls (2026-12-01), checked against the built data file ----------
+
+USER_CALLS = {
+    'removal': {
+        True: ['Pacifism', 'Control Magic', 'Rabid Bite', 'Swords to Plowshares', 'Chaos Warp', 'Bone Shredder', 'Tail Swipe',
+               'Spatial Contortion', 'Vanish from Sight', 'Bogardan Hellkite', 'Beast Within', 'Lightning Bolt', 'Prey Upon',
+               'Generous Gift', 'Path to Exile', 'Murder', 'Unsummon'],
+        False: ['Tergrid, God of Fright', 'Braids, Cabal Minion', 'Diabolic Edict', 'Fleshbag Marauder', 'Act of Treason',
+                'Goblin Bombardment', 'Thoughtseize', 'Icy Manipulator', 'Grave Pact', 'Counterspell', 'Ephemerate'],
+    },
+    'ramp': {
+        True: ['Ruby Medallion', 'Exploration', 'Mana Reflection', 'Smothering Tithe', "Wayfarer's Bauble", 'Gilded Goose', 'Sol Ring',
+               'Cultivate', "Nature's Lore", 'Goldspan Dragon', 'Overlord of the Hauntwoods', 'Verdant Mastery', 'Arbor Elf',
+               'Llanowar Elves', 'Farseek', 'Mind Stone'],
+        False: ['Tergrid, God of Fright', 'Lay of the Land', 'Lotus Petal', 'Dark Ritual', "Traveler's Amulet", 'Tinder Wall',
+                'Deadly Dispute', "Jeska's Will"],
+    },
+}
+
+
+@pytest.mark.parametrize('role,expected,name', [(r, e, n) for r, d in USER_CALLS.items() for e, names in d.items() for n in names])
+def test_agreed_classifications(role, expected, name):
+    assert (role in roles_for(name)) is expected, f'{name}: {roles_for(name)}'

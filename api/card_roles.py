@@ -2,10 +2,14 @@
 Card roles and deck "essentials" targets.
 
 The four essentials (agreed list):
-  ramp      - lasting mana: rocks, dorks, land ramp. Not one-shot rituals, not cards that ramp an opponent.
+  ramp      - lasting mana: rocks, dorks, lands put onto the battlefield, extra land drops, cost
+              reducers, mana doublers, recurring Treasure. Not one-shot mana (rituals, Lotus Petal,
+              1-2 Treasures once), not lands put into your hand, not land theft, not ramping an opponent.
   advantage - net card advantage: real draw, impulse draw, wheels, returning cards to hand.
               Not cantrips (Opt), loot/rummage (Faithless Looting) or pick-one selection (Impulse).
-  removal   - targeted answers to a permanent (destroy, exile, damage, edict, fight, bounce).
+  removal   - YOU choose a specific permanent and deal with it lastingly: destroy, exile, damage (2+),
+              -X/-X, bite/fight, bounce, tuck, permanent theft, Pacifism-style auras. Not edicts
+              (the opponent chooses), symmetric sacrifice, temporary theft, 1-damage pings, discard.
   wipe      - board wipes (including one-sided wipes and mass bounce).
 Counterspells deliberately don't count toward any essential.
 
@@ -43,7 +47,8 @@ GENERIC_CURVE_99 = [1.0, 8.0, 16.0, 15.0, 10.0, 6.0, 3.5, 2.5]
 
 # Scryfall oracle tags each rule looks at (fetched by scripts/build_card_roles.py).
 SOURCE_TAGS = ['ramp', 'ritual', 'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth',
-               'cantrip', 'loot', 'rummage', 'tutor', 'spot-removal', 'board-wipe']
+               'cantrip', 'loot', 'rummage', 'tutor', 'spot-removal', 'board-wipe', 'theft', 'cost-reducer']
+REMOVAL_GATE = {'spot-removal', 'theft'}   # candidates; the text rules below decide
 
 _OPPONENT_RAMP = re.compile(r"(its controller|that player|that creature's controller|target opponent) (may )?search(es)? (their|his or her) library", re.I)
 _SEARCH_LAND = re.compile(r'search your library for [^.]*\b(lands?|basic|forest|plains|island|swamp|mountain|wastes)\b', re.I)
@@ -54,7 +59,7 @@ _SELF_CYCLE = re.compile(r'sacrifice (this artifact|this creature|this enchantme
 _PICK_ONE = re.compile(r'put (one|a card) of (them|those cards) into your hand|put that card into your hand', re.I)
 _DRAW_THEN_TOP = re.compile(r"draw a card, then put [^.]* on top of its owner's library", re.I)
 _SMALL_TREASURE = re.compile(r'create (a|an|one|two) (tapped )?treasure', re.I)
-_OTHER_MANA = re.compile(r'\badd (\{|one mana|two mana|three mana|x mana|an amount|mana)', re.I)
+_OTHER_MANA = re.compile(r'\badds? (\{|one mana|two mana|three mana|x mana|an amount|mana)', re.I)
 _ACTIVATED = re.compile(r'^[^:"]*\{[^}]+\}[^:"]*:')
 
 
@@ -78,17 +83,105 @@ def one_time_treasure_only(oracle: str) -> bool:
     return bool(_SMALL_TREASURE.search(text))
 
 
-def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '') -> List[str]:
+# Lands that end up on the battlefield (Cultivate, Wood Elves, Wayfarer's Bauble) - not into your hand.
+_LAND_WORDS = r'\b(lands?|forests?|plains|islands?|swamps?|mountains?|wastes|gates?|deserts?)\b'
+_LAND_SEARCH = re.compile(r'search your library for [^.]*' + _LAND_WORDS, re.I)
+_ONTO_BATTLEFIELD = re.compile(r"onto the battlefield(?! (tapped )?under (an|target|that) opponent)", re.I)
+_LAND_TOKEN = re.compile(r'create [^.]*\bland tokens?\b', re.I)
+_UNTAP_LAND = re.compile(r'\{T\}: untap target ' + _LAND_WORDS, re.I)       # Arbor Elf, Voyaging Satyr
+
+
+def lands_onto_battlefield(text: str) -> bool:
+    """Lands you get onto the battlefield (Cultivate, Wood Elves, Wayfarer's Bauble, land tokens) - not into your hand."""
+    for ability in text.split('\n'):
+        if _LAND_SEARCH.search(ability) and _ONTO_BATTLEFIELD.search(ability):
+            return True
+        if re.search(r'land card, (you may )?put it onto the battlefield', ability, re.I) or _LAND_TOKEN.search(ability):
+            return True
+    return bool(_UNTAP_LAND.search(text))
+_SELF_SAC = re.compile(r'sacrifice (~|this (artifact|creature|enchantment|permanent|land))', re.I)
+_COST_REDUCER = re.compile(r'\b(spells|abilities)\b[^.]*\bcosts? \{[\dx]+\} less', re.I)
+_GAIN_CONTROL = re.compile(r'gain control of', re.I)
+_UNTIL_EOT = re.compile(r'until (end of turn|your next turn)', re.I)
+
+# Removal: a target the player picks, followed by something that deals with it.
+_TARGET = re.compile(r"target (?:[\w'-]+,? (?:or |and/or )?){0,5}?"
+                     r"(creature|permanent|artifact|enchantment|planeswalker|battle|land)s?\b(?! cards?)(?! spells?)(?! you (?:control|own))", re.I)
+_ANY_TARGET = re.compile(r'\bany (?:other )?target\b|\btargets\b', re.I)
+_REMOVAL_VERB = re.compile(r"\b(destroy|exile|gets? [+-][\dx]+/-[\dx]+|fights?|shuffles? [^.]*into (its|their|his or her) (owner'?s'? )?library|"
+                           r"(top|bottom) of (its|their|his or her) (owner'?s'? )?library|to (its|their) owner'?s'? hand|"
+                           r"gain control of|deals? [^.]*damage)\b", re.I)
+_DAMAGE_AMOUNT = re.compile(r'deals? (\d+) damage', re.I)
+_REMOVAL_AURA = re.compile(r"enchanted (creature|permanent|artifact|planeswalker)[^.]*(can't attack|can't block|loses all abilities|"
+                           r"doesn't untap|is an? )|you control enchanted", re.I)
+
+
+def _self_ref(text: str, name: str) -> str:
+    """Replace the card's own name with ~ so rules can recognise "Sacrifice ~:"."""
+    if not name:
+        return text
+    for n in sorted({name, name.split(' // ')[0], name.split(',')[0]}, key=len, reverse=True):
+        if n:
+            text = text.replace(n, '~')
+    return text
+
+
+def lasting_ramp(tags: Set[str], text: str, type_line: str) -> bool:
+    """Ramp that stays: see the module docstring for what counts."""
+    one_shot = any(t in type_line for t in ('Instant', 'Sorcery'))
+    lands_down = lands_onto_battlefield(text) or bool(_PUT_LAND.search(text))
+    if 'cost-reducer' in tags and _COST_REDUCER.search(text) and not one_shot:
+        return True
+    if 'ramp' not in tags or 'ritual' in tags or _OPPONENT_RAMP.search(text):
+        return False
+    if one_shot:
+        return lands_down                      # Cultivate yes; Lay of the Land, Dark Ritual no
+    if lands_down:
+        return True
+    if not _OTHER_MANA.search(text):
+        # No mana of its own and no lands onto the battlefield: land-to-hand (Traveler's Amulet)
+        # or land theft (Tergrid). Mana doublers and Treasure makers are handled below.
+        return bool(re.search(r'treasure|twice as much|additional (one )?mana|that much mana|additional land', text, re.I)) \
+            and not one_time_treasure_only(text) and not ('theft' in tags and 'treasure' not in text.lower())
+    # One-shot mana artifacts: every mana ability sacrifices the card itself (Lotus Petal).
+    # Costs of its mana abilities ("{T}, Sacrifice this artifact: Add ..."). If every one sacrifices
+    # the card itself, it's one-shot mana.
+    costs = re.findall(r'([^\n.:"]*):\s*adds?\b', text, re.I)
+    if costs and 'treasure' not in text.lower() and all(_SELF_SAC.search(c) for c in costs):
+        return False
+    return not one_time_treasure_only(text)
+
+
+def is_removal(tags: Set[str], text: str, type_line: str) -> bool:
+    """You pick a permanent and deal with it lastingly (see the module docstring)."""
+    if not tags & REMOVAL_GATE:
+        return False
+    if 'Aura' in type_line and _REMOVAL_AURA.search(text):
+        return True                                            # Pacifism, Control Magic, Darksteel Mutation
+    for sentence in re.sub(r'\([^)]*\)', '', text).split('\n'):      # judge each ability as a whole
+        if not (_TARGET.search(sentence) or _ANY_TARGET.search(sentence)):
+            continue
+        verb = _REMOVAL_VERB.search(sentence)
+        if not verb:
+            continue                                           # tap / "doesn't untap" effects
+        if _GAIN_CONTROL.search(sentence) and _UNTIL_EOT.search(sentence):
+            continue                                           # Act of Treason
+        amounts = [int(a) for a in _DAMAGE_AMOUNT.findall(sentence)]
+        if 'damage' in verb.group(0).lower() and amounts and max(amounts) < 2 and \
+                not re.search(r'destroy|exile|-[\dx]+/-[\dx]+|fight|owner', sentence, re.I):
+            continue                                           # Goblin Bombardment's 1-damage pings
+        return True
+    return False
+
+
+def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: str = '') -> List[str]:
     """Roles for one card from its Scryfall oracle tags and oracle text (pure; unit-tested)."""
     roles: List[str] = []
-    text = oracle or ''
+    text = _self_ref(oracle or '', name)
     one_shot = any(t in type_line for t in ('Instant', 'Sorcery'))
 
-    # Ramp: lasting mana for you. One-shot spells only count if they get lands.
-    if 'ramp' in tags and 'ritual' not in tags and not _OPPONENT_RAMP.search(text):
-        if not one_shot or _SEARCH_LAND.search(text) or _PUT_LAND.search(text):
-            if not one_time_treasure_only(text):
-                roles.append('ramp')
+    if lasting_ramp(tags, text, type_line):
+        roles.append('ramp')
 
     # Card advantage: net cards gained.
     gains = tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth'}
@@ -106,7 +199,7 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '') -> Lis
     elif tags & {'impulse-draw', 'wheel', 'regrowth'} and not tags & {'loot', 'rummage', 'tutor'}:
         roles.append('advantage')   # e.g. a cantrip that is also impulse draw still nets cards
 
-    if 'spot-removal' in tags:
+    if is_removal(tags, text, type_line):
         roles.append('removal')
     if 'board-wipe' in tags:
         roles.append('wipe')
