@@ -124,16 +124,21 @@ USER_CALLS = {
     'removal': {
         True: ['Pacifism', 'Control Magic', 'Rabid Bite', 'Swords to Plowshares', 'Chaos Warp', 'Bone Shredder', 'Tail Swipe',
                'Spatial Contortion', 'Vanish from Sight', 'Bogardan Hellkite', 'Beast Within', 'Lightning Bolt', 'Prey Upon',
-               'Generous Gift', 'Path to Exile', 'Murder', 'Unsummon'],
+               'Generous Gift', 'Path to Exile', 'Murder', 'Unsummon', 'Divine Verdict', 'Pongify'],
         False: ['Tergrid, God of Fright', 'Braids, Cabal Minion', 'Diabolic Edict', 'Fleshbag Marauder', 'Act of Treason',
-                'Goblin Bombardment', 'Thoughtseize', 'Icy Manipulator', 'Grave Pact', 'Counterspell', 'Ephemerate'],
+                'Goblin Bombardment', 'Thoughtseize', 'Icy Manipulator', 'Grave Pact', 'Counterspell', 'Ephemerate',
+                'Prodigal Pyromancer', 'Stone Rain'],
     },
     'ramp': {
         True: ['Ruby Medallion', 'Exploration', 'Mana Reflection', 'Smothering Tithe', "Wayfarer's Bauble", 'Gilded Goose', 'Sol Ring',
                'Cultivate', "Nature's Lore", 'Goldspan Dragon', 'Overlord of the Hauntwoods', 'Verdant Mastery', 'Arbor Elf',
-               'Llanowar Elves', 'Farseek', 'Mind Stone'],
+               'Llanowar Elves', 'Farseek', 'Mind Stone', 'Goblin Warchief', 'Vernal Bloom', 'Phyrexian Altar'],
         False: ['Tergrid, God of Fright', 'Lay of the Land', 'Lotus Petal', 'Dark Ritual', "Traveler's Amulet", 'Tinder Wall',
-                'Deadly Dispute', "Jeska's Will"],
+                'Deadly Dispute', "Jeska's Will", 'Firebending Student'],
+    },
+    'advantage': {
+        True: ['Sylvan Library', 'Esper Sentinel', "Bolas's Citadel", 'Skullclamp', 'Necropotence', 'Black Market Connections'],
+        False: ['Arcane Denial', 'Ledger Shredder'],
     },
 }
 

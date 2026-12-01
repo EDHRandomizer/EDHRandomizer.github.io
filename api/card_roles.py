@@ -59,7 +59,8 @@ _SELF_CYCLE = re.compile(r'sacrifice (this artifact|this creature|this enchantme
 _PICK_ONE = re.compile(r'put (one|a card) of (them|those cards) into your hand|put that card into your hand', re.I)
 _DRAW_THEN_TOP = re.compile(r"draw a card, then put [^.]* on top of its owner's library", re.I)
 _SMALL_TREASURE = re.compile(r'create (a|an|one|two) (tapped )?treasure', re.I)
-_OTHER_MANA = re.compile(r'\badds? (\{|one mana|two mana|three mana|x mana|an amount|mana)', re.I)
+_OTHER_MANA = re.compile(r'\badds? (an additional |one additional )?(\{|one mana|two mana|three mana|x mana|an amount|mana)', re.I)
+_COUNTERSPELL = re.compile(r'\bcounter target\b', re.I)
 _ACTIVATED = re.compile(r'^[^:"]*\{[^}]+\}[^:"]*:')
 
 
@@ -106,7 +107,8 @@ _UNTIL_EOT = re.compile(r'until (end of turn|your next turn)', re.I)
 
 # Removal: a target the player picks, followed by something that deals with it.
 _TARGET = re.compile(r"target (?:[\w'-]+,? (?:or |and/or )?){0,5}?"
-                     r"(creature|permanent|artifact|enchantment|planeswalker|battle|land)s?\b(?! cards?)(?! spells?)(?! you (?:control|own))", re.I)
+                     r"(creature|permanent|artifact|enchantment|planeswalker|battle)s?\b(?! cards?)(?! spells?)(?! you (?:control|own))", re.I)
+# (land destruction - "destroy target land" - is deliberately not removal)
 _ANY_TARGET = re.compile(r'\bany (?:other )?target\b|\btargets\b', re.I)
 _REMOVAL_VERB = re.compile(r"\b(destroy|exile|gets? [+-][\dx]+/-[\dx]+|fights?|shuffles? [^.]*into (its|their|his or her) (owner'?s'? )?library|"
                            r"(top|bottom) of (its|their|his or her) (owner'?s'? )?library|to (its|their) owner'?s'? hand|"
@@ -183,8 +185,8 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: 
     if lasting_ramp(tags, text, type_line):
         roles.append('ramp')
 
-    # Card advantage: net cards gained.
-    gains = tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth'}
+    # Card advantage: net cards gained. Counterspells never count, even ones that draw (Arcane Denial).
+    gains = set() if _COUNTERSPELL.search(text) else tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth'}
     neutral = tags & {'cantrip', 'loot', 'rummage', 'tutor'}
     if gains and not neutral and 'ritual' not in tags:
         draws = len(re.findall(r'\bdraws? ', text, re.I))
@@ -196,7 +198,7 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: 
         top_of_library = _DRAW_THEN_TOP.search(text)   # Sensei's Divining Top: draws, then goes back
         if not (self_cycle or pick_one or single_draw or top_of_library):
             roles.append('advantage')
-    elif tags & {'impulse-draw', 'wheel', 'regrowth'} and not tags & {'loot', 'rummage', 'tutor'}:
+    elif tags & {'impulse-draw', 'wheel', 'regrowth'} and not tags & {'loot', 'rummage', 'tutor'} and not _COUNTERSPELL.search(text):
         roles.append('advantage')   # e.g. a cantrip that is also impulse draw still nets cards
 
     if is_removal(tags, text, type_line):
