@@ -152,8 +152,9 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
         if method == 'GET' and parts == ['health']:
             from api import sessions
             persistent = sessions.is_persistent()
-            return 200, {'ok': True, 'store': type(engine.store).__name__, 'sessionsPersistent': persistent,
-                         'multiplayerReady': persistent, 'serverTime': time.time()}
+            from api import kvstore
+            return 200, {'ok': True, 'store': type(engine.store).__name__, 'storeConfiguredBy': kvstore.STORE_SOURCE,
+                         'sessionsPersistent': persistent, 'multiplayerReady': persistent, 'serverTime': time.time()}
         return 404, {'error': True, 'message': f'Unknown draft endpoint: {method} {path}'}
     except DraftError as e:
         return e.status, {'error': True, 'message': str(e)}

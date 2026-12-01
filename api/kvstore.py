@@ -227,39 +227,59 @@ class UpstashRestStore:
 
 
 _STORE = None
+STORE_SOURCE = 'memory'      # which environment variable configured the store (name only, for /health)
+
+
+def _env_ending(*suffixes: str):
+    """(name, value) of the first env var named SUFFIX or <PREFIX>_SUFFIX.
+
+    Vercel's Upstash integration can add a custom prefix (e.g. DB_PREFIX_KV_REST_API_URL),
+    so match on the suffix instead of exact names. Read-only tokens are never used for writes.
+    """
+    for suffix in suffixes:
+        if os.environ.get(suffix):
+            return suffix, os.environ[suffix]
+    for suffix in suffixes:
+        for name in sorted(os.environ):
+            if name.endswith('_' + suffix) and 'READ_ONLY' not in name and os.environ[name]:
+                return name, os.environ[name]
+    return None, None
 
 
 def get_store():
-    """Return the process-wide store, choosing a backend from environment variables."""
-    global _STORE
+    """Return the process-wide store, choosing a backend from environment variables.
+
+    Prefers Upstash REST (no extra dependencies, works everywhere), then TCP Redis.
+    """
+    global _STORE, STORE_SOURCE
     if _STORE is not None:
         return _STORE
 
-    tcp_url = next(
-        (u for u in (os.environ.get('KV_URL'), os.environ.get('REDIS_URL'))
-         if u and u.startswith(('redis://', 'rediss://'))),
-        None,
-    )
-    rest_url = os.environ.get('KV_REST_API_URL') or os.environ.get('UPSTASH_REDIS_REST_URL')
-    rest_token = os.environ.get('KV_REST_API_TOKEN') or os.environ.get('UPSTASH_REDIS_REST_TOKEN')
+    rest_name, rest_url = _env_ending('KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL')
+    _, rest_token = _env_ending('KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_TOKEN')
+    if rest_url and rest_token and rest_url.startswith('http'):
+        try:
+            store = UpstashRestStore(rest_url, rest_token)
+            store.get('__ping__')
+            _STORE, STORE_SOURCE = store, rest_name
+            print(f'[kvstore] Using Upstash REST ({rest_name})')
+            return _STORE
+        except Exception as e:  # fall through to TCP / memory
+            print(f'[kvstore] Upstash REST unavailable ({rest_name}): {e}')
 
-    if tcp_url:
+    tcp_name, tcp_url = _env_ending('KV_URL', 'REDIS_URL')
+    if tcp_url and tcp_url.startswith(('redis://', 'rediss://')):
         try:
             store = RedisStore(tcp_url)
             store.get('__ping__')
-            _STORE = store
-            print('[kvstore] Using TCP Redis')
+            _STORE, STORE_SOURCE = store, tcp_name
+            print(f'[kvstore] Using TCP Redis ({tcp_name})')
             return _STORE
-        except Exception as e:  # fall through to REST / memory
-            print(f'[kvstore] TCP Redis unavailable: {e}')
-
-    if rest_url and rest_token and rest_url.startswith('http'):
-        _STORE = UpstashRestStore(rest_url, rest_token)
-        print('[kvstore] Using Upstash REST')
-        return _STORE
+        except Exception as e:
+            print(f'[kvstore] TCP Redis unavailable ({tcp_name}): {e}')
 
     print('[kvstore] No Redis configured - using in-memory store')
-    _STORE = MemoryStore()
+    _STORE, STORE_SOURCE = MemoryStore(), 'memory'
     return _STORE
 
 
