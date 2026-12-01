@@ -746,7 +746,7 @@ function updatePrep() {
 
     if (mode === 'choose') {
         const top = Math.max(...me.archetypes.map((a) => a.count || 1));
-        const rounds = me.effects?.archetypeRounds || 20;
+        const rounds = me.effects?.archetypeRounds || 10;
         host.replaceChildren(
             el('header', { class: 'flow-head' },
                 el('div', { class: 'eyebrow' }, '🧭 Archetype Focus'),

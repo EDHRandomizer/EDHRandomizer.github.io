@@ -20,21 +20,22 @@ THEMED_CHANCE = 0.13        # chance that an eligible card pick becomes a themed
 SURPRISE_CHANCE = 0.09      # chance of a surprise bonus pick after an eligible card pick
 FIRST_SPECIAL_PICK = 2      # the first couple of picks are always normal
 SPEED_SECONDS = 5
+EXPENSIVE_MIN_PRICE = 10.0   # $$$ Round
+BLIND_MIN_PRICE = 15.0      # Blind Pick
 
 ROLE_NAMES = {'ramp': 'Ramp', 'advantage': 'Card Advantage', 'removal': 'Removal'}
 
 SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
     # ---- themed: replace a regular pick, announced one pick ahead ----
     'expensive': {'kind': 'themed', 'rarity': 'uncommon', 'icon': '💰', 'name': '$$$ Round',
-                  'description': 'Every card is one of the priciest in your pool. Prices are shown.'},
-    'budget': {'kind': 'themed', 'rarity': 'common', 'icon': '🪙', 'name': 'Penny Pincher',
-               'description': 'Only cards that cost under $1.'},
+                  'description': 'Every card is worth $10 or more. Prices are shown.'},
     'essentials': {'kind': 'themed', 'rarity': 'common', 'icon': '🥦', 'name': 'Essentials Round',
                    'description': 'Every card is {role}.'},
     'mana_value': {'kind': 'themed', 'rarity': 'common', 'icon': '🔢', 'name': '{mv}-Drop Round',
                    'description': 'Every card costs exactly {mv} mana.'},
     'blind': {'kind': 'themed', 'rarity': 'uncommon', 'icon': '🙈', 'name': 'Blind Pick',
-              'description': 'Cards are face down: you only see their type and mana value.'},
+              'description': 'Face down: you only see type and mana value. Every card is worth $15 or more, '
+                             'and Game Changers can show up.'},
     'speed': {'kind': 'themed', 'rarity': 'rare', 'icon': '⚡', 'name': 'Speed Round',
               'description': f'{SPEED_SECONDS} cards, {SPEED_SECONDS} seconds.'},
     # ---- surprise: bonus picks (the old pack perks) ----
@@ -128,7 +129,7 @@ def describe(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return {'key': entry['special'], 'kind': meta['kind'], 'rarity': meta['rarity'], 'icon': meta['icon'],
             'name': meta['name'].format(**fill), 'description': meta['description'].format(**fill), 'params': params,
             'seconds': SPEED_SECONDS if entry['special'] == 'speed' else None,
-            'showPrices': entry['special'] in ('expensive', 'budget', 'premium_lands'),
+            'showPrices': entry['special'] in ('expensive', 'premium_lands'),
             'hidden': entry['special'] == 'blind'}
 
 
@@ -143,16 +144,32 @@ def _price(card: Dict[str, Any]) -> Optional[float]:
         return None
 
 
+def _at_least(cards: List[Dict[str, Any]], min_price: float, enough: int = 6) -> List[Dict[str, Any]]:
+    """Cards at or above a price; if the pool has too few, its most expensive cards instead."""
+    pricey = [c for c in cards if (_price(c) or 0) >= min_price]
+    if len(pricey) >= enough:
+        return pricey
+    return sorted((c for c in cards if _price(c)), key=lambda c: -_price(c))[:max(enough, len(pricey))]
+
+
 def candidates(entry: Dict[str, Any], pool: Dict[str, Any], colors: List[str], used: set) -> Optional[List[Dict[str, Any]]]:
     """Cards this special round may offer (None = an ordinary offer from the pool)."""
     key = entry.get('special')
     params = entry.get('params') or {}
     spells = [c for c in pool.get('spells', []) if c['name'] not in used]
     if key == 'expensive':
-        priced = sorted((c for c in spells if _price(c)), key=lambda c: -_price(c))
-        return priced[:max(12, len(priced) // 4)]
-    if key == 'budget':
-        return [c for c in spells if _price(c) is not None and _price(c) < 1.0]
+        return _at_least(spells, EXPENSIVE_MIN_PRICE)
+    if key == 'blind':
+        # Pricey cards, Game Changers included even when they're off for the draft.
+        allowed = set(colors)
+        gcs = [c for c in special_lists().get('gamechangers', [])
+               if c['name'] not in used and set(c.get('colorIdentity') or []) <= allowed]
+        seen, merged = set(), []
+        for c in spells + gcs:
+            if c['name'] not in seen:
+                seen.add(c['name'])
+                merged.append(c)
+        return _at_least(merged, BLIND_MIN_PRICE)
     if key == 'essentials':
         return [c for c in spells if params.get('role') in (c.get('roles') or [])]
     if key == 'mana_value':

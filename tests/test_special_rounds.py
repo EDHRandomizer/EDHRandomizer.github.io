@@ -70,7 +70,8 @@ def test_schedule_keeps_pick_counts_and_adds_surprises_as_bonus_picks():
 def test_rarity_sets_how_often_each_special_round_appears():
     settings = normalize_settings(dict(SPECIAL, spellRounds=40, landRounds=0))
     counts = Counter(e['special'] for seed in range(400) for e in sr.build_schedule(settings, random.Random(seed)) if e.get('special'))
-    assert counts['budget'] > counts['expensive'] > counts['speed']           # common > uncommon > rare
+    assert counts['essentials'] > counts['expensive'] > counts['speed']       # common > uncommon > rare
+    assert 'budget' not in counts
     assert counts['high_synergy'] > counts['scangtech'] > counts['test_cards'] > counts['gamechangers']
     per_draft = sum(counts.values()) / 400
     assert 4 <= per_draft <= 12
@@ -112,17 +113,27 @@ def test_bonus_picks_dont_count_toward_card_picks(eng):
 
 # ---------------- what each special round offers ----------------
 
-def test_expensive_round_offers_the_priciest_cards(eng):
+def test_expensive_round_offers_cards_worth_10_dollars_or_more(eng):
     engine, clock = eng
     _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'expensive', 'params': {}})
-    assert all(float(c['price']) >= 6.0 for c in s['offers'])          # top 12 by price in this pool
+    assert all(float(c['price']) >= 10.0 for c in s['offers'])
     assert s['roundInfo']['special']['showPrices']
 
 
-def test_budget_essentials_and_mana_value_rounds_filter_the_pool(eng):
+def test_blind_pick_offers_15_dollar_cards_including_game_changers_without_prices(eng):
     engine, clock = eng
-    _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'budget', 'params': {}})
-    assert all(float(c['price']) < 1 for c in s['offers'])
+    pool = {'spells': [dict(fake_card(f'cheap-{i}'), price='2.00') for i in range(20)]}
+    gc = [c for c in sr.special_lists()['gamechangers'] if set(c['colorIdentity']) <= {'G'} and float(c.get('price') or 0) >= 15]
+    cands = sr.candidates({'special': 'blind'}, pool, ['G'], set())
+    assert cands and all(float(c['price']) >= 15 for c in cands) == (len(gc) >= 6)
+    assert {c['name'] for c in gc} & {c['name'] for c in cands}
+    _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'blind', 'params': {}})
+    info = s['roundInfo']['special']
+    assert info['hidden'] and not info['showPrices'] and '$15' in info['description']
+
+
+def test_essentials_and_mana_value_rounds_filter_the_pool(eng):
+    engine, clock = eng
     _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'essentials', 'params': {'role': 'removal'}})
     assert all('removal' in c['roles'] for c in s['offers']) and s['roundInfo']['special']['name'] == 'Essentials Round'
     assert 'Removal' in s['roundInfo']['special']['description']

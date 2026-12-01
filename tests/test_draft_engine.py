@@ -894,3 +894,31 @@ def test_build_theme_pool_falls_back_to_all_brackets_when_thin():
     theme = build_theme_pool(src, 'x', {'slug': 'tokens', 'name': 'Tokens'}, {'name': 'C', 'colorIdentity': ['G']},
                              normalize_settings({'bracket': 2}))
     assert ('page', 'any') in src.calls and len(theme['spells']) == 150
+
+
+# ---------- offer weighting: fit (inclusion x synergy) x price ----------
+
+from api.draft_engine import base_weight, inclusion_factor, price_factor, synergy_factor  # noqa: E402
+
+
+def test_price_is_flat_to_6_dollars_then_falls_off_gradually():
+    assert price_factor(None) == price_factor(0.25) == price_factor(6.0) == 1.0
+    assert price_factor(10) == pytest.approx(0.6) and price_factor(30) == pytest.approx(0.2)
+    assert 1 > price_factor(8) > price_factor(15) > price_factor(60) > 0
+
+
+def test_inclusion_is_flat_across_the_normal_range_with_obscure_and_staples_damped():
+    assert inclusion_factor(0) == pytest.approx(0.2)
+    assert inclusion_factor(0.15) == inclusion_factor(0.35) == inclusion_factor(0.6) == 1.0
+    assert inclusion_factor(1.0) == pytest.approx(0.75)
+
+
+def test_synergy_is_a_capped_bonus_and_negative_synergy_fades():
+    assert synergy_factor(0) == 1.0 and synergy_factor(0.5) == synergy_factor(0.9) == pytest.approx(1.75)
+    assert synergy_factor(-0.1) == pytest.approx(0.8) and synergy_factor(-1) == 0.5
+
+
+def test_an_average_card_beats_a_pricey_staple():
+    average = {'inclusionRate': 0.3, 'synergy': 0.1, 'price': '1.50'}
+    pricey_staple = {'inclusionRate': 0.8, 'synergy': 0.0, 'price': '40.00'}
+    assert base_weight(average) > 4 * base_weight(pricey_staple)

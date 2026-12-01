@@ -600,16 +600,54 @@ def build_theme_pool(source: CardSource, commander_slug: str, archetype: Dict[st
 # OFFER GENERATION (once per player per round)
 # ==========================================
 
+# ---- How likely a card is to be offered: fit (inclusion x synergy) x price ----
+# Goal: offers feel like "your average good card for this commander", synergy is a bonus,
+# and expensive cards are a pleasant surprise instead of an every-round thing.
+PRICE_FLAT_UNTIL = 6.0         # $: no price effect up to here
+PRICE_FALLOFF = 1.0            # above it, weight = (PRICE_FLAT_UNTIL / price) ** PRICE_FALLOFF
+INCLUSION_FULL_AT = 0.15       # inclusion rate where a card counts as "normal" for this commander
+INCLUSION_FLOOR = 0.2          # weight of obscure cards (inclusion near 0)
+INCLUSION_STAPLE_AT = 0.6      # above this, staples are gently damped...
+INCLUSION_STAPLE_MIN = 0.75    # ...down to this weight at 100% inclusion
+SYNERGY_BONUS = 1.5            # +150% weight at synergy +1.0 (capped at +0.5 -> +75%)
+SYNERGY_PENALTY = 2.0          # negative synergy (played less here than elsewhere) fades, floor 0.5
+
+
+def _price_value(card: Dict[str, Any]) -> Optional[float]:
+    try:
+        return float(card.get('price'))
+    except (TypeError, ValueError):
+        return None
+
+
+def price_factor(price: Optional[float]) -> float:
+    """1 up to $6, then falls off: $10 -> 0.6, $15 -> 0.4, $30 -> 0.2, $60 -> 0.1."""
+    if not price or price <= PRICE_FLAT_UNTIL:
+        return 1.0
+    return (PRICE_FLAT_UNTIL / price) ** PRICE_FALLOFF
+
+
+def inclusion_factor(inc: float) -> float:
+    """Ramps up to "normal" at 15% inclusion, flat across the typical range, staples slightly damped."""
+    inc = max(0.0, min(1.0, inc or 0))
+    if inc < INCLUSION_FULL_AT:
+        return INCLUSION_FLOOR + (1 - INCLUSION_FLOOR) * inc / INCLUSION_FULL_AT
+    if inc > INCLUSION_STAPLE_AT:
+        return 1 - (1 - INCLUSION_STAPLE_MIN) * (inc - INCLUSION_STAPLE_AT) / (1 - INCLUSION_STAPLE_AT)
+    return 1.0
+
+
+def synergy_factor(syn: float) -> float:
+    syn = syn or 0
+    if syn >= 0:
+        return 1 + SYNERGY_BONUS * min(syn, 0.5)
+    return max(0.5, 1 + SYNERGY_PENALTY * syn)
+
+
 def base_weight(card: Dict[str, Any]) -> float:
-    """Favor cards that decks with this commander actually play (inclusion) and synergy."""
-    inc = max(0.0, min(1.0, card.get('inclusionRate') or 0))
-    syn = max(0.0, card.get('synergy') or 0)
-    w = (0.08 + inc) ** 1.2 * (1 + 1.6 * syn)
-    if card.get('tiers') == ['expensive']:
-        w *= 0.7
-    if card.get('source') == 'scryfall':
-        w *= 0.6
-    return w
+    """Fit for this commander (inclusion x synergy) x price. See the constants above."""
+    return (inclusion_factor(card.get('inclusionRate') or 0) * synergy_factor(card.get('synergy') or 0)
+            * price_factor(_price_value(card)))
 
 
 def adaptive_factor(card: Dict[str, Any], recs: Optional[Dict[str, Any]], coverage: float = 1.0) -> float:
@@ -1094,7 +1132,7 @@ class DraftEngine:
             k = special_rounds.options_for(entry, k)
             cands = special_rounds.candidates(entry, pool, (me.get('commander') or {}).get('colorIdentity') or [], used)
             if cands is not None:
-                if entry['special'] in ('budget', 'essentials', 'mana_value'):
+                if entry['special'] in ('essentials', 'mana_value'):
                     offer = generate_offer(cands, used, offered_types, None, recs, k, rng)
                 else:
                     offer = rng.sample(cands, min(k, len(cands)))

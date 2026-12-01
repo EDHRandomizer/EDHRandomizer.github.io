@@ -177,15 +177,28 @@
         {
           "id": "archetype_focus",
           "name": "Archetype Focus",
-          "rarity": "rare",
+          "rarity": "uncommon",
           "perkPhase": "drafting",
           "type": "draft_archetype",
           "icon": "🧭",
           "effects": {
             "archetype": true,
+            "archetypeRounds": 10
+          },
+          "description": "Before the draft starts, pick one of your commander's top EDHREC archetypes (or decline). Your first 10 picks come from that archetype, and your deck targets follow it."
+        },
+        {
+          "id": "archetype_mastery",
+          "name": "Archetype Mastery",
+          "rarity": "rare",
+          "perkPhase": "drafting",
+          "type": "draft_archetype",
+          "icon": "🗺️",
+          "effects": {
+            "archetype": true,
             "archetypeRounds": 20
           },
-          "description": "Before the draft starts, pick one of your commander's EDHREC archetypes (or decline). Your first 20 picks come from that archetype, and your deck targets follow it."
+          "description": "Before the draft starts, pick one of your commander's top EDHREC archetypes (or decline). Your first 20 picks come from that archetype, and your deck targets follow it."
         }
       ]
     },
@@ -207,7 +220,7 @@
         },
         {
           "id": "mulligan_4",
-          "name": "Free Mulligans",
+          "name": "Mulligangster",
           "rarity": "uncommon",
           "perkPhase": "drafting",
           "type": "draft_reroll",
