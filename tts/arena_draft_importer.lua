@@ -138,11 +138,12 @@ local function cardObject(c)
             CustomDeck = {[cid] = {FaceURL = face, BackURL = BACK, NumWidth = 1, NumHeight = 1, BackIsHidden = true, UniqueBack = false, Type = 0}},
         }
     end
-    local front = one(c.name, c.image, id)
+    local function clean(u) return (tostring(u or ''):gsub('%?.*$', '')) end   -- TTS wants the URL to end in .jpg
+    local front = one(c.name, clean(c.image), id)
     if c.imageBack and c.imageBack ~= '' then           -- double-faced: second state is the back face
         local bid = nextId; nextId = nextId + 1
         local backName = c.name:match('//%s*(.+)$') or c.name
-        front.States = {[2] = one(backName, c.imageBack, bid)}
+        front.States = {[2] = one(backName, clean(c.imageBack), bid)}
     end
     return front, id
 end

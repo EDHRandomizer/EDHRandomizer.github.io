@@ -938,9 +938,31 @@ def deck_list_text(commander: Dict[str, Any], cards: List[Dict[str, Any]], basic
 # ENGINE
 # ==========================================
 
+# Direct image files: Tabletop Simulator refuses URLs that don't point at a .jpg/.png.
+BASIC_IMAGES = {
+    'Plains': 'https://cards.scryfall.io/large/front/4/e/4ef17ed4-a9b5-4b8e-b4cb-2ecb7e5898c3.jpg',
+    'Island': 'https://cards.scryfall.io/large/front/1/7/17e2b637-72b1-4457-aaba-66d51107be4c.jpg',
+    'Swamp': 'https://cards.scryfall.io/large/front/3/1/319bc1f0-ee42-44e5-b08b-735613ded2ba.jpg',
+    'Mountain': 'https://cards.scryfall.io/large/front/2/7/279df7e2-2a3b-464a-a7df-e91da28e3a8c.jpg',
+    'Forest': 'https://cards.scryfall.io/large/front/d/2/d232fcc2-12f6-401a-b1aa-ddff11cb9378.jpg',
+    'Wastes': 'https://cards.scryfall.io/large/front/b/a/baf8f4f2-9f25-4cd2-8d78-1041e134aeac.jpg',
+}
+
+
 def tts_image(name: str) -> str:
-    """A stable Scryfall image URL for a card by name (redirects to the current printing)."""
+    """An image URL Tabletop Simulator can load for a card by name."""
+    if name in BASIC_IMAGES:
+        return BASIC_IMAGES[name]
     return 'https://api.scryfall.com/cards/named?format=image&version=large&exact=' + urllib.parse.quote(name)
+
+
+def _direct_image(url: Optional[str]) -> bool:
+    return bool(url) and 'cards.scryfall.io/' in url
+
+
+def _tts_large(url: str) -> str:
+    # large size, and no ?timestamp: TTS judges the format by the end of the URL
+    return url.replace('cards.scryfall.io/normal/', 'cards.scryfall.io/large/').split('?')[0] if url else url
 
 
 def _code(n: int, alphabet: str = string.ascii_uppercase + string.digits) -> str:
@@ -1724,10 +1746,24 @@ class DraftEngine:
         so the importer never has to look anything up.
         """
         deck = self.get_shared_deck(code)
+        everything = [deck['commander'], *deck['cards'], *(deck.get('commandZone') or [])]
+        # TTS only loads direct image files; look up anything without one in a single Scryfall call.
+        missing = sorted({c['name'] for c in everything if not _direct_image(c.get('image'))})
+        found: Dict[str, Dict[str, Any]] = {}
+        if missing:
+            try:
+                for raw in self.source.scryfall_collection(missing)[0]:
+                    card = scryfall_to_card(raw)
+                    found[card['name']] = card
+                    found[raw.get('name', '')] = card
+            except Exception as e:  # noqa: BLE001 - a missing picture beats no deck
+                print(f'[draft] TTS image lookup failed: {e}')
 
         def entry(card: Dict[str, Any], count: int = 1) -> Dict[str, Any]:
+            src = card if _direct_image(card.get('image')) else found.get(card['name'], card)
             return {'name': card['name'], 'count': count, 'scryfallId': card.get('scryfallId') or None,
-                    'image': card.get('image') or tts_image(card['name']), 'imageBack': card.get('imageBack') or None,
+                    'image': _tts_large(src.get('image')) or tts_image(card['name']),
+                    'imageBack': _tts_large(src.get('imageBack')) or None,
                     'type': card.get('type'), 'cmc': card.get('cmc')}
 
         cards = [entry(c) for c in deck['cards']]
