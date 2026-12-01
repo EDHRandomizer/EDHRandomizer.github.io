@@ -18,10 +18,8 @@ from typing import Any, Dict, List, Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSV_BY_PERIOD = {'week': 'top_commanders_week.csv', 'month': 'top_commanders_month.csv', '2year': 'top_commanders_2year.csv'}
-# Where the popularity curve centres (lower rank = more popular). Calibrated so that a top-50
-# commander is offered to someone in about 1 of 5 four-player games (monthly); weekly leans a
-# little more popular (the weekly top is the interesting new stuff), 2-year a little less.
-PERIOD_CENTER = {'week': 500, 'month': 550, '2year': 575}
+# Where the popularity curve centres (lower rank = more popular); the same for every period.
+PERIOD_CENTER = {'week': 600, 'month': 600, '2year': 600}
 DEFAULT_PERIOD = 'month'
 BASE_CHOICES = 3
 BASE_CENTER = PERIOD_CENTER['month']
