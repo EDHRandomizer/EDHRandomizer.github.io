@@ -145,9 +145,7 @@ local function cardObject(c)
         if u == '' or u:find('wsrv.nl', 1, true) then return u end
         return 'https://wsrv.nl/?url=' .. u:gsub('[^%w%-%._~]', function(ch) return string.format('%%%02X', string.byte(ch)) end)
     end
-    -- Names/descriptions in the MTG Deck Loader's format ("Name
-Type
-N CMC" + rules text), so the
+    -- Names/descriptions in the MTG Deck Loader's format (name, type line, CMC + rules text), so the
     -- table's Easy Modules script recognises the card and gives double-faced cards their flip button.
     local faces = c.faces or {}
     local f1, f2 = faces[1] or {}, faces[2] or {}

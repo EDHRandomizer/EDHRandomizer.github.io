@@ -61,7 +61,7 @@
         {
           "id": "salty_pool",
           "name": "Salty Commander",
-          "weightMultiplier": 1,
+          "weightMultiplier": 0.25,
           "rarity": "rare",
           "perkPhase": "commander_selection",
           "effects": {

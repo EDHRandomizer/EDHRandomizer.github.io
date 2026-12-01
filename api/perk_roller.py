@@ -1,4 +1,4 @@
-﻿"""
+"""
 Perk Rolling System
 Handles the logic for rolling and assigning perks to players in a session.
 
@@ -168,9 +168,12 @@ class PerkRoller:
             perks_by_rarity[rarity].append(perk)
         
         # If preferred rarity specified, try that first
+        def pick(perks):   # weightMultiplier makes a perk rarer (or commoner) within its rarity
+            return random.choices(perks, weights=[float(p.get('weightMultiplier', 1) or 0) for p in perks], k=1)[0]
+
         if preferred_rarity and preferred_rarity in perks_by_rarity:
             if perks_by_rarity[preferred_rarity]:
-                return random.choice(perks_by_rarity[preferred_rarity])
+                return pick(perks_by_rarity[preferred_rarity])
             elif not fallback_allowed:
                 return None
         
@@ -181,7 +184,7 @@ class PerkRoller:
         
         # Select random perk from that rarity
         if selected_rarity in perks_by_rarity and perks_by_rarity[selected_rarity]:
-            return random.choice(perks_by_rarity[selected_rarity])
+            return pick(perks_by_rarity[selected_rarity])
         else:
             # Fallback to any perk if selected rarity has no perks
             return random.choice(all_perks)
@@ -383,18 +386,12 @@ class PerkRoller:
         total_weight = sum(weights.values())
         
         # Allocate perks to each rarity (rounded to ensure we have exactly total_perks)
-        global_rarity_counts = {}
-        allocated = 0
-        rarities_sorted = sorted(weights.keys(), key=lambda r: weights[r], reverse=True)
-        
-        for i, rarity in enumerate(rarities_sorted):
-            if i == len(rarities_sorted) - 1:
-                # Last rarity gets remainder to ensure exact count
-                global_rarity_counts[rarity] = total_perks - allocated
-            else:
-                count = round(total_perks * weights[rarity] / total_weight)
-                global_rarity_counts[rarity] = count
-                allocated += count
+        # Each perk's rarity is drawn at random by weight (rarities with no perks are skipped).
+        # A fixed split rounded badly for small games: a solo player always got exactly one rare.
+        available = {p.get('rarity', 'common') for t in self.perks_data.get('perkTypes', []) for p in t.get('perks', [])}             or set(weights)
+        rarities = [r for r in weights if r in available]
+        drawn = random.choices(rarities, weights=[weights[r] for r in rarities], k=total_perks) if total_perks else []
+        global_rarity_counts = {r: drawn.count(r) for r in rarities}
         
         print(f"🎲 Global rarity allocation for {total_perks} perks:")
         for rarity in ['common', 'uncommon', 'rare', 'mythic']:
