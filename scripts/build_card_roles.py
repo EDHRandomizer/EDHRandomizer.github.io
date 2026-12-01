@@ -75,7 +75,7 @@ def fetch_tags(use_cache: bool):
         print(f'Using cached Scryfall tags from {CACHE} ({raw["fetchedAt"]})')
         tags = {k: set(v) for k, v in raw['tags'].items()}
         texts = {k: tuple(v) for k, v in raw['texts'].items()}
-        done = raw.get('fetchedTags') or [t for t in SOURCE_TAGS if t not in ('theft', 'cost-reducer')]
+        done = raw.get('fetchedTags') or [t for t in SOURCE_TAGS if t not in ('theft', 'cost-reducer', 'edict')]
         if all(t in done for t in SOURCE_TAGS):
             return tags, texts
     for tag in [t for t in SOURCE_TAGS if t not in done]:

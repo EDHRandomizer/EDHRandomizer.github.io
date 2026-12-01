@@ -8,8 +8,9 @@ The four essentials (agreed list):
   advantage - net card advantage: real draw, impulse draw, wheels, returning cards to hand.
               Not cantrips (Opt), loot/rummage (Faithless Looting) or pick-one selection (Impulse).
   removal   - YOU choose a specific permanent and deal with it lastingly: destroy, exile, damage (2+),
-              -X/-X, bite/fight, bounce, tuck, permanent theft, Pacifism-style auras. Not edicts
-              (the opponent chooses), symmetric sacrifice, temporary theft, 1-damage pings, discard.
+              -X/-X, bite/fight, bounce, tuck, permanent theft, Pacifism-style auras, and edicts that
+              hit the biggest thing (greatest mana value / power / toughness: Crackling Doom). Not other
+              edicts (the opponent chooses), symmetric sacrifice, temporary theft, 1-damage pings, discard.
   wipe      - board wipes (including one-sided wipes and mass bounce).
 Counterspells deliberately don't count toward any essential.
 
@@ -47,8 +48,10 @@ GENERIC_CURVE_99 = [1.0, 8.0, 16.0, 15.0, 10.0, 6.0, 3.5, 2.5]
 
 # Scryfall oracle tags each rule looks at (fetched by scripts/build_card_roles.py).
 SOURCE_TAGS = ['ramp', 'ritual', 'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth',
-               'cantrip', 'loot', 'rummage', 'tutor', 'spot-removal', 'board-wipe', 'theft', 'cost-reducer']
-REMOVAL_GATE = {'spot-removal', 'theft'}   # candidates; the text rules below decide
+               'cantrip', 'loot', 'rummage', 'tutor', 'spot-removal', 'board-wipe', 'theft', 'cost-reducer', 'edict']
+REMOVAL_GATE = {'spot-removal', 'theft', 'edict'}   # candidates; the text rules below decide
+# Edicts only count when the victim is the biggest thing they have (the opponent can't feed it a token).
+_BIGGEST_EDICT = re.compile(r'sacrifices? [^.]*\b(greatest|highest) (mana value|power|toughness)', re.I)
 
 _OPPONENT_RAMP = re.compile(r"(its controller|that player|that creature's controller|target opponent) (may )?search(es)? (their|his or her) library", re.I)
 _SEARCH_LAND = re.compile(r'search your library for [^.]*\b(lands?|basic|forest|plains|island|swamp|mountain|wastes)\b', re.I)
@@ -160,6 +163,8 @@ def is_removal(tags: Set[str], text: str, type_line: str) -> bool:
         return False
     if 'Aura' in type_line and _REMOVAL_AURA.search(text):
         return True                                            # Pacifism, Control Magic, Darksteel Mutation
+    if _BIGGEST_EDICT.search(text) and not re.search(r'\byou sacrifice\b', text, re.I):
+        return True                                            # Crackling Doom, Soul Shatter
     for sentence in re.sub(r'\([^)]*\)', '', text).split('\n'):      # judge each ability as a whole
         if not (_TARGET.search(sentence) or _ANY_TARGET.search(sentence)):
             continue

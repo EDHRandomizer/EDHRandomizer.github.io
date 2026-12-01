@@ -124,10 +124,11 @@ USER_CALLS = {
     'removal': {
         True: ['Pacifism', 'Control Magic', 'Rabid Bite', 'Swords to Plowshares', 'Chaos Warp', 'Bone Shredder', 'Tail Swipe',
                'Spatial Contortion', 'Vanish from Sight', 'Bogardan Hellkite', 'Beast Within', 'Lightning Bolt', 'Prey Upon',
-               'Generous Gift', 'Path to Exile', 'Murder', 'Unsummon', 'Divine Verdict', 'Pongify'],
+               'Generous Gift', 'Path to Exile', 'Murder', 'Unsummon', 'Divine Verdict', 'Pongify',
+               'Crackling Doom', 'Soul Shatter'],
         False: ['Tergrid, God of Fright', 'Braids, Cabal Minion', 'Diabolic Edict', 'Fleshbag Marauder', 'Act of Treason',
                 'Goblin Bombardment', 'Thoughtseize', 'Icy Manipulator', 'Grave Pact', 'Counterspell', 'Ephemerate',
-                'Prodigal Pyromancer', 'Stone Rain'],
+                'Prodigal Pyromancer', 'Stone Rain', 'Liliana\'s Triumph', "Sheoldred's Edict"],
     },
     'ramp': {
         True: ['Ruby Medallion', 'Exploration', 'Mana Reflection', 'Smothering Tithe', "Wayfarer's Bauble", 'Gilded Goose', 'Sol Ring',
