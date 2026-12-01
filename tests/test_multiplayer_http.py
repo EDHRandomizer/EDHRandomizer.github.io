@@ -529,3 +529,32 @@ def test_presence_and_host_takeover(api):
     _, s = api.session(code)
     assert all(p['online'] for p in s['players']) and s['hostId'] == ids[1]
     assert api.call('/api/sessions/heartbeat', {'sessionCode': code, 'playerId': 'stranger'})[0] == 404
+
+
+# ---------------------------------------------------------------- commander settings + timer
+
+def test_commander_period_and_timer_settings(api):
+    created = api.create('Host', FAST)
+    code, host = created['sessionCode'], created['playerId']
+    _, s = api.session(code)
+    assert s['settings']['commanderPeriod'] == 'month' and s['settings']['commanderSeconds'] == 90
+    status, s = api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': host,
+                                                           'commanderPeriod': 'week', 'commanderSeconds': 60})
+    assert status == 200 and s['settings']['commanderPeriod'] == 'week' and s['settings']['commanderSeconds'] == 60
+    _, s = api.call('/api/sessions/start', {'sessionCode': code, 'playerId': host})
+    assert s['commanderDeadline'] and 55 < s['commanderDeadline'] - __import__('time').time() <= 60
+
+
+def test_commander_timer_locks_in_for_players_who_did_not_choose(api):
+    from api import sessions as sessions_api
+    code, ids = lobby(api, 2)
+    api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': ids[0], 'perksCount': 0})
+    api.call('/api/sessions/start', {'sessionCode': code, 'playerId': ids[0]})
+    api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': ids[0], 'colors': []})
+    api.call('/api/sessions/lock-commander', {'sessionCode': code, 'playerId': ids[0], 'index': 1})
+    s = sessions_api.get_session(code)
+    s['commanderDeadline'] -= 1000          # time ran out
+    sessions_api.save_session(s)
+    _, s = api.session(code)
+    assert s['state'] == 'complete' and all(p['commanderLocked'] for p in s['players'])
+    assert s['players'][0]['selectedCommanderIndex'] == 1 and s['players'][1].get('autoLocked')

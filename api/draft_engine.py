@@ -34,6 +34,7 @@ Concurrency model (safe on Redis without transactions):
 import json
 import math
 import random
+import re
 import string
 import threading
 import time
@@ -64,10 +65,10 @@ BONUS_ROUND = 1000                # extra cards from one offer (Double Pick, Gre
 
 DEFAULT_SETTINGS = {
     'deckSize': 60,
-    'spellRounds': 40,
+    'spellRounds': 45,         # special rounds count toward these
     'landRounds': 10,
     'optionsPerRound': 3,
-    'pickSeconds': 10,         # 0 = untimed
+    'pickSeconds': 15,         # 0 = untimed
     'buildSeconds': 60,        # 0 = untimed
     'startDelaySeconds': 5,
     'bracket': 2,
@@ -176,8 +177,8 @@ def draft_effects(perks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
 
 
 def recommended_spell_rounds(deck_size: int) -> int:
-    """Spell picks so that a ~40% land deck needs ~5 cuts."""
-    return int(round((deck_size - 1) * 0.6)) + 5
+    """Spell picks so that a ~40% land deck has ~10 cards to cut (special rounds count as picks)."""
+    return int(round((deck_size - 1) * 0.6)) + 10
 
 
 # ==========================================
@@ -339,6 +340,25 @@ class CardSource:
             url = data.get('next_page') if data.get('has_more') else None
         return cards[:max_cards]
 
+    def recommander_top(self, commander: str, deck: List[str]) -> Optional[List[str]]:
+        """Recommander's top recommendations for a deck (cards in the commander's colors), best first."""
+        if time.time() < CardSource._recs_backoff_until:
+            return None
+        body = json.dumps({'card_format': 'name', 'commander': commander, 'deck': deck[:500]}).encode('utf-8')
+        try:
+            data = self._open(self.RECOMMANDER_URL, data=body, timeout=5)
+        except Exception as e:  # noqa: BLE001
+            print(f'[draft] Recommander top failed: {e}')
+            return None
+        if data.get('result_code') != 'success':
+            return None
+        return [r['name'] for r in (data.get('data') or {}).get('recommendations', [])]
+
+    def new_cards(self, colors: List[str], days: int = 120) -> List[Dict[str, Any]]:
+        """Cards first printed in the last few months, in these colors (most played first)."""
+        since = time.strftime('%Y-%m-%d', time.gmtime(time.time() - days * 86400))
+        return self.scryfall_search(f'{ci_query(colors)} f:commander -t:basic not:reprint date>={since}', max_cards=150)
+
     def recommander_scores(self, commander: str, deck: List[str], candidates: List[str]) -> Optional[Dict[str, float]]:
         """Scores for `candidates` given the cards picked so far (higher = fits the deck better)."""
         if not candidates or time.time() < CardSource._recs_backoff_until:
@@ -431,6 +451,22 @@ def card_allowed(card: Dict[str, Any], colors: List[str], excluded_names: set, i
     return all(col in colors for col in card['colorIdentity'])
 
 
+_BASIC_TYPE_COLOR = {'plains': 'W', 'island': 'U', 'swamp': 'B', 'mountain': 'R', 'forest': 'G'}
+_FETCH = re.compile(r'search your library for (?:an?|up to \w+) ((?:plains|island|swamp|mountain|forest)'
+                    r'(?:(?:,| or|, or) (?:plains|island|swamp|mountain|forest))*) cards?', re.I)
+
+
+def off_color_fetch(card: Dict[str, Any], colors: List[str]) -> bool:
+    """A fetch land that can only find basic land types outside the deck's colors
+    (e.g. Windswept Heath in an Izzet deck). Fetches that find any basic land (Fabled Passage)
+    or at least one on-color type (Wooded Foothills in mono-green) are fine."""
+    m = _FETCH.search(card.get('oracleText') or '')
+    if not m:
+        return False
+    found = {_BASIC_TYPE_COLOR[t.lower()] for t in re.findall(r'plains|island|swamp|mountain|forest', m.group(1), re.I)}
+    return not (found & set(colors))
+
+
 def archetypes_from_taglinks(taglinks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The commander's most-played EDHREC archetypes: [{slug, name, count}]."""
     out = []
@@ -483,7 +519,8 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     command_tower = scryfall_to_card(sf_tower, {'round': -1, 'source': 'auto'}) if sf_tower and colors else None
 
     def acceptable(card: Dict[str, Any], seen: set) -> bool:
-        return card['name'] not in seen and card_allowed(card, colors, commander_names, include_gc)
+        return card['name'] not in seen and card_allowed(card, colors, commander_names, include_gc) \
+            and not (card['type'] == 'Land' and off_color_fetch(card, colors))
 
     spells: List[Dict[str, Any]] = []
     lands: List[Dict[str, Any]] = []
@@ -529,6 +566,7 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     targets['commanderCmc'] = int(commander.get('cmc') or 0)
     targets['idealRampCmc'] = ideal_ramp_cmcs(commander.get('cmc') or 0)
     targets['recommendedLands'] = recommended_lands([], settings['deckSize'])
+    targets['typeWeights'] = weights
 
     rng.shuffle(spells)
     rng.shuffle(lands)
@@ -763,10 +801,22 @@ def validate_deck(settings: Dict[str, Any], commander: Dict[str, Any], picked: D
         if not tower:
             raise DraftError('Command Tower needs a commander with at least one color')
         keep.append(dict(tower, round=-1))
+    # Conspiracies start in the command zone: they don't count toward the deck size.
+    conspiracies = [c for c in keep if is_conspiracy(c)]
+    keep = [c for c in keep if not is_conspiracy(c)]
     total = 1 + len(keep) + sum(clean_basics.values())
-    if total != settings['deckSize']:
-        raise DraftError(f'Deck has {total} cards, needs exactly {settings["deckSize"]}')
-    return {'cards': keep, 'basics': clean_basics, 'total': total}
+    if total < settings['deckSize']:
+        raise DraftError(f'Deck has {total} cards, needs at least {settings["deckSize"]}')
+    if total > settings['deckSize'] + MAX_EXTRA_CARDS:
+        raise DraftError(f'Deck has {total} cards; at most {settings["deckSize"] + MAX_EXTRA_CARDS}')
+    return {'cards': keep, 'basics': clean_basics, 'total': total, 'conspiracies': conspiracies}
+
+
+MAX_EXTRA_CARDS = 60          # decks may run over the target size (e.g. self-mill), within reason
+
+
+def is_conspiracy(card: Dict[str, Any]) -> bool:
+    return 'Conspiracy' in (card.get('typeLine') or '')
 
 
 def color_pips(card: Dict[str, Any]) -> Dict[str, float]:
@@ -832,6 +882,8 @@ def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict
     if saved and saved.get('commandTower') is not None:
         include_tower = bool(saved['commandTower']) and bool(tower)
     extra = 1 if include_tower else 0
+    conspiracy_rounds = [r for r, c in picked.items() if is_conspiracy(c)]
+    picked = {r: c for r, c in picked.items() if not is_conspiracy(c)}
     if saved:
         keep = [int(r) for r in saved.get('keepRounds', []) if int(r) in picked]
         basics = {c: max(0, int(n)) for c, n in (saved.get('basics') or {}).items() if c in identity and int(n) > 0}
@@ -859,7 +911,7 @@ def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict
         spells = [picked[r] for r in keep if picked[r]['type'] != 'Land']
         for c, n in basics_split(commander, spells, deck_size - total).items():
             basics[c] = basics.get(c, 0) + n
-    return sorted(keep), basics, include_tower
+    return sorted(keep + conspiracy_rounds), basics, include_tower
 
 
 def deck_list_text(commander: Dict[str, Any], cards: List[Dict[str, Any]], basics: Dict[str, int]) -> str:
@@ -1101,16 +1153,15 @@ class DraftEngine:
             info['landNumber'] = sum(1 for e in before if e['kind'] == 'land') + 1
         elif entry['kind'] == 'spell':
             info['pickNumber'] = info['spellIndex'] + 1
-        nxt = sched[r + 1] if r + 1 < len(sched) else None
-        # Themed rounds are announced one pick ahead; surprises are not.
-        info['nextSpecial'] = special_rounds.describe(nxt) if nxt and nxt['kind'] == 'spell' else None
+        info['nextSpecial'] = None          # special rounds are always a surprise
         return info
 
     def round_seconds(self, meta: Dict[str, Any], r: int) -> int:
         secs = meta['settings']['pickSeconds']
-        if secs and self._entry(meta, r).get('special') == 'speed':
+        entry = self._entry(meta, r)
+        if secs and entry.get('special') == 'speed':
             return special_rounds.SPEED_SECONDS
-        return secs
+        return int(round(secs * special_rounds.time_factor(entry))) if secs else secs
 
     def _generate(self, meta: Dict[str, Any], player_id: str, r: int, history: Dict[str, str],
                   salt: str = '') -> List[Dict[str, Any]]:
@@ -1130,6 +1181,12 @@ class DraftEngine:
         entry = self._entry(meta, r)
         if entry['kind'] == 'land':
             return generate_offer(pool.get('lands', []), used, {}, None, recs, k, rng)
+        if entry.get('special') in special_rounds.NETWORK_ROUNDS:
+            offer = self._network_offer(meta, player_id, entry['special'], pool, used, k, rng)
+            if len(offer) < k:
+                offer += generate_offer(pool.get('spells', []), used | {c['name'] for c in offer}, offered_types,
+                                        pool.get('typeWeights'), recs, k - len(offer), rng)
+            return offer
         if entry.get('special'):
             k = special_rounds.options_for(entry, k)
             cands = special_rounds.candidates(entry, pool, (me.get('commander') or {}).get('colorIdentity') or [], used)
@@ -1156,6 +1213,50 @@ class DraftEngine:
                                   pool.get('typeWeights'), recs, k - len(offer), rng, ideal_ramp=pool.get('idealRampCmc'))
             offer += more
         return offer
+
+    def _network_offer(self, meta: Dict[str, Any], player_id: str, key: str, pool: Dict[str, Any],
+                       used: set, k: int, rng: random.Random) -> List[Dict[str, Any]]:
+        """New Cards and Final Round offers (Recommander + Scryfall). Empty on failure: the caller fills in."""
+        me = self._player(meta, player_id) or {}
+        commander = me.get('commander') or {}
+        colors = commander.get('colorIdentity') or []
+        deck = [c['name'] for c in self._picked_cards(meta['id'], player_id).values()]
+        include_gc = meta['settings'].get('includeGameChangers')
+        excluded = {commander.get('name', ''), commander.get('name', '').split(' // ')[0]} | used | set(deck)
+        try:
+            if key == 'final':
+                ranked = self.source.recommander_top(commander.get('name', ''), deck) or []
+                names = [n for n in ranked if n not in excluded][:20]
+                found, _ = self.source.scryfall_collection(names)
+                by_name = {sf.get('name'): sf for sf in found}
+                cards = []
+                for n in names:
+                    sf = by_name.get(n)
+                    if not sf:
+                        continue
+                    card = scryfall_to_card(sf, {'source': 'recommander', 'synergy': 0, 'inclusionRate': 0, 'tiers': []})
+                    if card['type'] != 'Land' and card_allowed(card, colors, excluded, include_gc):
+                        cards.append(card)
+                    if len(cards) == k:
+                        break
+                if len(cards) < k:      # Recommander unavailable: the highest-synergy cards left in the pool
+                    rest = sorted((c for c in pool.get('spells', []) if c['name'] not in used | {x['name'] for x in cards}),
+                                  key=lambda c: -(c.get('synergy') or 0))
+                    cards += rest[:k - len(cards)]
+                return cards
+            # New Cards: recent, non-reprint cards in your colors, ranked by Recommander for your deck.
+            fresh = [scryfall_to_card(sf, {'source': 'new', 'synergy': 0, 'inclusionRate': 0, 'tiers': []})
+                     for sf in self.source.new_cards(colors)]
+            fresh = [c for c in fresh if card_allowed(c, colors, excluded, include_gc)]
+            if not fresh:
+                return []
+            scores = self.source.recommander_scores(commander.get('name', ''), deck, [c['name'] for c in fresh]) or {}
+            ranked = sorted(fresh, key=lambda c: -scores.get(c['name'], -1e9)) if scores else fresh
+            top = ranked[:max(k * 4, 12)]
+            return rng.sample(top, min(k, len(top)))
+        except Exception as e:  # noqa: BLE001
+            print(f'[draft] {key} round failed: {e}')
+            return []
 
     def ensure_offers(self, meta: Dict[str, Any], player_id: str, r: int) -> List[Dict[str, Any]]:
         """This player's offers for round r, generating them on first use (first writer wins)."""
@@ -1569,7 +1670,7 @@ class DraftEngine:
             'name': (deck_name or f"{me['commander']['name']} Draft")[:80],
             'commander': me['commander'], 'cards': result['cards'], 'basics': result['basics'],
             'cut': cut, 'deckSize': meta['settings']['deckSize'], 'createdAt': self.clock(),
-            'autoBuilt': auto, 'targets': me.get('targets'),
+            'autoBuilt': auto, 'targets': me.get('targets'), 'commandZone': result['conspiracies'],
             'deckList': deck_list_text(me['commander'], result['cards'], result['basics']),
         }
         payload = json.dumps(deck)
@@ -1623,4 +1724,5 @@ class DraftEngine:
                               'imageBack': None, 'type': 'Land', 'cmc': 0})
         return {'code': deck['code'], 'name': deck.get('name'), 'player': deck.get('playerName'),
                 'commander': entry(deck['commander']), 'cards': cards,
+                'commandZone': [entry(c) for c in deck.get('commandZone') or []],   # Conspiracies: not part of the deck
                 'total': 1 + sum(c['count'] for c in cards), 'deckList': deck.get('deckList', '')}

@@ -17,9 +17,14 @@ import random
 from typing import Any, Dict, List, Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CSV_BY_PERIOD = {'month': 'top_commanders_month.csv'}
+CSV_BY_PERIOD = {'week': 'top_commanders_week.csv', 'month': 'top_commanders_month.csv', '2year': 'top_commanders_2year.csv'}
+# Where the popularity curve centres (lower rank = more popular). Calibrated so that a top-50
+# commander is offered to someone in about 1 of 5 four-player games (monthly); weekly leans a
+# little more popular (the weekly top is the interesting new stuff), 2-year a little less.
+PERIOD_CENTER = {'week': 500, 'month': 550, '2year': 575}
+DEFAULT_PERIOD = 'month'
 BASE_CHOICES = 3
-BASE_CENTER = 600        # rank the popularity curve centres on (lower = more popular)
+BASE_CENTER = PERIOD_CENTER['month']
 MAX_RANK = 1400
 SALTY_THRESHOLD = 1.0    # EDHREC salt score (only known for the top ~100)
 COLORS = ['W', 'U', 'B', 'R', 'G']
@@ -85,16 +90,18 @@ def color_ok(identity: List[str], mode: Optional[str], chosen: List[str]) -> boo
 
 
 def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[List[str]] = None,
-                        rng: Optional[random.Random] = None, exclude: Optional[set] = None) -> List[Dict[str, Any]]:
+                        rng: Optional[random.Random] = None, exclude: Optional[set] = None,
+                        period: str = DEFAULT_PERIOD) -> List[Dict[str, Any]]:
     """Commander choices for one player, honouring their perks."""
     rng = rng or random.Random()
     eff = combine_effects(perks)
     chosen = validate_colors(eff, colors)
     quantity = BASE_CHOICES + eff['commanderQuantity']
-    rows = [r for r in load_rankings('month') if r['rank'] <= MAX_RANK and r['name'] not in (exclude or set())]
+    period = period if period in CSV_BY_PERIOD else DEFAULT_PERIOD
+    rows = [r for r in load_rankings(period) if r['rank'] <= MAX_RANK and r['name'] not in (exclude or set())]
     if eff['saltMode'] == 'salty':
         rows = [r for r in rows if r['salt'] >= SALTY_THRESHOLD] or rows
-    center = BASE_CENTER + eff['distributionShift']
+    center = PERIOD_CENTER[period] + eff['distributionShift']
     width = 300
 
     def weight(r):

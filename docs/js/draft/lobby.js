@@ -12,10 +12,11 @@ const COLOR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const NAME_KEY = 'edh_draft_name';
 const LAST_GAME_KEY = 'edh_last_game';
 
-const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 10, buildSeconds: 60, bracket: 2,
+const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 45, landRounds: 10, pickSeconds: 15, buildSeconds: 60, bracket: 2,
     includeGameChangers: false, adaptive: true, specialRounds: true };
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
-const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;
+const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 10;   // special rounds count as picks
+const PERIODS = [['week', 'This week'], ['month', 'This month'], ['2year', 'Last 2 years']];
 
 const L = {
     app: null, code: '', playerId: '', session: null, view: null, pollTimer: null, failures: 0,
@@ -161,7 +162,7 @@ async function createGame() {
     btn.disabled = true;
     btn.textContent = 'Creating…';
     try {
-        const res = await sessionApi.create(nameValue() || 'Player 1', { perksCount: 3, draft: DRAFT_DEFAULTS });
+        const res = await sessionApi.create(nameValue() || 'Player 1', { perksCount: 3, commanderPeriod: 'month', commanderSeconds: 90, draft: DRAFT_DEFAULTS });
         L.code = res.sessionCode;
         L.playerId = res.playerId;
         rememberSeat(L.code, L.playerId);
@@ -421,7 +422,8 @@ async function startGame() {
 // ---------- settings ----------
 function currentSettings() {
     const st = L.session.settings || {};
-    return { perksCount: st.perksCount ?? 3, draft: { ...DRAFT_DEFAULTS, ...(st.draft || {}) } };
+    return { perksCount: st.perksCount ?? 3, commanderPeriod: st.commanderPeriod || 'month',
+        commanderSeconds: st.commanderSeconds ?? 90, draft: { ...DRAFT_DEFAULTS, ...(st.draft || {}) } };
 }
 
 function field(label, control, hint) {
@@ -441,12 +443,14 @@ function renderSettings() {
     const grid = $('#settings-grid');
     if (!grid) return;
     const host = isHost();
-    const { perksCount, draft } = currentSettings();
+    const { perksCount, draft, commanderPeriod, commanderSeconds } = currentSettings();
     const ro = !host;
     $('#settings-owner').textContent = host ? 'You\'re the host' : 'Set by the host';
     grid.dataset.host = String(host);
     grid.replaceChildren(
         field('Perks per player', select('set-perks', [[0, 'No perks'], ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n} perk${n > 1 ? 's' : ''}`])], perksCount, ro)),
+        field('Commanders from', select('set-period', PERIODS, commanderPeriod, ro), 'Which EDHREC popularity ranking random commanders come from'),
+        field('Commander timer', select('set-cmd-time', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], commanderSeconds, ro)),
         field('Deck size', select('set-deck', [[60, '60 cards'], [80, '80 cards'], [100, '100 cards']], draft.deckSize, ro)),
         field('Power level', select('set-bracket', BRACKETS, draft.bracket, ro), 'Which EDHREC decks the cards come from'),
         field('Pick timer', select('set-pick', [[10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']], draft.pickSeconds, ro)),
@@ -455,7 +459,7 @@ function renderSettings() {
         field('Deck building', select('set-build', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], draft.buildSeconds, ro)),
         el('div', { class: 'toggles' },
             toggle('set-adaptive', 'Offers adapt to your picks', draft.adaptive !== false, ro, 'Uses Recommander to lean later offers toward what you\'ve drafted'),
-            toggle('set-special', 'Special rounds', draft.specialRounds !== false, ro, 'Themed rounds ($$$, Blind Pick, Speed…) and surprise bonus picks, the same for the whole table'),
+            toggle('set-special', 'Special rounds', draft.specialRounds !== false, ro, 'Surprise rounds ($$$, Blind Pick, New Cards…) for the whole table at once. They count as card picks; the last pick is always the Final Round.'),
             toggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro, 'Includes the official Game Changers list (and Sol Ring)')));
     if (host) {
         grid.querySelectorAll('select, input').forEach((node) => node.addEventListener('change', onSettingChange));
@@ -469,9 +473,11 @@ function readSettings() {
     const bracketRaw = $('#set-bracket').value;
     return {
         perksCount: num('#set-perks', 3),
+        commanderPeriod: $('#set-period').value,
+        commanderSeconds: num('#set-cmd-time', 90),
         draft: {
-            deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 40), landRounds: num('#set-lands', 10),
-            pickSeconds: num('#set-pick', 10), buildSeconds: num('#set-build', 60),
+            deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 45), landRounds: num('#set-lands', 10),
+            pickSeconds: num('#set-pick', 15), buildSeconds: num('#set-build', 60),
             bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw),
             adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked, specialRounds: $('#set-special').checked,
         },
@@ -610,6 +616,7 @@ function mountCommander() {
         el('main', { class: 'cmd-main' },
             el('header', { class: 'flow-head' },
                 el('h1', {}, 'Choose your commander'),
+                el('div', { class: 'cmd-timer', id: 'cmd-timer', hidden: true, role: 'timer' }),
                 el('div', { id: 'my-perks' })),
             el('section', { class: 'cmd-stage', id: 'cmd-stage' }),
             el('aside', { class: 'panel-card cmd-table', id: 'cmd-table', 'aria-label': 'Other players' }))));
@@ -617,8 +624,27 @@ function mountCommander() {
     $('#my-perks').replaceChildren(perks.length ? perkChips(perks) : el('p', { class: 'muted' }, 'Pick the commander you want to draft around.'));
 }
 
+function tickCommanderTimer() {
+    const node = $('#cmd-timer');
+    const deadline = L.session?.commanderDeadline;
+    if (!node || !deadline || L.view !== 'commander') return;
+    const left = Math.max(0, deadline - Date.now() / 1000);
+    const secs = Math.ceil(left);
+    node.hidden = false;
+    node.textContent = left > 0 ? `⏳ ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} to choose` : 'Time\'s up: locking in…';
+    node.classList.toggle('warn', left <= 20);
+    node.classList.toggle('danger', left <= 5);
+    // At zero, lock in whatever you selected (the server picks for you a few seconds later otherwise).
+    if (left <= 0.3 && L.selected !== null && !me()?.commanderLocked && !L.autoLocked) {
+        L.autoLocked = true;
+        lockIn();
+    }
+    requestAnimationFrame(tickCommanderTimer);
+}
+
 function updateCommander() {
     const mine = me();
+    if (L.session?.commanderDeadline && !L.timerRunning) { L.timerRunning = true; requestAnimationFrame(() => { L.timerRunning = false; tickCommanderTimer(); }); }
     renderCommanderTable();
     const stage = $('#cmd-stage');
     if (mine.commanderLocked) {

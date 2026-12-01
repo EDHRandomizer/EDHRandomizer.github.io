@@ -115,7 +115,7 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
             const [card, index] = fits.find(([c]) => need.key === 'ramp' && ideal.has(Math.floor(c.cmc || 0))) || fits[0];
             const curveBonus = need.key === 'ramp' && ideal.has(Math.floor(card.cmc || 0))
                 ? ` At ${card.cmc} mana it lets you cast ${commanderName} a turn early.` : '';
-            return { kind: 'need', index, essential: need.key,
+            return { kind: 'need', index, essential: need.key, ribbon: `Needs ${need.label.toLowerCase()}`,
                 text: `You have ${need.have} of ~${need.target} ${need.label.toLowerCase()}. ${card.name} would help.${curveBonus}` };
         }
     }
@@ -135,7 +135,7 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
         if (cs.cmdCmc >= 0 && cs.counts[cs.cmdCmc] >= SAME_COST_MIN && crowded(cs.cmdCmc) && offerBuckets.includes(cs.cmdCmc)) {
             const alt = alternative((b) => b === cs.cmdCmc);
             if (alt !== undefined) {
-                return { kind: 'curve', index: alt,
+                return { kind: 'curve', index: alt, ribbon: 'Different cost',
                     text: `You already have ${cs.counts[cs.cmdCmc]} cards with the same mana cost as ${commanderName} (${cs.cmdCmc}). ${offers[alt].name} keeps your turns from colliding.` };
             }
         }
@@ -143,7 +143,7 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
             && offerBuckets.some((b, j) => j !== i && b >= 0 && crowded(b)));
         if (gapIndex >= 0) {
             const b = offerBuckets[gapIndex];
-            return { kind: 'curve', index: gapIndex,
+            return { kind: 'curve', index: gapIndex, ribbon: `Low ${b === 7 ? '7+' : b}-drop count`,
                 text: `Your curve is thin at ${b === 7 ? '7+' : b} mana (${cs.counts[b]} so far, ~${Math.round(cs.expected[b])} typical by now). ${offers[gapIndex].name} fills it.` };
         }
         if (targets.averageManaValue && cs.avg > targets.averageManaValue + 0.35) {
@@ -151,7 +151,7 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
             const cheapest = costs.indexOf(Math.min(...costs));
             const priciest = Math.max(...costs.filter((x) => x < 99));
             if (cheapest >= 0 && priciest - costs[cheapest] >= 1) {
-                return { kind: 'curve', index: cheapest,
+                return { kind: 'curve', index: cheapest, ribbon: 'Cheaper',
                     text: `Your curve is getting heavy (average ${cs.avg.toFixed(1)} vs ~${targets.averageManaValue.toFixed(1)} typical). ${offers[cheapest].name} is cheaper.` };
             }
         }
@@ -159,40 +159,120 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
     return null;
 }
 
+// ---------- card types (lenient: a nudge, never a must) ----------
+export const CARD_TYPES = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker'];
+const TYPE_PLURAL = { Creature: 'creatures', Instant: 'instants', Sorcery: 'sorceries', Artifact: 'artifacts',
+    Enchantment: 'enchantments', Planeswalker: 'planeswalkers' };
+export const typePlural = (t) => TYPE_PLURAL[t] || `${t.toLowerCase()}s`;
+
 /**
- * Chips for one offered card: essentials it fills (need | ok | plenty; wipes only warn when
- * there are too many), plus curve warnings (same cost as the commander / crowded cost) and
- * "curves into your commander" for well-costed ramp.
+ * Your spells' card-type mix vs. the commander's average deck. Only flags big gaps once you
+ * have 10+ spells: 'low' (under 60% of typical and 3+ short) or 'high' (over 160% and 4+ over).
+ */
+export function typeStatus(pool, typeWeights) {
+    const spells = pool.filter((c) => !isLand(c));
+    const n = spells.length;
+    const total = CARD_TYPES.reduce((a, t) => a + (typeWeights?.[t] || 0), 0) || 1;
+    return CARD_TYPES.map((type) => {
+        const share = (typeWeights?.[type] || 0) / total;
+        const have = spells.filter((c) => c.type === type).length;
+        const expected = share * n;
+        let status = 'ok';
+        if (n >= 10 && have < expected * 0.6 && expected - have >= 3) status = 'low';
+        else if (n >= 10 && have > expected * 1.6 && have - expected >= 4) status = 'high';
+        return { type, plural: typePlural(type), share, have, expected, status };
+    }).filter((t) => t.share >= 0.03 || t.have > 0);
+}
+
+/**
+ * Chips for one offered card. Every chip has a tone with one meaning everywhere:
+ *   good    (green)  helps your deck right now
+ *   neutral (gray)   fine, you're on track
+ *   caution (yellow) you're getting a lot of these
+ *   bad     (red)    too many already
+ *   info    (blue)   a fact about the card (synergy, popularity)
+ * and a short `tip` for the hover text. Every card gets at least one chip.
  */
 export function offerChips(card, pool, targets, progress) {
     const status = Object.fromEntries(essentialStatus(pool, targets, progress).map((s) => [s.key, s]));
     const chips = [];
     for (const key of essentialsOf(card)) {
         const s = status[key];
+        const name = s.label.toLowerCase();
         if (s.hidden) {
-            if (s.have >= s.target) chips.push({ key, label: s.label, status: 'toomany', have: s.have, target: s.target });
+            if (s.have >= s.target) {
+                chips.push({ key, label: s.label, status: 'toomany', tone: 'bad', have: s.have, target: s.target,
+                    tip: `Too many: you already have ${s.have} ${name}; decks like yours run about ${s.target}.` });
+            }
             continue;
         }
-        let chip = 'ok';
-        if (s.status === 'behind') chip = 'need';
-        else if (s.have >= s.target + 1 && s.target > 0) chip = 'plenty';
-        chips.push({ key, label: s.label, status: chip, have: s.have, target: s.target });
+        if (s.status === 'behind') {
+            chips.push({ key, label: s.label, status: 'need', tone: 'good', have: s.have, target: s.target,
+                tip: `Your deck needs this: ${s.have} ${name} so far, aim for about ${s.target}.` });
+        } else if (s.have >= s.target + 1 && s.target > 0) {
+            chips.push({ key, label: s.label, status: 'plenty', tone: 'caution', have: s.have, target: s.target,
+                tip: `You already have plenty: ${s.have} ${name} (about ${s.target} is typical).` });
+        } else {
+            chips.push({ key, label: s.label, status: 'ok', tone: 'neutral', have: s.have, target: s.target,
+                tip: `${s.label}: ${s.have} of about ${s.target} so far. You're on track.` });
+        }
     }
     if (!isLand(card) && targets) {
         const ideal = new Set(targets.idealRampCmc || []);
         if (essentialsOf(card).includes('ramp') && ideal.has(Math.floor(card.cmc || 0))) {
-            chips.push({ key: 'curve', label: 'Curves into commander', status: 'good' });
+            chips.push({ key: 'curve', label: 'Curves into commander', status: 'good', tone: 'good',
+                tip: 'Ramp at this cost lets you cast your commander a turn early.' });
         }
         if (progress >= 0.2) {
             const cs = curveStatus(pool, targets, progress);
             const b = bucket(card);
-            const flooded = cs.counts[b] >= cs.expected[b] + CROWD_SLACK(progress >= 0.7);
+            const slack = CROWD_SLACK(progress >= 0.7);
+            const flooded = cs.counts[b] >= cs.expected[b] + slack;
+            const way = cs.counts[b] >= cs.expected[b] + slack + 3;
+            const mv = b === 7 ? '7+' : b;
             if (b === cs.cmdCmc && cs.counts[b] >= SAME_COST_MIN && flooded) {
-                chips.push({ key: 'curve', label: 'Same mana cost as commander', status: 'warn', have: cs.counts[b], target: Math.round(cs.expected[b]) });
+                chips.push({ key: 'curve', label: 'Same mana cost as commander', status: 'warn', tone: way ? 'bad' : 'caution',
+                    have: cs.counts[b], target: Math.round(cs.expected[b]),
+                    tip: `You already have ${cs.counts[b]} cards at ${mv} mana, the same as your commander, so they compete for the same turn.` });
             } else if (b !== cs.cmdCmc && flooded) {
-                chips.push({ key: 'curve', label: `Lots of ${b === 7 ? '7+' : b}-drops`, status: 'warn', have: cs.counts[b], target: Math.round(cs.expected[b]) });
+                chips.push({ key: 'curve', label: `Lots of ${mv}-drops`, status: 'warn', tone: way ? 'bad' : 'caution',
+                    have: cs.counts[b], target: Math.round(cs.expected[b]),
+                    tip: `You already have ${cs.counts[b]} cards at ${mv} mana (about ${Math.round(cs.expected[b])} is typical by now).` });
+            } else if (progress >= 0.3 && cs.counts[b] < cs.expected[b] - 1.5) {
+                chips.push({ key: 'curve', label: `Low ${mv}-drop count`, status: 'fill', tone: 'good',
+                    have: cs.counts[b], target: Math.round(cs.expected[b]),
+                    tip: `You only have ${cs.counts[b]} cards at ${mv} mana (about ${Math.round(cs.expected[b])} is typical by now).` });
             }
         }
+        const low = typeStatus(pool, targets.typeWeights).find((t) => t.type === card.type && t.status === 'low');
+        if (low && chips.length < 3) {
+            chips.push({ key: 'type', label: `More ${low.plural}?`, status: 'fill', tone: 'good',
+                tip: `You have ${low.have} ${low.plural}; decks with this commander usually have about ${Math.round(low.expected)} by now.` });
+        }
+    }
+    // Something interesting about every card.
+    if ((card.synergy || 0) >= 0.2) {
+        chips.push({ key: 'info', label: `+${Math.round(card.synergy * 100)}% synergy`, status: 'info', tone: 'info',
+            tip: 'Synergy: how much more often decks with your commander play this card than other decks in these colors.' });
+    } else if ((card.inclusionRate || 0) >= 0.25) {
+        chips.push({ key: 'info', label: `In ${Math.round(card.inclusionRate * 100)}% of decks`, status: 'info', tone: 'info',
+            tip: 'How many EDHREC decks with your commander play this card.' });
+    }
+    if (!chips.length) {
+        let label = `${card.type || 'Card'} · ${Math.floor(card.cmc || 0)} mana`;
+        let tip = 'Card type and mana value.';
+        if ((card.synergy || 0) > 0.02) { label = `+${Math.round(card.synergy * 100)}% synergy`; tip = 'Synergy with your commander on EDHREC.'; }
+        else if ((card.inclusionRate || 0) > 0) { label = `In ${Math.max(1, Math.round(card.inclusionRate * 100))}% of decks`; tip = 'How many EDHREC decks with your commander play this card.'; }
+        else if (card.source === 'scryfall') { label = 'Wildcard'; tip = "A popular card in your colors that isn't on your commander's EDHREC page."; }
+        chips.push({ key: 'info', label, status: 'info', tone: 'info', tip });
     }
     return chips;
 }
+
+export const CHIP_LEGEND = [
+    ['good', 'Helps your deck right now'],
+    ['neutral', 'Fine, you\'re on track'],
+    ['caution', 'Getting a lot of these'],
+    ['bad', 'Too many already'],
+    ['info', 'Fact about the card'],
+];

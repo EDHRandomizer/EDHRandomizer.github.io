@@ -35,6 +35,8 @@ LETTER_TO_ROLE = {'R': 'ramp', 'A': 'advantage', 'X': 'removal', 'W': 'wipe'}
 ROLE_TO_LETTER = {v: k for k, v in LETTER_TO_ROLE.items()}
 
 # Essentials shown to players: key -> (label, generic count per 99 cards)
+CARD_ADVANTAGE_BONUS = 1      # most players run too little draw: every deck's target gets +1
+
 ESSENTIALS = {
     'ramp': ('Ramp', 10.0),
     'advantage': ('Card advantage', 10.0),
@@ -274,7 +276,7 @@ def compute_targets(deck_size: int, average_deck: Optional[List[Dict[str, Any]]]
             source = 'commander'
         essentials[key] = {
             'label': label,
-            'target': max(1, int(round(per99 * scale))),
+            'target': max(1, int(round(per99 * scale))) + (CARD_ADVANTAGE_BONUS if key == 'advantage' else 0),
             'per99': round(per99, 1),
             'commanderPer99': round(commander_per99, 1) if commander_per99 is not None else None,
             'genericPer99': generic,

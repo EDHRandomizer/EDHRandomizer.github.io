@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { typeStatus,
     ESSENTIALS, curveStatus, essentialCounts, essentialStatus, essentialsOf, offerChips, pickTip, targetExplanation,
 } from '../../docs/js/draft/tips.js';
 
@@ -80,9 +80,9 @@ test('no tip when the deck is on track', () => {
 
 test('offer chips: needed / plenty essentials, too-many wipes, ramp that curves into the commander, crowded costs', () => {
     const rampPool = many(9, (i) => card(`r${i}`, ['ramp'], i % 2 ? 2 : 3));
-    assert.deepEqual(offerChips(card('Rock', ['ramp'], 1), rampPool, targets, 0.6).map((c) => c.status), ['plenty']);
+    assert.deepEqual(offerChips(card('Rock', ['ramp'], 1), rampPool, targets, 0.6).filter((c) => c.key === 'ramp').map((c) => c.status), ['plenty']);
     assert.equal(offerChips(card('Bolt', ['removal'], 1), rampPool, targets, 0.6)[0].status, 'need');
-    assert.deepEqual(offerChips(card('Wrath', ['wipe'], 4), [], targets, 0.6), []);
+    assert.deepEqual(offerChips(card('Wrath', ['wipe'], 4), [], targets, 0.6).filter((c) => c.key === 'wipe'), []);
     assert.equal(offerChips(card('Wrath', ['wipe'], 4), many(2, (i) => card(`w${i}`, ['wipe'], 1)), targets, 0.6)[0].status, 'toomany');
     assert.ok(offerChips(card('Signet', ['ramp'], 2), [], targets, 0.3).some((c) => c.label === 'Curves into commander'));
     const fours = many(6, (i) => card(`f${i}`, [], 4));
@@ -114,4 +114,29 @@ test('target explanation names the bracket and commander average', () => {
     const text = targetExplanation(ESSENTIALS[0], t, 'Krenko, Mob Boss', 60, 'Bracket 2 · Core');
     assert.match(text, /Bracket 2 · Core Krenko, Mob Boss decks on EDHREC run about 6 per 100/);
     assert.match(text, /60-card deck: about 4/);
+});
+
+
+test('every chip has a tone and a hover tip, and every card gets at least one chip', () => {
+    const plain = { name: 'Plain', type: 'Creature', cmc: 3, roles: [] };
+    const chips = offerChips(plain, [], targets, 0.1);
+    assert.equal(chips.length, 1);
+    assert.equal(chips[0].tone, 'info');
+    const many = offerChips(card('Rock', ['ramp'], 2), [], targets, 0.6);
+    assert.ok(many.every((c) => ['good', 'neutral', 'caution', 'bad', 'info'].includes(c.tone) && c.tip));
+});
+
+test('card types: lenient warnings only for big gaps', () => {
+    const tw = { Creature: 0.5, Instant: 0.25, Sorcery: 0.25 };
+    const fewCreatures = [...many(10, (i) => ({ ...card(`i${i}`, [], 2), type: 'Instant' })), ...many(2, (i) => card(`c${i}`, [], 2))];
+    const st = typeStatus(fewCreatures, tw);
+    assert.equal(st.find((t) => t.type === 'Creature').status, 'low');
+    assert.equal(typeStatus(fewCreatures.slice(0, 6), tw).find((t) => t.type === 'Creature').status, 'ok');   // too early to say
+});
+
+test('suggestion ribbons name the reason (a thin curve is not "cheaper")', () => {
+    const pool = [...many(5, (i) => card(`one${i}`, [], 1)), ...many(6, (i) => card(`two${i}`, [], 2))];
+    const offers = [card('Two', [], 2), card('Three', [], 3), card('Two B', [], 2)];
+    const tip = pickTip({ pool, offers, targets: { ...targets, commanderCmc: 9 }, round: 16, spellRounds: 40 });
+    assert.equal(tip?.ribbon, 'Low 3-drop count');
 });

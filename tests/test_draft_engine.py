@@ -103,7 +103,7 @@ def draft_to_building(engine, clock, d, n=1, rounds=7):
 
 def test_settings_defaults_are_fast_rounds():
     s = normalize_settings({})
-    assert s['pickSeconds'] == 10 and s['buildSeconds'] == 60 and s['deckSize'] == 60 and s['adaptive'] is True
+    assert s['pickSeconds'] == 15 and s['spellRounds'] == 45 and s['buildSeconds'] == 60 and s['deckSize'] == 60 and s['adaptive'] is True
 
 
 def test_settings_are_clamped():
@@ -112,8 +112,8 @@ def test_settings_are_clamped():
     assert s['adaptive'] is False
 
 
-def test_recommended_spell_rounds_targets_five_cuts_at_60():
-    assert recommended_spell_rounds(60) == 40
+def test_recommended_spell_rounds_default_is_45_at_60():
+    assert recommended_spell_rounds(60) == 45
 
 
 # ---------- rounds ----------
@@ -322,12 +322,14 @@ def test_finalize_validates_size_and_rounds(setup):
     s = draft_to_building(engine, clock, d)
     assert s['phase'] == 'building' and len(s['pool']) == 7 and s['buildDeadline']
     keep = [c['round'] for c in s['pool']][:6]
-    with pytest.raises(DraftError, match='needs exactly 40'):
+    with pytest.raises(DraftError, match='needs at least 40'):
         engine.finalize(d, 'p0', keep, {'G': 10})
     with pytest.raises(DraftError, match='outside your color identity'):
         engine.finalize(d, 'p0', keep, {'U': 33})
     with pytest.raises(DraftError, match='No card picked'):
         engine.finalize(d, 'p0', keep + [99], {'G': 32})
+    big = engine.finalize(d, 'p0', keep, {'G': 25, 'W': 13})          # over 40 is allowed (e.g. self-mill)
+    assert 1 + len(big['cards']) + sum(big['basics'].values()) == 45
     deck = engine.finalize(d, 'p0', keep, {'G': 20, 'W': 13})
     assert deck['code'] and len(deck['cards']) == 6 and len(deck['cut']) == 1 and not deck['autoBuilt']
     assert deck['deckList'].splitlines()[0] == '1 Cmd 0'
@@ -964,3 +966,38 @@ def test_selection_rejects_bad_cards_and_mulligan_clears_it(perk_setup):
     assert s['selected'] is None
     clock.advance(SMALL['pickSeconds'] + PICK_GRACE_SECONDS + 0.1)
     assert engine.get_state(d, 'p0')['picks']['0']['auto']   # nothing selected after the mulligan
+
+
+# ---------- deck rules: off-color fetches, +1 card advantage, conspiracies ----------
+
+def test_off_color_fetches_are_not_in_the_land_pool():
+    from api.draft_engine import off_color_fetch
+    heath = {'oracleText': 'Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.'}
+    passage = {'oracleText': 'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'}
+    assert off_color_fetch(heath, ['U', 'R']) and not off_color_fetch(heath, ['G']) and not off_color_fetch(heath, ['W', 'B'])
+    assert not off_color_fetch(passage, ['U']) and off_color_fetch(heath, [])
+
+
+def test_card_advantage_target_gets_one_extra():
+    t = compute_targets(60, None)
+    assert t['essentials']['advantage']['target'] == round(10 * 59 / 99) + 1
+    assert t['essentials']['ramp']['target'] == round(10 * 59 / 99)
+
+
+def test_conspiracies_do_not_count_toward_the_deck_and_ride_along_to_tts(setup):
+    engine, clock, store = setup
+    d = start(engine, clock, n=1)
+    s = draft_to_building(engine, clock, d)
+    # Turn one drafted card into a Conspiracy.
+    offers_key = engine._k_offers(d, 'p0')
+    row = __import__('json').loads(store.hget(offers_key, '0'))
+    pick = s['picks']['0']['index']
+    row[pick] = dict(row[pick], name='Secret Summoning', type='Other', typeLine='Conspiracy')
+    store.hset_many(offers_key, {'0': __import__('json').dumps(row)})
+    pool = engine.get_state(d, 'p0', include_pool=True)['pool']
+    keep = [c['round'] for c in pool]
+    deck = engine.finalize(d, 'p0', keep, {'G': 40 - 1 - 6})          # 6 real cards + basics = 40; conspiracy extra
+    assert [c['name'] for c in deck['commandZone']] == ['Secret Summoning']
+    assert all(c['name'] != 'Secret Summoning' for c in deck['cards'])
+    tts = engine.tts_deck(deck['code'])
+    assert tts['total'] == 40 and tts['commandZone'][0]['name'] == 'Secret Summoning'

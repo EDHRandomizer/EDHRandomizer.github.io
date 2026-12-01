@@ -6,8 +6,8 @@ const BASE = `${API_BASE}/sessions`;
 const post = (path, body, timeout) => requestJson(`${BASE}${path}`, { method: 'POST', body, timeout });
 
 export const sessionApi = {
-    create: (playerName, { perksCount, draft } = {}) =>
-        post('/create', { playerName, perksCount, draftSettings: draft }),
+    create: (playerName, { perksCount, commanderPeriod, commanderSeconds, draft } = {}) =>
+        post('/create', { playerName, perksCount, commanderPeriod, commanderSeconds, draftSettings: draft }),
     join: (sessionCode, playerName) => post('/join', { sessionCode, playerName }),
     rejoin: (sessionCode, playerId) => post('/rejoin', { sessionCode, playerId }),
     get: (sessionCode) => requestJson(`${BASE}/${encodeURIComponent(sessionCode)}`, { timeout: 10000 }),

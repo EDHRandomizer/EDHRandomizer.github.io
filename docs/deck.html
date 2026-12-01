@@ -8,7 +8,7 @@
     <meta property="og:description" content="A Commander deck drafted one pick at a time.">
     <link rel="icon" type="image/png" href="images/randomizer-icon.png">
     <link rel="preconnect" href="https://cards.scryfall.io">
-    <link rel="stylesheet" href="css/draft.css?v=3">
+    <link rel="stylesheet" href="css/draft.css?v=6">
 </head>
 <body>
     <div id="app" class="done-layout">
@@ -21,7 +21,7 @@
     </div>
     <script type="module">
         import { draftApi } from './js/draft/api.js?v=1';
-        import { renderDeckView } from './js/draft/deckView.js?v=2';
+        import { renderDeckView } from './js/draft/deckView.js?v=3';
         import { el } from './js/draft/ui.js?v=1';
 
         const code = new URLSearchParams(location.search).get('code');

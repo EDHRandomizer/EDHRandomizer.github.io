@@ -52,19 +52,21 @@ def offers_for(engine, clock, entry, perks=None, settings=None):
 
 # ---------------- schedule ----------------
 
-def test_schedule_keeps_pick_counts_and_adds_surprises_as_bonus_picks():
-    settings = normalize_settings(dict(SPECIAL, spellRounds=40, landRounds=10))
-    for seed in range(50):
+def test_special_rounds_count_as_picks_end_with_the_final_round_and_conspiracy_happens_once():
+    settings = normalize_settings(dict(SPECIAL, spellRounds=45, landRounds=10))
+    conspiracy_drafts = 0
+    for seed in range(400):
         sched = sr.build_schedule(settings, random.Random(seed))
-        kinds = Counter(e['kind'] for e in sched)
-        assert kinds['spell'] == 40 and kinds['land'] == 10
-        assert all(e['kind'] != 'land' for e in sched[:kinds['spell'] + kinds['bonus']])       # lands come last
-        assert all(sr.SPECIAL_ROUNDS[e['special']]['kind'] == ('surprise' if e['kind'] == 'bonus' else 'themed')
-                   for e in sched if e.get('special'))
-        spell_positions = [e for e in sched if e['kind'] == 'spell']
-        assert not any(e.get('special') for e in spell_positions[:sr.FIRST_SPECIAL_PICK])
-        specials = [i for i, e in enumerate(sched) if e.get('special')]
+        assert len(sched) == 55 and all(e['kind'] in ('spell', 'land') for e in sched)   # no extra rounds
+        assert [e['kind'] for e in sched[45:]] == ['land'] * 10
+        assert sched[44]['special'] == 'final'
+        assert not any(e.get('special') for e in sched[:sr.FIRST_SPECIAL_PICK])
+        specials = [i for i, e in enumerate(sched) if e.get('special') and e['special'] != 'final']
         assert all(b - a >= 2 for a, b in zip(specials, specials[1:]))                       # never back to back
+        n = sum(1 for e in sched if e.get('special') == 'conspiracy')
+        assert n <= 1
+        conspiracy_drafts += n
+    assert 0.12 < conspiracy_drafts / 400 < 0.3                       # the cap doesn't make it rarer
 
 
 def test_rarity_sets_how_often_each_special_round_appears():
@@ -92,23 +94,59 @@ def test_everyone_gets_the_same_schedule(eng):
     assert infos[0] == infos[1] == infos[2]
 
 
-def test_bonus_picks_dont_count_toward_card_picks(eng):
+def test_special_rounds_are_never_announced_and_count_as_picks(eng):
     engine, clock = eng
     d = engine.create_draft(players(1), dict(SMALL))['id']
-    force_schedule(engine, d, [{'kind': 'spell'}, {'kind': 'bonus', 'special': 'high_synergy', 'params': {}},
+    force_schedule(engine, d, [{'kind': 'spell'}, {'kind': 'spell', 'special': 'high_synergy', 'params': {}},
                                {'kind': 'spell', 'special': 'blind', 'params': {}}, {'kind': 'land'}])
     clock.advance(5)
     seen = []
     for r in range(4):
         s = engine.get_state(d, 'p0')
         seen.append((s['roundInfo']['kind'], s['roundInfo'].get('pickNumber'), (s['roundInfo']['special'] or {}).get('key'),
-                     (s['roundInfo']['nextSpecial'] or {}).get('key')))
+                     s['roundInfo']['nextSpecial']))
         engine.submit_pick(d, 'p0', r, 0)
         clock.advance(1.5)
-    # The surprise isn't announced ahead; the themed Blind Pick is.
-    assert seen == [('spell', 1, None, None), ('bonus', None, 'high_synergy', 'blind'), ('spell', 2, 'blind', None), ('land', None, None, None)]
+    assert seen == [('spell', 1, None, None), ('spell', 2, 'high_synergy', None), ('spell', 3, 'blind', None), ('land', None, None, None)]
     assert engine.get_state(d, 'p0')['phase'] == 'building'
-    assert len(engine.get_state(d, 'p0')['pool']) == 4
+
+
+def test_reading_rounds_get_double_time(eng):
+    engine, clock = eng
+    for key in ('conspiracy', 'silver_border', 'banned', 'gamechangers'):
+        d, s = offers_for(engine, clock, {'kind': 'spell', 'special': key, 'params': {}})
+        assert s['roundSeconds'] == 2 * SMALL['pickSeconds'], key
+    d, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'high_synergy', 'params': {}})
+    assert s['roundSeconds'] == SMALL['pickSeconds']
+
+
+class NetSource(FakeRecs):
+    def recommander_top(self, commander, deck):
+        return ['Top One', 'Top Two', 'Top Three', 'Top Four']
+
+    def new_cards(self, colors):
+        return [{'name': f'Fresh {i}', 'legalities': {'commander': 'legal'}, 'cmc': 2, 'type_line': 'Creature',
+                 'color_identity': ['G'], 'image_uris': {'normal': f'https://img/fresh{i}.jpg'}} for i in range(20)]
+
+    def scryfall_collection(self, names):
+        return [{'name': n, 'legalities': {'commander': 'legal'}, 'cmc': 3, 'type_line': 'Sorcery', 'color_identity': ['G'],
+                 'image_uris': {'normal': f'https://img/{n}.jpg'}} for n in names], []
+
+
+def test_final_round_offers_recommanders_top_three_and_new_cards_round_offers_new_cards():
+    clock = Clock()
+    engine = DraftEngine(MemoryStore(clock=clock), source=NetSource(), clock=clock, pool_builder=priced_pool_builder)
+    _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'final', 'params': {}})
+    assert [c['name'] for c in s['offers']] == ['Top One', 'Top Two', 'Top Three']
+    assert s['roundInfo']['special']['name'].startswith('Final Round!')
+    _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'new_cards', 'params': {}})
+    assert len(s['offers']) == 3 and all(c['name'].startswith('Fresh') for c in s['offers'])
+
+
+def test_network_rounds_fall_back_to_the_pool_when_recommander_is_down(eng):
+    engine, clock = eng           # FakeRecs has no recommander_top / new_cards
+    _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'final', 'params': {}})
+    assert len(s['offers']) == 3
 
 
 # ---------------- what each special round offers ----------------

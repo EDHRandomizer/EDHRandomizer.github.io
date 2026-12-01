@@ -2,12 +2,13 @@
 Special draft rounds. They happen to the whole table at once: the schedule is rolled once
 per draft from its seed, so every player gets the same special round at the same time.
 
-Two kinds:
-- themed   replaces a regular card pick and is announced one pick ahead ("Next: $$$ Round")
-- surprise a bonus pick dropped in without warning; it doesn't count toward the card picks
+Special rounds are surprises: nobody is told in advance which one is coming. Each one
+replaces a regular card pick (so they count toward the card picks chosen in the lobby),
+and each type has a rarity that sets how often it shows up. The last card pick is always
+the Final Round: one of the top cards Recommander suggests for your deck as it stands.
 
-Each type has a rarity that sets how often it shows up. Special rounds are independent of
-perks (only the simple ones - Mulligan, Double Pick, Greedy - still work during them).
+Special rounds are independent of perks (only the simple ones - Mulligan, Double Pick,
+Greedy - still work during them).
 """
 
 import json
@@ -16,51 +17,57 @@ import random
 from typing import Any, Dict, List, Optional
 
 RARITY_WEIGHTS = {'common': 44, 'uncommon': 29, 'rare': 17, 'mythic': 8}
-THEMED_CHANCE = 0.13        # chance that an eligible card pick becomes a themed round
-SURPRISE_CHANCE = 0.09      # chance of a surprise bonus pick after an eligible card pick
+SPECIAL_CHANCE = 0.18       # chance that an eligible card pick becomes a special round
 FIRST_SPECIAL_PICK = 2      # the first couple of picks are always normal
 SPEED_SECONDS = 5
-EXPENSIVE_MIN_PRICE = 10.0   # $$$ Round
+EXPENSIVE_MIN_PRICE = 10.0  # $$$ Round
 BLIND_MIN_PRICE = 15.0      # Blind Pick
+ONCE_PER_DRAFT = {'conspiracy'}
+NETWORK_ROUNDS = {'new_cards', 'final'}   # offers come from Recommander/Scryfall at round time
 
 ROLE_NAMES = {'ramp': 'Ramp', 'advantage': 'Card Advantage', 'removal': 'Removal'}
 
 SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
-    # ---- themed: replace a regular pick, announced one pick ahead ----
-    'expensive': {'kind': 'themed', 'rarity': 'uncommon', 'icon': '💰', 'name': '$$$ Round',
-                  'description': 'Every card is worth $10 or more. Prices are shown.'},
-    'essentials': {'kind': 'themed', 'rarity': 'common', 'icon': '🥦', 'name': 'Essentials Round',
+    'new_cards': {'rarity': 'common', 'icon': '🆕', 'name': 'New Cards',
+                  'description': 'Cards from the newest sets, ranked by Recommander for your deck.'},
+    'essentials': {'rarity': 'common', 'icon': '🥦', 'name': 'Essentials Round',
                    'description': 'Every card is {role}.'},
-    'mana_value': {'kind': 'themed', 'rarity': 'common', 'icon': '🔢', 'name': '{mv}-Drop Round',
+    'mana_value': {'rarity': 'common', 'icon': '🔢', 'name': '{mv}-Drop Round',
                    'description': 'Every card costs exactly {mv} mana.'},
-    'blind': {'kind': 'themed', 'rarity': 'uncommon', 'icon': '🙈', 'name': 'Blind Pick',
+    'high_synergy': {'rarity': 'common', 'icon': '✨', 'name': 'High Synergy',
+                     'description': 'The highest-synergy cards for your commander.'},
+    'premium_lands': {'rarity': 'common', 'icon': '🏰', 'name': 'Premium Lands',
+                      'description': 'The most expensive lands in your colors.', 'lands': True},
+    'mdfc_lands': {'rarity': 'common', 'icon': '🌗', 'name': 'MDFC Lands',
+                   'description': 'Spells that can also be played as lands.', 'list': 'mdfc_lands'},
+    'expensive': {'rarity': 'uncommon', 'icon': '💰', 'name': '$$$ Round',
+                  'description': 'Every card is worth $10 or more. Prices are shown.'},
+    'blind': {'rarity': 'uncommon', 'icon': '🙈', 'name': 'Blind Pick',
               'description': 'Face down: you only see type and mana value. Every card is worth $15 or more, '
                              'and Game Changers can show up.'},
-    'speed': {'kind': 'themed', 'rarity': 'rare', 'icon': '⚡', 'name': 'Speed Round',
-              'description': f'{SPEED_SECONDS} cards, {SPEED_SECONDS} seconds.'},
-    # ---- surprise: bonus picks (the old pack perks) ----
-    'high_synergy': {'kind': 'surprise', 'rarity': 'common', 'icon': '✨', 'name': 'High Synergy',
-                     'description': 'The highest-synergy cards for your commander.'},
-    'premium_lands': {'kind': 'surprise', 'rarity': 'common', 'icon': '🏰', 'name': 'Premium Lands',
-                      'description': 'The most expensive lands in your colors.', 'lands': True},
-    'mdfc_lands': {'kind': 'surprise', 'rarity': 'common', 'icon': '🌗', 'name': 'MDFC Lands',
-                   'description': 'Spells that can also be played as lands.', 'list': 'mdfc_lands'},
-    'scangtech': {'kind': 'surprise', 'rarity': 'uncommon', 'icon': '🛠️', 'name': 'ScangTech',
+    'scangtech': {'rarity': 'uncommon', 'icon': '🛠️', 'name': 'ScangTech',
                   'description': 'Hand-picked tech from the ScangTech list.', 'list': 'scangtech'},
-    'jptech': {'kind': 'surprise', 'rarity': 'uncommon', 'icon': '🧪', 'name': 'JpTech',
+    'jptech': {'rarity': 'uncommon', 'icon': '🧪', 'name': 'JpTech',
                'description': 'Hand-picked tech from the JpTech list.', 'list': 'jptech'},
-    'silver_border': {'kind': 'surprise', 'rarity': 'uncommon', 'icon': '🤡', 'name': 'Silver-Border',
-                      'description': 'Un-cards! Silly, silver-bordered and not tournament legal.', 'list': 'silver_border'},
-    'test_cards': {'kind': 'surprise', 'rarity': 'rare', 'icon': '🧾', 'name': 'Playtest Cards',
+    'silver_border': {'rarity': 'uncommon', 'icon': '🤡', 'name': 'Silver-Border',
+                      'description': 'Un-cards! Silly, silver-bordered and not tournament legal. Double time to read them.',
+                      'list': 'silver_border', 'time': 2},
+    'speed': {'rarity': 'rare', 'icon': '⚡', 'name': 'Speed Round',
+              'description': f'{SPEED_SECONDS} cards, {SPEED_SECONDS} seconds.'},
+    'test_cards': {'rarity': 'rare', 'icon': '🧾', 'name': 'Playtest Cards',
                    'description': 'Cards from the playtest list.', 'list': 'test_cards'},
-    'conspiracy': {'kind': 'surprise', 'rarity': 'rare', 'icon': '🕵️', 'name': 'Conspiracy',
-                   'description': 'A secret Conspiracy that starts the game in your command zone.', 'list': 'conspiracy',
-                   'any_color': True},
-    'gamechangers': {'kind': 'surprise', 'rarity': 'mythic', 'icon': '💥', 'name': 'Game Changer',
-                     'description': 'Game Changers in your colors - even if they are turned off for this draft.',
-                     'list': 'gamechangers'},
-    'banned': {'kind': 'surprise', 'rarity': 'mythic', 'icon': '🚫', 'name': 'Banned!',
-               'description': 'Cards banned in Commander. Your table, your rules.', 'list': 'banned'},
+    'conspiracy': {'rarity': 'rare', 'icon': '🕵️', 'name': 'Conspiracy',
+                   'description': "A secret Conspiracy that starts the game in your command zone. It doesn't count "
+                                  'toward your deck size. Double time to read them.',
+                   'list': 'conspiracy', 'any_color': True, 'time': 2},
+    'gamechangers': {'rarity': 'mythic', 'icon': '💥', 'name': 'Game Changer',
+                     'description': 'Game Changers in your colors - even if they are turned off for this draft. Double time.',
+                     'list': 'gamechangers', 'time': 2},
+    'banned': {'rarity': 'mythic', 'icon': '🚫', 'name': 'Banned!',
+               'description': 'Cards banned in Commander. Your table, your rules. Double time.', 'list': 'banned', 'time': 2},
+    # Not rolled: always the last card pick.
+    'final': {'rarity': 'mythic', 'icon': '🏁', 'name': 'Final Round! Special Synergy Card',
+              'description': 'Recommander\'s top picks for your deck as it stands right now.', 'scheduled': True},
 }
 
 _LISTS: Optional[Dict[str, List[Dict[str, Any]]]] = None
@@ -79,10 +86,13 @@ def special_lists() -> Dict[str, List[Dict[str, Any]]]:
     return _LISTS
 
 
-def _choose_type(kind: str, rng: random.Random, exclude: set) -> str:
-    keys = [k for k, v in SPECIAL_ROUNDS.items() if v['kind'] == kind and k not in exclude]
-    weights = [RARITY_WEIGHTS[SPECIAL_ROUNDS[k]['rarity']] for k in keys]
-    return rng.choices(keys, weights=weights)[0]
+def rollable(exclude: set) -> List[str]:
+    return [k for k, v in SPECIAL_ROUNDS.items() if not v.get('scheduled') and k not in exclude]
+
+
+def _choose_type(rng: random.Random, exclude: set) -> str:
+    keys = rollable(exclude)
+    return rng.choices(keys, weights=[RARITY_WEIGHTS[SPECIAL_ROUNDS[k]['rarity']] for k in keys])[0]
 
 
 def _params(key: str, rng: random.Random) -> Dict[str, Any]:
@@ -94,29 +104,38 @@ def _params(key: str, rng: random.Random) -> Dict[str, Any]:
 
 
 def build_schedule(settings: Dict[str, Any], rng: random.Random) -> List[Dict[str, Any]]:
-    """Every round of the draft in order: {'kind': 'spell'|'bonus'|'land', 'special'?: key, 'params'?: {}}."""
+    """Every round in order: {'kind': 'spell'|'land', 'special'?: key, 'params'?: {}}.
+
+    Every eligible card pick (not the first two, not right after another special round)
+    has a SPECIAL_CHANCE of being special; the type is drawn by rarity. Conspiracy happens at
+    most once per draft. The last card pick is the Final Round.
+    """
     spell, land = settings['spellRounds'], settings['landRounds']
     enabled = settings.get('specialRounds', True)
-    no_themed = set() if settings.get('pickSeconds') else {'speed'}   # no speed rounds in untimed drafts
+    exclude = set() if settings.get('pickSeconds') else {'speed'}   # no speed rounds in untimed drafts
     schedule: List[Dict[str, Any]] = []
     last = -10
     for i in range(spell):
         entry: Dict[str, Any] = {'kind': 'spell'}
-        if enabled and i >= FIRST_SPECIAL_PICK and i - last >= 3 and rng.random() < THEMED_CHANCE:
-            key = _choose_type('themed', rng, no_themed)
+        if enabled and i == spell - 1 and spell >= 3:
+            entry.update(special='final', params={})
+        elif enabled and i >= FIRST_SPECIAL_PICK and i - last >= 2 and i < spell - 1 and rng.random() < SPECIAL_CHANCE:
+            key = _choose_type(rng, exclude)
             entry.update(special=key, params=_params(key, rng))
             last = i
+            if key in ONCE_PER_DRAFT:
+                exclude.add(key)
         schedule.append(entry)
-        if (enabled and 'special' not in entry and FIRST_SPECIAL_PICK <= i < spell - 1 and i - last >= 2
-                and rng.random() < SURPRISE_CHANCE):
-            schedule.append({'kind': 'bonus', 'special': _choose_type('surprise', rng, set()), 'params': {}})
-            last = i
     schedule += [{'kind': 'land'} for _ in range(land)]
     return schedule
 
 
 def default_schedule(settings: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [{'kind': 'spell'}] * settings['spellRounds'] + [{'kind': 'land'}] * settings['landRounds']
+
+
+def time_factor(entry: Optional[Dict[str, Any]]) -> float:
+    return float((SPECIAL_ROUNDS.get((entry or {}).get('special') or '') or {}).get('time', 1))
 
 
 def describe(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -126,9 +145,10 @@ def describe(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     meta = SPECIAL_ROUNDS[entry['special']]
     params = dict(entry.get('params') or {})
     fill = {'role': ROLE_NAMES.get(params.get('role'), ''), 'mv': params.get('mv', '')}
-    return {'key': entry['special'], 'kind': meta['kind'], 'rarity': meta['rarity'], 'icon': meta['icon'],
+    return {'key': entry['special'], 'rarity': meta['rarity'], 'icon': meta['icon'],
             'name': meta['name'].format(**fill), 'description': meta['description'].format(**fill), 'params': params,
             'seconds': SPEED_SECONDS if entry['special'] == 'speed' else None,
+            'timeFactor': time_factor(entry),
             'showPrices': entry['special'] in ('expensive', 'premium_lands'),
             'hidden': entry['special'] == 'blind'}
 

@@ -216,6 +216,46 @@ def _player(session: Dict[str, Any], player_id: str) -> Dict[str, Any]:
 # OPERATIONS (request data -> response; easy to test)
 # ==========================================
 
+DEFAULT_COMMANDER_SECONDS = 90     # commander selection timer (0 = none)
+AUTO_LOCK_GRACE = 3.0               # seconds after the deadline before the server locks in for stragglers
+
+
+def _period(value) -> str:
+    return value if value in ('week', 'month', '2year') else 'month'
+
+
+def _commander_seconds(value) -> int:
+    try:
+        return max(0, min(600, int(value)))
+    except (TypeError, ValueError):
+        return DEFAULT_COMMANDER_SECONDS
+
+
+def _start_commander_timer(session: Dict[str, Any]) -> None:
+    secs = (session.get('settings') or {}).get('commanderSeconds', DEFAULT_COMMANDER_SECONDS)
+    session['commanderDeadline'] = time.time() + secs if secs else None
+
+
+def _auto_lock(session: Dict[str, Any]) -> None:
+    """Lock in a commander for everyone who hasn't (one of their own choices, else a random popular one)."""
+    for player in active_players(session):
+        if player.get('commanderLocked'):
+            continue
+        commanders = [c for c in player.get('commanders', []) if c.get('edhrec_url') or c.get('url')]
+        if commanders:
+            index = random.randrange(len(commanders))
+            chosen = commanders[index]
+            player['selectedCommanderIndex'] = index
+        else:
+            chosen = random_popular_commander()
+            player['selectedCommanderIndex'] = 0
+        player['commanderUrl'] = chosen.get('edhrec_url') or chosen.get('url') or ''
+        player['commanderData'] = chosen
+        player['commanderLocked'] = True
+        player['autoLocked'] = True
+    session['state'] = 'complete'
+
+
 def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
     name = (data.get('playerName') or '').strip()[:20] or 'Player 1'
     try:
@@ -232,6 +272,8 @@ def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
         'state': 'waiting',          # waiting -> selecting -> complete (all locked) -> drafting
         'settings': {
             'perksCount': perks_count,
+            'commanderPeriod': _period(data.get('commanderPeriod')),
+            'commanderSeconds': _commander_seconds(data.get('commanderSeconds', DEFAULT_COMMANDER_SECONDS)),
             'draft': normalized_draft_settings(data.get('draftSettings')),
         },
         'players': [host],
@@ -304,6 +346,10 @@ def op_update_settings(data: Dict[str, Any]) -> Dict[str, Any]:
                 settings['perksCount'] = max(0, min(MAX_PERKS, int(data['perksCount'])))
             except (TypeError, ValueError):
                 raise SessionError(400, 'Invalid perks count')
+        if 'commanderPeriod' in data:
+            settings['commanderPeriod'] = _period(data['commanderPeriod'])
+        if 'commanderSeconds' in data:
+            settings['commanderSeconds'] = _commander_seconds(data['commanderSeconds'])
         if isinstance(data.get('draft'), dict):
             merged = dict(settings.get('draft') or {})
             merged.update(data['draft'])
@@ -326,6 +372,7 @@ def op_roll_perks(data: Dict[str, Any]) -> Dict[str, Any]:
                 p['perks'] = []
                 p['hasSeenPerks'] = True
             session['state'] = 'selecting'
+            _start_commander_timer(session)
             save_session(session)
             return session
         ok, status, message, updated = handle_roll_perks_request(session, data.get('playerId'))
@@ -333,6 +380,7 @@ def op_roll_perks(data: Dict[str, Any]) -> Dict[str, Any]:
             raise SessionError(status, message)
         for p in updated['players']:
             p['perks'] = dedupe_perks(p.get('perks') or [])
+        _start_commander_timer(updated)
         save_session(updated)
     return updated
 
@@ -392,7 +440,8 @@ def op_generate_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
     taken = {(p.get('commanderData') or {}).get('name') for p in session['players'] if p.get('commanderLocked')}
     try:
         commanders = generate_commanders(get_engine().source, player.get('perks') or [], data.get('colors'),
-                                         exclude={t for t in taken if t})
+                                         exclude={t for t in taken if t},
+                                         period=(session.get('settings') or {}).get('commanderPeriod', 'month'))
     except ValueError as e:
         raise SessionError(400, str(e))
     if not commanders:
@@ -474,21 +523,7 @@ def op_force_advance(data: Dict[str, Any]) -> Dict[str, Any]:
         session = _load(code)
         if session['hostId'] != data.get('playerId'):
             raise SessionError(403, 'Only the host can force advance')
-        for player in active_players(session):
-            if player.get('commanderLocked'):
-                continue
-            commanders = [c for c in player.get('commanders', []) if c.get('edhrec_url') or c.get('url')]
-            if commanders:
-                index = random.randrange(len(commanders))
-                chosen = commanders[index]
-                player['selectedCommanderIndex'] = index
-            else:
-                chosen = random_popular_commander()
-                player['selectedCommanderIndex'] = 0
-            player['commanderUrl'] = chosen.get('edhrec_url') or chosen.get('url') or ''
-            player['commanderData'] = chosen
-            player['commanderLocked'] = True
-        session['state'] = 'complete'
+        _auto_lock(session)
         save_session(session)
     return session
 
@@ -543,6 +578,14 @@ def op_claim_host(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def op_get(code: str) -> Dict[str, Any]:
     session = _load(code.upper())
+    deadline = session.get('commanderDeadline')
+    if session.get('state') == 'selecting' and deadline and time.time() > deadline + AUTO_LOCK_GRACE:
+        # Commander timer ran out: lock in for whoever hasn't chosen (the only write a read can trigger).
+        with session_mutex(code.upper()):
+            session = _load(code.upper())
+            if session.get('state') == 'selecting':
+                _auto_lock(session)
+                save_session(session)
     touch_session(code)
     return with_presence(session)
 

@@ -115,6 +115,13 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
                     el('button', { class: 'btn btn-quiet', type: 'button', onclick: async () => {
                         if (await copyText(deck.code)) toast('Deck code copied');
                     } }, 'Copy')) : null)),
+        (deck.commandZone || []).length ? el('section', { class: 'command-zone' },
+            el('h3', {}, 'Command zone', el('span', { class: 'muted small' }, ' · Conspiracies start here and don\'t count toward your deck')),
+            el('div', { class: 'cut-grid' }, deck.commandZone.map((c) => {
+                const item = el('div', { class: 'cut-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
+                attachPreview(item, c);
+                return item;
+            }))) : null,
         toggle, columns, cut, listView, tts));
 }
 
