@@ -46,12 +46,12 @@ RECS_CALLS_PER_MINUTE = 12        # global cap on Recommander calls (their publi
 DEFAULT_SETTINGS = {
     'deckSize': 60,
     'spellRounds': 40,
-    'landRounds': 6,
+    'landRounds': 10,
     'optionsPerRound': 3,
     'pickSeconds': 10,         # 0 = untimed
     'buildSeconds': 60,        # 0 = untimed
     'startDelaySeconds': 5,
-    'bracket': 'any',
+    'bracket': 2,
     'includeGameChangers': False,
     'adaptive': True,          # re-rank offers with Recommander after each pick
 }
@@ -82,6 +82,9 @@ TAG_TO_TYPE = {
     'manaartifacts': 'Artifact', 'utilityartifacts': 'Artifact',
     'lands': 'Land', 'utilitylands': 'Land',
 }
+
+# Treated as Game Changers for draft purposes even though WotC doesn't list them.
+EXTRA_GAME_CHANGERS = {'Sol Ring'}
 
 DEFAULT_TYPE_WEIGHTS = {
     'Creature': 0.40, 'Instant': 0.15, 'Sorcery': 0.13, 'Artifact': 0.13,
@@ -383,7 +386,7 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     def acceptable(card: Dict[str, Any], seen: set) -> bool:
         if card['name'] in seen or card['name'] in commander_names or not card['legal']:
             return False
-        if card['gameChanger'] and not include_gc:
+        if (card['gameChanger'] or card['name'] in EXTRA_GAME_CHANGERS) and not include_gc:
             return False
         return all(col in colors for col in card['colorIdentity'])
 

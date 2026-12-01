@@ -98,7 +98,7 @@ def test_settings_defaults_are_fast_rounds():
 
 def test_settings_are_clamped():
     s = normalize_settings({'deckSize': 500, 'pickSeconds': -4, 'bracket': '3', 'landRounds': 'x', 'adaptive': 0})
-    assert s['deckSize'] == 100 and s['pickSeconds'] == 0 and s['bracket'] == 3 and s['landRounds'] == 6
+    assert s['deckSize'] == 100 and s['pickSeconds'] == 0 and s['bracket'] == 3 and s['landRounds'] == 10
     assert s['adaptive'] is False
 
 

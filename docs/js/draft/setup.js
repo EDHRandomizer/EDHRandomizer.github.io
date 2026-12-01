@@ -56,7 +56,7 @@ export function renderSetup(root, onStart) {
 
     const deckSize = el('select', { id: 'deck-size' }, [60, 80, 100].map((n) => el('option', { value: n }, `${n} cards`)));
     const spellRounds = el('input', { id: 'spell-rounds', type: 'number', min: 1, max: 99, value: 40 });
-    const landRounds = el('input', { id: 'land-rounds', type: 'number', min: 0, max: 15, value: 6 });
+    const landRounds = el('input', { id: 'land-rounds', type: 'number', min: 0, max: 15, value: 10 });
     const timer = el('select', { id: 'pick-seconds' },
         [[10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']]
             .map(([v, t]) => el('option', { value: v, selected: v === 10 }, t)));
@@ -66,7 +66,7 @@ export function renderSetup(root, onStart) {
     const adaptive = el('input', { id: 'adaptive', type: 'checkbox', checked: true });
     const bracket = el('select', { id: 'bracket' },
         [['any', 'Any (all EDHRec decks)'], [2, 'Bracket 2 · Core'], [3, 'Bracket 3 · Upgraded'], [4, 'Bracket 4 · Optimized'], [5, 'Bracket 5 · cEDH']]
-            .map(([v, t]) => el('option', { value: v }, t)));
+            .map(([v, t]) => el('option', { value: v, selected: v === 2 }, t)));
     const gameChangers = el('input', { id: 'game-changers', type: 'checkbox' });
     const startBtn = el('button', { class: 'btn btn-gold btn-big', type: 'button', disabled: true, id: 'start-btn' }, 'Choose a commander');
     const summary = el('p', { class: 'muted small', id: 'draft-summary' });
