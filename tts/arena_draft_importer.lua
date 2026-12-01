@@ -138,7 +138,13 @@ local function cardObject(c)
             CustomDeck = {[cid] = {FaceURL = face, BackURL = BACK, NumWidth = 1, NumHeight = 1, BackIsHidden = true, UniqueBack = false, Type = 0}},
         }
     end
-    local function clean(u) return (tostring(u or ''):gsub('%?.*$', '')) end   -- TTS wants the URL to end in .jpg
+    -- TTS can't load Scryfall's images directly any more; the wsrv.nl image proxy serves them
+    -- in a form it can (the same thing other working loaders on this table use).
+    local function clean(u)
+        u = tostring(u or ''):gsub('%?.*$', '')
+        if u == '' or u:find('wsrv.nl', 1, true) then return u end
+        return 'https://wsrv.nl/?url=' .. u:gsub('[^%w%-%._~]', function(ch) return string.format('%%%02X', string.byte(ch)) end)
+    end
     local front = one(c.name, clean(c.image), id)
     if c.imageBack and c.imageBack ~= '' then           -- double-faced: second state is the back face
         local bid = nextId; nextId = nextId + 1
