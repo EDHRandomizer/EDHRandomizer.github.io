@@ -171,3 +171,6 @@ build_exe/
 
 # Drafts and temporary files
 drafts/
+
+# Local data caches (scripts/build_card_roles.py)
+.cache/

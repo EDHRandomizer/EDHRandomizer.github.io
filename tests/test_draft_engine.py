@@ -420,15 +420,14 @@ def test_commander_targets_follow_the_average_deck_but_stay_sane():
 
 
 def test_essential_counts_ignore_lands():
-    cards = [fake_card('a', roles=['ramp']), fake_card('L', 'Land', roles=['ramp']), fake_card('b', roles=['removal', 'draw'])]
-    assert essential_counts(cards) == {'ramp': 1, 'draw': 1, 'interaction': 1, 'wipe': 0}
+    cards = [fake_card('a', roles=['ramp']), fake_card('L', 'Land', roles=['ramp']), fake_card('b', roles=['removal', 'advantage'])]
+    assert essential_counts(cards) == {'ramp': 1, 'advantage': 1, 'removal': 1, 'wipe': 0}
 
 
-def test_role_lookup_uses_scryfall_tags():
-    assert 'ramp' in roles_for('Sol Ring')
-    assert 'wipe' in roles_for('Wrath of God')
-    assert 'removal' in roles_for('Swords to Plowshares')
-    assert 'counter' in roles_for('Counterspell')
+def test_essentials_are_the_agreed_four():
+    t = compute_targets(60, None)['essentials']
+    assert list(t) == ['ramp', 'advantage', 'removal', 'wipe']
+    assert [v['label'] for v in t.values()] == ['Ramp', 'Card advantage', 'Removal', 'Board wipes']
     assert roles_for('Not A Real Card Name') == []
 
 

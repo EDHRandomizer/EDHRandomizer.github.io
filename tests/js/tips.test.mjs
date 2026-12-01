@@ -4,23 +4,24 @@ import { essentialCounts, essentialStatus, essentialsOf, offerChips, pickTip, ta
 
 const card = (name, roles = [], cmc = 2, type = 'Creature') => ({ name, roles, cmc, type });
 const targets = {
-    essentials: { ramp: { target: 6 }, draw: { target: 6 }, interaction: { target: 6 }, wipe: { target: 2 } },
+    essentials: { ramp: { target: 6 }, advantage: { target: 6 }, removal: { target: 6 }, wipe: { target: 2 } },
     curve: [0, 4, 9, 8, 6, 3, 2, 1], averageManaValue: 3.0,
 };
 
-test('essentials map removal and counterspells to interaction, and ignore lands', () => {
-    assert.deepEqual(essentialsOf(card('Counterspell', ['counter'])), ['interaction']);
+test('essentials are ramp, card advantage, removal and wipes; lands and unknown roles never count', () => {
+    assert.deepEqual(ESSENTIALS.map((e) => e.key), ['ramp', 'advantage', 'removal', 'wipe']);
+    assert.deepEqual(essentialsOf(card('Counterspell', ['counter'])), []);
     assert.deepEqual(essentialsOf(card('Fetch', ['ramp'], 0, 'Land')), []);
-    assert.deepEqual(essentialCounts([card('a', ['ramp', 'draw']), card('b', ['removal'])]), { ramp: 1, draw: 1, interaction: 1, wipe: 0 });
+    assert.deepEqual(essentialCounts([card('a', ['ramp', 'advantage']), card('b', ['removal'])]), { ramp: 1, advantage: 1, removal: 1, wipe: 0 });
 });
 
 test('status: behind only after 40% of the draft, met and plenty when at target', () => {
-    const pool = [card('r1', ['ramp']), ...Array.from({ length: 8 }, (_, i) => card(`d${i}`, ['draw']))];
+    const pool = [card('r1', ['ramp']), ...Array.from({ length: 8 }, (_, i) => card(`d${i}`, ['advantage']))];
     const early = essentialStatus(pool, targets, 0.2);
-    assert.equal(early.find((s) => s.key === 'interaction').status, 'ok');
+    assert.equal(early.find((s) => s.key === 'removal').status, 'ok');
     const mid = essentialStatus(pool, targets, 0.6);
-    assert.equal(mid.find((s) => s.key === 'interaction').status, 'behind');
-    assert.equal(mid.find((s) => s.key === 'draw').status, 'plenty');
+    assert.equal(mid.find((s) => s.key === 'removal').status, 'behind');
+    assert.equal(mid.find((s) => s.key === 'advantage').status, 'plenty');
 });
 
 test('no tips in the first 40% of the draft', () => {
@@ -40,7 +41,7 @@ test('late in the draft, a missing essential gets a tip pointing at the card tha
 test('curve tip when the deck is top-heavy and a cheap option exists', () => {
     const essentialsDone = [
         ...Array.from({ length: 6 }, (_, i) => card(`r${i}`, ['ramp'], 5)),
-        ...Array.from({ length: 6 }, (_, i) => card(`d${i}`, ['draw'], 5)),
+        ...Array.from({ length: 6 }, (_, i) => card(`d${i}`, ['advantage'], 5)),
         ...Array.from({ length: 6 }, (_, i) => card(`x${i}`, ['removal'], 5)),
         ...Array.from({ length: 2 }, (_, i) => card(`w${i}`, ['wipe'], 5)),
         ...Array.from({ length: 6 }, (_, i) => card(`big${i}`, [], 6)),
@@ -54,7 +55,7 @@ test('curve tip when the deck is top-heavy and a cheap option exists', () => {
 test('no tip when the deck is on track', () => {
     const pool = [
         ...Array.from({ length: 5 }, (_, i) => card(`r${i}`, ['ramp'])),
-        ...Array.from({ length: 5 }, (_, i) => card(`d${i}`, ['draw'])),
+        ...Array.from({ length: 5 }, (_, i) => card(`d${i}`, ['advantage'])),
         ...Array.from({ length: 5 }, (_, i) => card(`x${i}`, ['removal'])),
         card('w', ['wipe'], 4),
         ...Array.from({ length: 12 }, (_, i) => card(`c${i}`, [], 3)),

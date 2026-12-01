@@ -1,0 +1,107 @@
+"""
+Deck-essentials classification: the agreed rules, checked against real cards.
+
+Essentials: ramp, card advantage, removal, board wipes. Counterspells count toward nothing.
+Card advantage = net cards gained (impulse draw, recursion and wheels count; cantrips, loot,
+rummage, pick-one selection and tutors don't). Removal includes bounce.
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from api.card_roles import classify_roles, roles_for  # noqa: E402
+
+EXPECTED = {
+    # --- not card advantage: cantrips, loot/rummage, selection, tutors, counterspells
+    'Opt': [], 'Brainstorm': [], 'Ponder': [], 'Preordain': [], 'Consider': [],
+    'Faithless Looting': [], 'Thrill of Possibility': [], 'Tormenting Voice': [], 'Merfolk Looter': [],
+    'Frantic Search': [], 'Chart a Course': [], 'Impulse': [], 'Anticipate': [],
+    'Demonic Tutor': [], 'Demonic Consultation': [], "Sensei's Divining Top": [], 'Portent': [],
+    'Serum Visions': [], 'Think Twice': [], 'Peek': [],
+    'Counterspell': [], 'Negate': [], 'Swan Song': [], 'Fierce Guardianship': [],
+    # --- card advantage
+    "Night's Whisper": ['advantage'], 'Sign in Blood': ['advantage'], 'Read the Bones': ['advantage'],
+    'Harmonize': ['advantage'], 'Fact or Fiction': ['advantage'], 'Dig Through Time': ['advantage'],
+    'Rhystic Study': ['advantage'], 'Phyrexian Arena': ['advantage'], 'Mystic Remora': ['advantage'],
+    'Esper Sentinel': ['advantage'], 'Skullclamp': ['advantage'], 'Beast Whisperer': ['advantage'],
+    'Guardian Project': ['advantage'], 'Village Rites': ['advantage'], 'Necropotence': ['advantage'],
+    'Dark Confidant': ['advantage'],
+    'Winged Words': ['advantage'], 'Faerie Mastermind': ['advantage'], 'Timetwister': ['advantage'],
+    'Deadly Dispute': ['advantage'],          # one Treasure is one-shot mana, not ramp
+    'Light Up the Stage': ['advantage'], 'Reckless Impulse': ['advantage'], "Jeska's Will": ['advantage'],  # impulse draw
+    'Wheel of Fortune': ['advantage'], 'Windfall': ['advantage'],                                          # wheels
+    'Eternal Witness': ['advantage'], 'Archaeomancer': ['advantage'],                                      # recursion
+    # --- ramp (not rituals, not ramping an opponent)
+    'Dark Ritual': [], 'Seething Song': [], 'Path to Exile': ['removal'],
+    'Sol Ring': ['ramp'], 'Arcane Signet': ['ramp'], 'Mind Stone': ['ramp'], "Commander's Sphere": ['ramp'],
+    'Elvish Mystic': ['ramp'], 'Birds of Paradise': ['ramp'], 'Rampant Growth': ['ramp'], 'Cultivate': ['ramp'],
+    "Kodama's Reach": ['ramp'], 'Three Visits': ['ramp'], "Nature's Lore": ['ramp'], 'Smothering Tithe': ['ramp'],
+    'Burgeoning': ['ramp'], 'Exploration': ['ramp'], "Wayfarer's Bauble": ['ramp'],
+    # --- removal (bounce counts) and wipes
+    'Swords to Plowshares': ['removal'], 'Chaos Warp': ['removal'], 'Beast Within': ['removal'],
+    'Unsummon': ['removal'], 'Into the Roil': ['removal'], 'Ravenous Chupacabra': ['removal'],
+    'Cyclonic Rift': ['removal', 'wipe'], 'Vandalblast': ['removal', 'wipe'],
+    'Blasphemous Act': ['wipe'], 'Wrath of God': ['wipe'], 'Toxic Deluge': ['wipe'], 'Evacuation': ['wipe'],
+}
+
+
+@pytest.mark.parametrize('name,expected', sorted(EXPECTED.items()))
+def test_real_card_classification(name, expected):
+    assert sorted(roles_for(name)) == sorted(expected)
+
+
+# ---------- the rules themselves, with synthetic inputs ----------
+
+def test_rituals_and_one_shot_mana_are_not_ramp():
+    assert classify_roles({'ramp', 'ritual'}, 'Add {B}{B}{B}.', 'Instant') == []
+    assert classify_roles({'ramp'}, 'Create two Treasure tokens.', 'Sorcery') == []
+
+
+def test_one_shot_land_fetching_is_ramp():
+    text = 'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'
+    assert classify_roles({'ramp'}, text, 'Sorcery') == ['ramp']
+
+
+def test_ramping_an_opponent_is_not_ramp():
+    text = 'Exile target creature. Its controller may search their library for a basic land card.'
+    assert classify_roles({'ramp', 'spot-removal'}, text, 'Instant') == ['removal']
+
+
+def test_cantrips_and_loot_effects_are_not_card_advantage():
+    assert classify_roles({'draw', 'cantrip'}, 'Scry 1. Draw a card.', 'Instant') == []
+    assert classify_roles({'draw', 'loot'}, 'Draw two cards, then discard two cards.', 'Sorcery') == []
+    assert classify_roles({'draw', 'rummage'}, 'As an additional cost, discard a card. Draw two cards.', 'Sorcery') == []
+
+
+def test_real_draw_is_card_advantage():
+    assert classify_roles({'draw'}, 'You draw two cards and you lose 2 life.', 'Sorcery') == ['advantage']
+
+
+def test_mana_rock_that_only_cycles_itself_is_ramp_not_card_advantage():
+    text = '{T}: Add {C}{C}. {1}, {T}, Sacrifice this artifact: Draw a card.'
+    assert classify_roles({'ramp', 'draw', 'card-advantage'}, text, 'Artifact') == ['ramp']
+
+
+def test_pick_one_selection_is_not_card_advantage():
+    text = 'Look at the top four cards of your library. Put one of them into your hand and the rest on the bottom.'
+    assert classify_roles({'card-advantage'}, text, 'Instant') == []
+
+
+def test_impulse_draw_recursion_and_wheels_are_card_advantage():
+    assert classify_roles({'impulse-draw', 'card-advantage'}, 'Exile the top two cards. You may play them.', 'Sorcery') == ['advantage']
+    assert classify_roles({'regrowth', 'card-advantage'}, 'Return target card from your graveyard to your hand.', 'Creature') == ['advantage']
+    assert classify_roles({'wheel', 'draw'}, 'Each player discards their hand, then draws seven cards.', 'Sorcery') == ['advantage']
+
+
+def test_tutors_and_counterspells_count_toward_nothing():
+    assert classify_roles({'tutor', 'card-advantage'}, 'Search your library for a card, put it into your hand.', 'Sorcery') == []
+    assert classify_roles({'counterspell'}, 'Counter target spell.', 'Instant') == []
+
+
+def test_bounce_is_removal_and_wipes_are_wipes():
+    assert classify_roles({'spot-removal'}, "Return target nonland permanent to its owner's hand.", 'Instant') == ['removal']
+    assert classify_roles({'board-wipe'}, 'Destroy all creatures.', 'Sorcery') == ['wipe']

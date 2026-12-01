@@ -169,6 +169,7 @@ function showError(title, message) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const ROLE_LABELS = Object.fromEntries(ESSENTIALS.map((e) => [e.key, e.label]));
 const spellProgress = () => Math.min(1, (S.server?.round ?? 0) / Math.max(1, S.server?.settings.spellRounds || 1));
 
 // ======================================================================
@@ -184,7 +185,7 @@ function commanderHeader(commander, extra = null) {
     return node;
 }
 
-/** "Deck essentials": ramp / card draw / interaction / board wipes, have vs. target. */
+/** "Deck essentials": ramp / card advantage / removal / board wipes, have vs. target. */
 function essentialsPanel(cards, progress) {
     const s = S.server;
     const targets = s.you.targets;
@@ -493,7 +494,7 @@ function renderSidebar(flashNewest = false) {
             cards.map((c) => {
                 const row = el('div', { class: `side-row ${flashNewest && c === newest ? 'flash' : ''}` },
                     el('span', { class: 'row-name' }, c.name),
-                    ...(c.roles || []).filter((r) => r !== 'ramp' || !isLand(c)).slice(0, 2).map((r) => el('span', { class: `role-dot role-${r}`, title: r })),
+                    ...(c.roles || []).filter((r) => r !== 'ramp' || !isLand(c)).slice(0, 2).map((r) => el('span', { class: `role-dot role-${r}`, title: ROLE_LABELS[r] || r })),
                     c.autoPicked ? el('span', { class: 'auto-tag', title: 'Picked automatically when time ran out' }, 'auto') : null,
                     el('span', { class: 'row-cost', html: manaCostHtml(c.manaCost, 13) }));
                 attachPreview(row, c);

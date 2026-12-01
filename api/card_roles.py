@@ -1,37 +1,92 @@
 """
-Card roles (ramp, draw, removal, counter, wipe) and deck "essentials" targets.
+Card roles and deck "essentials" targets.
 
-Roles come from api/data/card_roles.json, built from Scryfall oracle tags by
-scripts/build_card_roles.py (refreshed weekly by GitHub Actions).
+The four essentials (agreed list):
+  ramp      - lasting mana: rocks, dorks, land ramp. Not one-shot rituals, not cards that ramp an opponent.
+  advantage - net card advantage: real draw, impulse draw, wheels, returning cards to hand.
+              Not cantrips (Opt), loot/rummage (Faithless Looting) or pick-one selection (Impulse).
+  removal   - targeted answers to a permanent (destroy, exile, damage, edict, fight, bounce).
+  wipe      - board wipes (including one-sided wipes and mass bounce).
+Counterspells deliberately don't count toward any essential.
 
-Essentials targets per 99 non-commander cards follow the widely used Commander
-template (The Command Zone and most EDHREC guides): ~10 ramp, ~10 card draw,
-~10 targeted interaction (removal + counterspells), ~3 board wipes. When EDHREC's
-average deck for the commander is available, its own counts are used instead
-(clamped so one odd average can't produce silly targets), then scaled to the
-draft's deck size.
+Roles are derived from Scryfall oracle tags (community "Tagger" data) plus a few oracle-text
+rules for known blind spots; see classify_roles(). The data file api/data/card_roles.json is
+built by scripts/build_card_roles.py and refreshed weekly by GitHub Actions.
+
+Targets per 99 non-commander cards follow the common Commander template (~10 ramp,
+~10 card advantage, ~10 removal, ~3 wipes). When EDHREC's average deck for the commander is
+available its own counts are used instead (clamped), then scaled to the draft's deck size.
 """
 
 import json
 import os
-from typing import Any, Dict, Iterable, List, Optional
+import re
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'card_roles.json')
 _ROLES: Optional[Dict[str, str]] = None
 
-LETTER_TO_ROLE = {'R': 'ramp', 'D': 'draw', 'X': 'removal', 'C': 'counter', 'W': 'wipe'}
+LETTER_TO_ROLE = {'R': 'ramp', 'A': 'advantage', 'X': 'removal', 'W': 'wipe'}
+ROLE_TO_LETTER = {v: k for k, v in LETTER_TO_ROLE.items()}
 
-# Essentials shown to players: key -> (label, roles that count, generic count per 99 cards)
+# Essentials shown to players: key -> (label, generic count per 99 cards)
 ESSENTIALS = {
-    'ramp': ('Ramp', ('ramp',), 10.0),
-    'draw': ('Card draw', ('draw',), 10.0),
-    'interaction': ('Interaction', ('removal', 'counter'), 10.0),
-    'wipe': ('Board wipes', ('wipe',), 3.0),
+    'ramp': ('Ramp', 10.0),
+    'advantage': ('Card advantage', 10.0),
+    'removal': ('Removal', 10.0),
+    'wipe': ('Board wipes', 3.0),
 }
 
 # Typical non-land mana curve per 99 cards (EDHREC averages: ~16 two-drops, ~15 three-drops,
 # mode at 2, ~6-7 cards at 6+). Buckets: 0,1,2,3,4,5,6,7+.
 GENERIC_CURVE_99 = [1.0, 8.0, 16.0, 15.0, 10.0, 6.0, 3.5, 2.5]
+
+# Scryfall oracle tags each rule looks at (fetched by scripts/build_card_roles.py).
+SOURCE_TAGS = ['ramp', 'ritual', 'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth',
+               'cantrip', 'loot', 'rummage', 'tutor', 'spot-removal', 'board-wipe']
+
+_OPPONENT_RAMP = re.compile(r"(its controller|that player|that creature's controller|target opponent) (may )?search(es)? (their|his or her) library", re.I)
+_SEARCH_LAND = re.compile(r'search your library for [^.]*\b(lands?|basic|forest|plains|island|swamp|mountain|wastes)\b', re.I)
+_PUT_LAND = re.compile(r'put [^.]*\bland cards?\b[^.]*onto the battlefield|play an additional land|play two additional lands', re.I)
+_SELF_CYCLE = re.compile(r'sacrifice (this artifact|this creature|this enchantment|[^:,]{2,40}): draw a card', re.I)
+# One-shot spells that net exactly one card in hand (selection or tutoring), e.g. Impulse,
+# Anticipate, Demonic Consultation: card-neutral, so not card advantage.
+_PICK_ONE = re.compile(r'put (one|a card) of (them|those cards) into your hand|put that card into your hand', re.I)
+_DRAW_THEN_TOP = re.compile(r"draw a card, then put [^.]* on top of its owner's library", re.I)
+
+
+def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '') -> List[str]:
+    """Roles for one card from its Scryfall oracle tags and oracle text (pure; unit-tested)."""
+    roles: List[str] = []
+    text = oracle or ''
+    one_shot = any(t in type_line for t in ('Instant', 'Sorcery'))
+
+    # Ramp: lasting mana for you. One-shot spells only count if they get lands.
+    if 'ramp' in tags and 'ritual' not in tags and not _OPPONENT_RAMP.search(text):
+        if not one_shot or _SEARCH_LAND.search(text) or _PUT_LAND.search(text):
+            roles.append('ramp')
+
+    # Card advantage: net cards gained.
+    gains = tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth'}
+    neutral = tags & {'cantrip', 'loot', 'rummage', 'tutor'}
+    if gains and not neutral and 'ritual' not in tags:
+        draws = len(re.findall(r'\bdraws? ', text, re.I))
+        nets_cards = tags & {'impulse-draw', 'regrowth', 'wheel'}
+        self_cycle = 'ramp' in tags and _SELF_CYCLE.search(text) and draws <= 1
+        pick_one = one_shot and _PICK_ONE.search(text) and draws == 0 and not nets_cards
+        # One-shot spell whose only gain is a single "draw a card" (e.g. Portent): a delayed cantrip.
+        single_draw = one_shot and draws == 1 and re.search(r'\bdraws? a card\b', text, re.I) and not nets_cards
+        top_of_library = _DRAW_THEN_TOP.search(text)   # Sensei's Divining Top: draws, then goes back
+        if not (self_cycle or pick_one or single_draw or top_of_library):
+            roles.append('advantage')
+    elif tags & {'impulse-draw', 'wheel', 'regrowth'} and not tags & {'loot', 'rummage', 'tutor'}:
+        roles.append('advantage')   # e.g. a cantrip that is also impulse draw still nets cards
+
+    if 'spot-removal' in tags:
+        roles.append('removal')
+    if 'board-wipe' in tags:
+        roles.append('wipe')
+    return roles
 
 
 def _load() -> Dict[str, str]:
@@ -57,10 +112,9 @@ def essential_counts(cards: Iterable[Dict[str, Any]]) -> Dict[str, int]:
     for c in cards:
         if c.get('type') == 'Land':
             continue   # mana-producing lands are tagged "ramp" but aren't ramp pieces
-        roles = set(c.get('roles') or [])
-        for key, (_label, wanted, _g) in ESSENTIALS.items():
-            if roles.intersection(wanted):
-                counts[key] += 1
+        for role in set(c.get('roles') or []):
+            if role in counts:
+                counts[role] += 1
     return counts
 
 
@@ -86,7 +140,7 @@ def compute_targets(deck_size: int, average_deck: Optional[List[Dict[str, Any]]]
     avg_norm = 99.0 / max(average_deck_size or len(avg_cards), 1)
 
     essentials = {}
-    for key, (label, roles, generic) in ESSENTIALS.items():
+    for key, (label, generic) in ESSENTIALS.items():
         per99 = generic
         source = 'generic'
         commander_per99 = None
@@ -96,7 +150,6 @@ def compute_targets(deck_size: int, average_deck: Optional[List[Dict[str, Any]]]
             source = 'commander'
         essentials[key] = {
             'label': label,
-            'roles': list(roles),
             'target': max(1, int(round(per99 * scale))),
             'per99': round(per99, 1),
             'commanderPer99': round(commander_per99, 1) if commander_per99 is not None else None,

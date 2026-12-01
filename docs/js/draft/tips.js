@@ -1,14 +1,19 @@
 // Deck essentials + pick tips. Pure logic (no DOM), unit-tested with `node --test`.
 //
-// Essentials are the "vegetables" every Commander deck needs: ramp, card draw,
-// interaction (targeted removal + counterspells) and board wipes. Targets come from
-// the server (EDHREC's average deck for the commander, scaled to the deck size).
+// Essentials are the "vegetables" every Commander deck needs (agreed list): ramp, card
+// advantage, removal and board wipes. Counterspells don't count toward any of them.
+// Roles come from the server (Scryfall oracle tags + rules in api/card_roles.py); targets
+// come from EDHREC's average deck for the commander, scaled to the deck size.
 
 export const ESSENTIALS = [
-    { key: 'ramp', label: 'Ramp', roles: ['ramp'], blurb: 'Mana rocks, mana creatures and spells that put lands onto the battlefield.' },
-    { key: 'draw', label: 'Card draw', roles: ['draw'], blurb: 'Cards that draw you extra cards, once or every turn.' },
-    { key: 'interaction', label: 'Interaction', roles: ['removal', 'counter'], blurb: 'Targeted removal and counterspells: answers to the biggest threat on the table.' },
-    { key: 'wipe', label: 'Board wipes', roles: ['wipe'], blurb: 'Mass removal that resets the board when you fall behind.' },
+    { key: 'ramp', label: 'Ramp', roles: ['ramp'],
+        blurb: 'Lasting extra mana: mana rocks, mana creatures and spells that put lands onto the battlefield. One-shot rituals don\'t count.' },
+    { key: 'advantage', label: 'Card advantage', roles: ['advantage'],
+        blurb: 'Cards that leave you with more cards: real draw, impulse draw, wheels and returning cards to hand. Cantrips and loot effects only replace themselves, so they don\'t count.' },
+    { key: 'removal', label: 'Removal', roles: ['removal'],
+        blurb: 'Targeted answers to a permanent: destroy, exile, damage, edicts and bounce. Counterspells don\'t count.' },
+    { key: 'wipe', label: 'Board wipes', roles: ['wipe'],
+        blurb: 'Mass removal (including one-sided wipes and mass bounce) that resets the board when you fall behind.' },
 ];
 
 const isLand = (c) => c.type === 'Land';
