@@ -49,8 +49,11 @@ export function targetExplanation(essential, target, commanderName, deckSize, br
     return `${essential.label}: ${essential.blurb} ${generic} ${scaled}`;
 }
 
+const isXSpell = (c) => /\{X\}/i.test((c?.manaCost || '').split('//')[0]);
+const onCurve = (c) => !isLand(c) && !isXSpell(c);   // X spells are left out of all curve math
+
 const avgMv = (cards) => {
-    const spells = cards.filter((c) => !isLand(c));
+    const spells = cards.filter(onCurve);
     return spells.length ? spells.reduce((s, c) => s + (c.cmc || 0), 0) / spells.length : 0;
 };
 
@@ -73,7 +76,7 @@ export function essentialStatus(pool, targets, progress) {
 
 /** Curve analysis: counts per mana value vs. the commander's typical curve at this point of the draft. */
 export function curveStatus(pool, targets, progress) {
-    const spells = pool.filter((c) => !isLand(c));
+    const spells = pool.filter(onCurve);
     const counts = new Array(8).fill(0);
     for (const c of spells) counts[bucket(c)] += 1;
     const cmdCmc = Math.min(7, targets?.commanderCmc ?? -1);
@@ -125,7 +128,7 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
     if (cs.spells >= 4) {
         const crowded = (b) => cs.counts[b] >= cs.expected[b] + CROWD_SLACK(late);
         const underfilled = (b) => cs.counts[b] < cs.expected[b] - 0.5;
-        const offerBuckets = offers.map((c) => (isLand(c) ? -1 : bucket(c)));
+        const offerBuckets = offers.map((c) => (onCurve(c) ? bucket(c) : -1));
         const alternative = (skip) => {
             const options = offers.map((c, i) => i).filter((i) => offerBuckets[i] >= 0 && !skip(offerBuckets[i]));
             options.sort((a, b) => (underfilled(offerBuckets[b]) - underfilled(offerBuckets[a])) || (offerBuckets[a] - offerBuckets[b]));
@@ -223,7 +226,7 @@ export function offerChips(card, pool, targets, progress) {
             chips.push({ key: 'curve', label: 'Curves into commander', status: 'good', tone: 'good',
                 tip: 'Ramp at this cost lets you cast your commander a turn early.' });
         }
-        if (progress >= 0.2) {
+        if (progress >= 0.2 && !isXSpell(card)) {
             const cs = curveStatus(pool, targets, progress);
             const b = bucket(card);
             const slack = CROWD_SLACK(progress >= 0.7);

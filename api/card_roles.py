@@ -244,10 +244,15 @@ def essential_counts(cards: Iterable[Dict[str, Any]]) -> Dict[str, int]:
     return counts
 
 
+def is_x_spell(card: Dict[str, Any]) -> bool:
+    """X spells' printed mana value says nothing about when they're cast: keep them off the curve."""
+    return '{X}' in (card.get('manaCost') or '').split('//')[0].upper()
+
+
 def curve_buckets(cards: Iterable[Dict[str, Any]]) -> List[float]:
     buckets = [0.0] * 8
     for c in cards:
-        if c.get('type') == 'Land':
+        if c.get('type') == 'Land' or is_x_spell(c):
             continue
         buckets[min(7, int(c.get('cmc') or 0))] += 1
     return buckets

@@ -140,3 +140,13 @@ test('suggestion ribbons name the reason (a thin curve is not "cheaper")', () =>
     const tip = pickTip({ pool, offers, targets: { ...targets, commanderCmc: 9 }, round: 16, spellRounds: 40 });
     assert.equal(tip?.ribbon, 'Low 3-drop count');
 });
+
+
+test('X spells stay off the curve', () => {
+    const fireball = { name: 'Fireball', roles: ['removal'], cmc: 1, manaCost: '{X}{R}', type: 'Sorcery' };
+    const cs = curveStatus([fireball, card('Bear', [], 2)], targets, 1);
+    assert.equal(cs.counts[1], 0);
+    assert.equal(cs.spells, 1);
+    const ones = many(8, (i) => card(`o${i}`, [], 1));
+    assert.ok(!offerChips(fireball, ones, targets, 0.5).some((c) => c.key === 'curve'));
+});

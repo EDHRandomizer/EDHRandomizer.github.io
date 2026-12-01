@@ -24,10 +24,15 @@ export function colorPips(card) {
     return pips;
 }
 
+/** X spells (Fireball, Hydroid Krasis): their printed mana value says nothing about when you cast them. */
+export const isXSpell = (card) => /\{X\}/i.test((card?.manaCost || '').split('//')[0]);
+/** Cards that count toward the mana curve: nonland, non-X spells. */
+export const onCurve = (card) => !isLand(card) && !isXSpell(card);
+
 export function manaCurve(cards, maxBucket = 7) {
     const curve = new Array(maxBucket + 1).fill(0);
     for (const c of cards) {
-        if (isLand(c)) continue;
+        if (!onCurve(c)) continue;
         curve[Math.min(maxBucket, Math.floor(c.cmc || 0))] += 1;
     }
     return curve;
@@ -47,7 +52,7 @@ export function groupByType(cards) {
 }
 
 export function averageManaValue(cards) {
-    const spells = cards.filter((c) => !isLand(c));
+    const spells = cards.filter(onCurve);
     if (!spells.length) return 0;
     return spells.reduce((s, c) => s + (c.cmc || 0), 0) / spells.length;
 }

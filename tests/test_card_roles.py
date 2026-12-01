@@ -147,3 +147,10 @@ USER_CALLS = {
 @pytest.mark.parametrize('role,expected,name', [(r, e, n) for r, d in USER_CALLS.items() for e, names in d.items() for n in names])
 def test_agreed_classifications(role, expected, name):
     assert (role in roles_for(name)) is expected, f'{name}: {roles_for(name)}'
+
+
+
+def test_x_spells_are_left_out_of_the_curve():
+    from api.card_roles import curve_buckets
+    cards = [{'type': 'Sorcery', 'cmc': 1, 'manaCost': '{X}{R}'}, {'type': 'Creature', 'cmc': 2, 'manaCost': '{1}{G}'}]
+    assert curve_buckets(cards) == [0, 0, 1, 0, 0, 0, 0, 0]

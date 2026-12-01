@@ -938,3 +938,87 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
     .offer-focus .btn-wide { max-width: 420px; }
     .side-cmd-card { max-width: 360px; align-self: center; width: calc(100% - 2rem); }
 }
+
+/* ======================================================================
+   Less clutter, more feel
+   ====================================================================== */
+.stage-banner:empty, .stage-foot:empty { display: none; }
+.stage-banner { font-size: .9rem; }
+.tip-banner { font-size: .84rem; padding: .4rem .8rem; font-weight: 600; }
+.offer-meta { min-height: 0; margin-top: .55rem; }
+.lock-btn { animation: popIn .35s cubic-bezier(.2,.9,.3,1.4) both; }
+@keyframes popIn { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* 3D tilt + shine following the pointer */
+.offer { --rx: 0deg; --ry: 0deg; --sx: 50%; --sy: 50%; }
+.offer .offer-card { transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .18s ease-out, box-shadow .2s; will-change: transform; }
+.offer .offer-card::after {
+    content: ''; position: absolute; inset: 0; border-radius: var(--card-radius); pointer-events: none; opacity: 0; transition: opacity .25s;
+    background: radial-gradient(circle at var(--sx) var(--sy), rgba(255,255,255,.28), rgba(255,255,255,0) 45%);
+    mix-blend-mode: overlay;
+}
+.offer:hover:not(:disabled) .offer-card::after { opacity: 1; }
+.offer:disabled .offer-card { transform: none; }
+
+/* selected card breathes */
+.offer.selected .offer-card { animation: selectedGlow 1.6s ease-in-out infinite alternate; }
+@keyframes selectedGlow { from { box-shadow: var(--shadow), 0 0 0 3px var(--gold), 0 0 22px rgba(226,179,65,.35); }
+    to { box-shadow: var(--shadow), 0 0 0 3px var(--gold-2), 0 0 44px rgba(226,179,65,.65); } }
+
+/* picked: a little hop; the others sink away */
+.offer.picked { animation: pickedHop .45s cubic-bezier(.2,.9,.3,1.3) both; }
+@keyframes pickedHop { 0% { transform: none; } 45% { transform: translateY(-26px) scale(1.09); } 100% { transform: translateY(-14px) scale(1.06); } }
+.offer.dismissed { transition: opacity .45s ease, filter .45s ease, transform .5s cubic-bezier(.4,0,.2,1); transform: translateY(18px) scale(.9); }
+
+/* card flying into the deck */
+.fly-ghost { position: fixed; z-index: 90; pointer-events: none; border-radius: 4.6%; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+.side-stats.absorb { animation: absorb .45s ease-out; }
+@keyframes absorb { 0% { box-shadow: 0 0 0 0 rgba(226,179,65,.0); } 30% { box-shadow: 0 0 0 6px rgba(226,179,65,.35); background: rgba(226,179,65,.08); } 100% { box-shadow: 0 0 0 0 rgba(226,179,65,0); } }
+
+/* numbers that change */
+.stat-value.bump { animation: bump .55s cubic-bezier(.2,.9,.3,1.5); color: var(--gold-2); }
+@keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.45); } 100% { transform: scale(1); } }
+.ess-row.grew .ess-count strong { animation: bump .55s cubic-bezier(.2,.9,.3,1.5); display: inline-block; }
+.ess-row.grew .ess-bar div { box-shadow: 0 0 10px currentColor; }
+.ess-bar div { transition: width .6s cubic-bezier(.2,.9,.3,1.2); }
+
+/* confetti */
+.confetti-bit { position: fixed; z-index: 120; width: 8px; height: 12px; border-radius: 2px; pointer-events: none; }
+
+/* round reveal: cards deal in with a slight spin; special rounds shimmer */
+@keyframes deal {
+    from { opacity: 0; transform: translateY(70px) rotateX(22deg) rotateZ(-4deg) scale(.86); }
+    60% { opacity: 1; }
+    to { opacity: 1; transform: none; }
+}
+.special-banner { background: linear-gradient(90deg, var(--panel) 0%, rgba(226,179,65,.18) 50%, var(--panel) 100%); background-size: 200% 100%; animation: shimmer 2.4s linear infinite; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* buttons feel pressable */
+.btn { transition: background .15s, border-color .15s, transform .12s cubic-bezier(.2,.9,.3,1.4), box-shadow .2s; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: scale(.96); }
+.btn-gold:hover:not(:disabled) { box-shadow: 0 6px 24px rgba(226,179,65,.4); }
+
+/* timer bar glides; last seconds shake the number */
+.timer-fill { transition: transform .25s linear, background .3s; }
+.timer-text.danger { animation: pulse .5s ease-in-out infinite alternate, shake .5s ease-in-out infinite; }
+@keyframes shake { 0%, 100% { translate: 0 0; } 25% { translate: -2px 0; } 75% { translate: 2px 0; } }
+
+/* sidebar rows slide in when added */
+.side-row.flash { animation: slideFlash 1.2s ease-out; }
+@keyframes slideFlash { 0% { transform: translateX(24px); opacity: 0; background: rgba(226,179,65,.45); } 25% { transform: none; opacity: 1; } 100% { background: transparent; } }
+
+/* commander locked in: glow pulse */
+.locked-card { animation: lockedIn .7s cubic-bezier(.2,.9,.3,1.3) both; }
+@keyframes lockedIn { from { transform: scale(.8) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.cmd-option.selected img { animation: selectedGlowImg 1.6s ease-in-out infinite alternate; }
+@keyframes selectedGlowImg { from { box-shadow: var(--shadow), 0 0 0 3px var(--gold), 0 0 24px rgba(226,179,65,.35); }
+    to { box-shadow: var(--shadow), 0 0 0 3px var(--gold-2), 0 0 48px rgba(226,179,65,.65); } }
+
+/* deck page: columns cascade in */
+.deck-col { animation: fadeUp .45s ease both; }
+.deck-col:nth-child(2) { animation-delay: .05s; } .deck-col:nth-child(3) { animation-delay: .1s; }
+.deck-col:nth-child(4) { animation-delay: .15s; } .deck-col:nth-child(5) { animation-delay: .2s; }
+.deck-col:nth-child(6) { animation-delay: .25s; } .deck-col:nth-child(7) { animation-delay: .3s; }
+.deck-cmd-img { animation: lockedIn .8s cubic-bezier(.2,.9,.3,1.3) both; }

@@ -651,6 +651,7 @@ function updateCommander() {
         if (stage.dataset.mode === 'locked') return;
         stage.dataset.mode = 'locked';
         const c = mine.commanderData || {};
+        requestAnimationFrame(() => burst($('.locked-card'), 50));
         stage.replaceChildren(el('div', { class: 'locked-in' },
             el('img', { class: 'locked-card', src: commanderImage(c), alt: c.name || 'Your commander' }),
             el('div', {},
@@ -747,6 +748,21 @@ function renderChoices(stage, commanders) {
             el('span', { class: 'muted' }, c.rank ? `#${c.rank} on EDHREC` : ''),
             el('span', { class: 'pips', html: colorPipsHtml(c.colors || [], 16) }))))),
         el('div', { class: 'cmd-actions' }, lockBtn));
+}
+
+function burst(node, count = 40) {
+    if (!node || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = node.getBoundingClientRect();
+    const colors = ['#f6d98a', '#e2b341', '#46c08a', '#4a90e2', '#ef5b5b', '#b58cf0'];
+    for (let i = 0; i < count; i++) {
+        const bit = el('i', { class: 'confetti-bit', style: { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px`, background: colors[i % colors.length] } });
+        document.body.append(bit);
+        const a = Math.random() * Math.PI * 2;
+        const d = 80 + Math.random() * 200;
+        bit.animate([{ transform: 'translate(0,0)', opacity: 1 },
+            { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d + 140}px) rotate(${Math.random() * 720}deg)`, opacity: 0 }],
+        { duration: 1000 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' }).onfinish = () => bit.remove();
+    }
 }
 
 async function lockIn() {

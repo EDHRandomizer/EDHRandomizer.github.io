@@ -6,7 +6,7 @@ import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, groupByType, isConspiracy, isLand, manaCurve,
     recommendBasics, recommendedLandCount, suggestCuts, typeCounts,
 } from './deckMath.js';
-import { CHIP_LEGEND, ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
+import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
     $, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     scaledCurve, toast,
@@ -236,7 +236,10 @@ function essentialsPanel(cards, progress) {
             const essential = ESSENTIALS.find((e) => e.key === row.key);
             const pct = row.target ? Math.min(100, (row.have / row.target) * 100) : 100;
             const tip = targetExplanation(essential, targets.essentials[row.key], s.you.commander.name, s.settings.deckSize, targets.bracketLabel);
-            return el('div', { class: `ess-row ess-${row.status}`, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
+            const key = `ess:${row.key}`;
+            const grew = lastStats[key] !== undefined && Number(lastStats[key]) < row.have;
+            lastStats[key] = String(row.have);
+            return el('div', { class: `ess-row ess-${row.status} ${grew ? 'grew' : ''}`, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
                 el('span', { class: `ess-icon ess-icon-${row.key}`, 'aria-hidden': 'true' }),
                 el('span', { class: 'ess-label' }, row.label),
                 el('span', { class: 'ess-count' }, el('strong', {}, String(row.have)), row.status === 'toomany' ? ' · too many' : ` / ${row.target}`),
@@ -255,8 +258,11 @@ function curvePanel(cards, fraction, title = 'Mana curve') {
         target ? el('div', { class: 'curve-legend muted' }, el('span', { class: 'legend-target' }), ' typical for this commander', fraction < 1 ? ' at this point' : '') : null);
 }
 
+const lastStats = {};
 function stat(label, value) {
-    return el('div', { class: 'stat' }, el('div', { class: 'stat-value' }, String(value)), el('div', { class: 'stat-label' }, label));
+    const changed = lastStats[label] !== undefined && lastStats[label] !== String(value);
+    lastStats[label] = String(value);
+    return el('div', { class: 'stat' }, el('div', { class: `stat-value ${changed ? 'bump' : ''}` }, String(value)), el('div', { class: 'stat-label' }, label));
 }
 
 function chipStatus(p, mode) {
@@ -354,9 +360,7 @@ function mountDraft() {
             el('div', { class: 'tip-banner', id: 'tip-banner', hidden: true, role: 'status' }),
             el('div', { class: 'offers', id: 'offers' }),
             el('section', { class: 'offer-focus', id: 'offer-focus', hidden: true, 'aria-live': 'polite' }),
-            el('div', { class: 'stage-foot', id: 'stage-foot' }),
-            el('div', { class: 'chip-legend', id: 'chip-legend', 'aria-label': 'What the label colors mean' },
-                CHIP_LEGEND.map(([tone, text]) => el('span', { class: `legend-item tone-${tone}` }, el('i', { 'aria-hidden': 'true' }), text)))),
+            el('div', { class: 'stage-foot', id: 'stage-foot' })),
         el('section', { class: 'deck-board deck-columns', id: 'deck-board', 'aria-label': 'Your deck so far' }),
         el('aside', { class: 'sidebar', id: 'sidebar' })));
     renderSidebar();
@@ -567,7 +571,30 @@ function specialSplash(sp) {
         el('div', { class: 'splash-name' }, `${sp.icon} ${sp.name}`),
         el('div', { class: 'splash-desc' }, sp.description));
     stage.append(node);
+    if (sp.rarity === 'mythic' || sp.key === 'final') {
+        const r = node.getBoundingClientRect();
+        confetti(r.left + r.width / 2, r.top + r.height / 2, sp.key === 'final' ? 70 : 40);
+    }
     setTimeout(() => node.remove(), 1800);
+}
+
+/** Cards lean toward the pointer with a glossy shine (desktop only). */
+function attachTilt(node) {
+    if (matchMedia('(hover: none)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    node.addEventListener('pointermove', (e) => {
+        if (node.disabled) return;
+        const r = node.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width;
+        const py = (e.clientY - r.top) / r.height;
+        node.style.setProperty('--ry', `${(px - 0.5) * 14}deg`);
+        node.style.setProperty('--rx', `${(0.5 - py) * 12}deg`);
+        node.style.setProperty('--sx', `${px * 100}%`);
+        node.style.setProperty('--sy', `${py * 100}%`);
+    });
+    node.addEventListener('pointerleave', () => {
+        node.style.setProperty('--rx', '0deg');
+        node.style.setProperty('--ry', '0deg');
+    });
 }
 
 function rarityClass(card) {
@@ -578,7 +605,7 @@ const TONE_WORD = { good: 'Good', neutral: 'Fine', caution: 'Careful', bad: 'Too
 
 /** Labels under a card. Color = tone (green good, gray fine, yellow careful, red too many, blue info). */
 function cardBadges(card, chips) {
-    const badges = chips.slice(0, 4).map((chip) => el('span', {
+    const badges = chips.slice(0, 2).map((chip) => el('span', {
         class: `badge tone-${chip.tone || 'info'}`, 'data-tip': `${TONE_WORD[chip.tone] || 'Info'}: ${chip.tip || chip.label}`,
         title: chip.tip || chip.label, tabindex: '0' }, chip.label));
     const price = (SHOW_PRICES || S.server?.roundInfo?.special?.showPrices) ? formatPrice(card.price) : '';
@@ -634,14 +661,15 @@ function renderOffers(offers, round, mulliganed = false) {
                 el('span', { class: 'blind-type' }, (card.typeLine || card.type || '').split('—')[0].trim()),
                 el('span', { class: 'blind-mv' }, String(Math.floor(card.cmc || 0))), el('span', { class: 'blind-mv-label' }, 'mana value')) : null),
         el('div', { class: 'offer-meta' }, ...(blind ? [] : cardBadges(card, chips))),
-        el('span', { class: 'offer-key', 'aria-hidden': 'true' }, String(i + 1)), flip);
+        flip);
         if (draftLayout() === 'deck' && !blind) attachPreview(offerBtn, card);
+        attachTilt(offerBtn);
         return offerBtn;
     }));
     requestAnimationFrame(paintSelection);
     $('#stage-banner').innerHTML = special
         ? `<span class="special-banner rarity-${special.rarity}"><strong>${special.icon} ${escapeHtml(special.name)}</strong> · ${escapeHtml(special.description)}</span>`
-        : `<span>${isLandRound ? 'Choose a land for your mana base' : (s.themeRound && s.you.theme ? `Choose a card · ${escapeHtml(s.you.theme.name)} pick` : 'Choose a card for your deck')}</span>`;
+        : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span>🧭 ${escapeHtml(s.you.theme.name)}</span>` : ''));
     const banner = $('#tip-banner');
     if (tip) {
         banner.hidden = false;
@@ -682,12 +710,58 @@ function markPicked(index, auto, indexes = null) {
     }
 }
 
+/** The picked card(s) fly into the deck (sidebar on desktop, the bottom of the screen on phones). */
+function flyToDeck(indexes) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const target = (isPhone() ? null : $('#sidebar .side-stats')) || null;
+    const to = target ? target.getBoundingClientRect() : { left: innerWidth / 2 - 40, top: innerHeight + 40, width: 80, height: 10 };
+    const offers = [...document.querySelectorAll('#offers .offer')];
+    indexes.forEach((i, n) => {
+        const img = offers[i]?.querySelector('.face.front');
+        if (!img) return;
+        const from = img.getBoundingClientRect();
+        const ghost = el('img', { class: 'fly-ghost', src: img.src, alt: '' });
+        Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px` });
+        document.body.append(ghost);
+        const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+        const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+        ghost.animate([
+            { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 },
+            { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 60}px) scale(.7) rotate(-6deg)`, opacity: 1, offset: 0.45 },
+            { transform: `translate(${dx}px, ${dy}px) scale(.12) rotate(8deg)`, opacity: 0.2 },
+        ], { duration: 650, delay: 180 + n * 90, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' }).onfinish = () => {
+            ghost.remove();
+            target?.classList.remove('absorb');
+            void target?.offsetWidth;
+            target?.classList.add('absorb');
+        };
+    });
+}
+
+/** A small burst of confetti from a point (or the middle of the screen). */
+export function confetti(x = innerWidth / 2, y = innerHeight / 3, count = 46) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const colors = ['#f6d98a', '#e2b341', '#46c08a', '#4a90e2', '#ef5b5b', '#b58cf0'];
+    for (let i = 0; i < count; i++) {
+        const bit = el('i', { class: 'confetti-bit', style: { left: `${x}px`, top: `${y}px`, background: colors[i % colors.length] } });
+        document.body.append(bit);
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 90 + Math.random() * 220;
+        bit.animate([
+            { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
+            { transform: `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist - 80}px) rotate(${Math.random() * 540}deg)`, opacity: 1, offset: 0.6 },
+            { transform: `translate(${Math.cos(angle) * dist * 1.1}px, ${Math.sin(angle) * dist + 160}px) rotate(${Math.random() * 720}deg)`, opacity: 0 },
+        ], { duration: 1100 + Math.random() * 600, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' }).onfinish = () => bit.remove();
+    }
+}
+
 async function pickCard(index, round, index2 = null, indexes = null) {
     const s = S.server;
     if (s.phase !== 'drafting' || round !== s.round || S.pickingRound === round) return;
     if (serverNow() < s.roundStartedAt - 0.2) return;
     S.pickingRound = round;
     markPicked(index, false, indexes || index2);
+    flyToDeck([index, ...(indexes || (index2 !== null ? [index2] : []))]);
     if (index2 !== null) S.doubleArmed = false;
     try {
         const res = await draftApi.pick(S.draftId, S.playerId, round, index, index2, indexes);
@@ -717,20 +791,13 @@ function renderStageFoot() {
     const started = serverNow() >= s.roundStartedAt;
     const picked = !!s.picks?.[s.round];
     const waitingOn = s.players.filter((p) => !p.pickedThisRound && !p.isYou).map((p) => p.name);
-    if (!started) foot.textContent = s.round === 0 ? '' : 'Next pick…';
-    else if (picked && waitingOn.length) foot.textContent = `Waiting for ${waitingOn.join(', ')}…`;
-    else if (picked) foot.textContent = 'Next pick…';
-    else if (S.doubleArmed) foot.textContent = S.firstChoice >= 0 ? 'Now choose your second card' : 'Double Pick: choose two cards';
-    else if (isPhone()) foot.textContent = serverSelect() ? 'Tap a card to see it big. Your selected card is picked when time runs out.' : 'Tap a card to see it big.';
-    else if (selectMode()) {
-        const chosen = S.selectedRound === s.round ? s.offers?.[S.selectedIndex] : null;
-        foot.replaceChildren(...(chosen
-            ? [el('span', {}, s.roundInfo?.special?.hidden ? 'Card selected. ' : `${chosen.name} selected. `),
-                el('button', { class: 'btn btn-gold lock-btn', type: 'button', onclick: lockIn }, 'Lock in'),
-                el('span', { class: 'muted' }, ' or keep thinking: it\'s picked when time runs out.')]
-            : [el('span', {}, 'Click a card to select it, click again to lock in. When time runs out, your selected card is picked.')]));
-    } else if (matchMedia('(hover: none)').matches) foot.textContent = 'Swipe to compare, tap a card to pick it';
-    else foot.textContent = `Click a card or press 1–${s.offers?.length || 3}`;
+    // Only say something when it matters: who you're waiting on, Double Pick, or a Lock in button.
+    if (!started || (picked && !waitingOn.length)) foot.textContent = '';
+    else if (picked) foot.textContent = `Waiting for ${waitingOn.join(', ')}…`;
+    else if (S.doubleArmed) foot.textContent = S.firstChoice >= 0 ? 'Now choose your second card' : 'Choose two cards';
+    else if (selectMode() && !isPhone() && S.selectedRound === s.round && S.selectedIndex >= 0) {
+        foot.replaceChildren(el('button', { class: 'btn btn-gold lock-btn pop-in', type: 'button', onclick: lockIn }, 'Lock in'));
+    } else foot.textContent = '';
 }
 
 function countdownLineup() {
@@ -1279,6 +1346,7 @@ async function finishDeck() {
         S.server.deck = deck;
         S.editing = false;
         toast(deck.autoBuilt ? 'Time ran out: your deck was finished automatically.' : 'Deck saved!', deck.autoBuilt ? 'warn' : 'gold');
+        if (!deck.autoBuilt) confetti(innerWidth / 2, innerHeight / 3, 80);
         mountDone();
         poll();
     } catch (e) {
