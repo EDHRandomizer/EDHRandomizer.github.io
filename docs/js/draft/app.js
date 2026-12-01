@@ -160,13 +160,14 @@ function applyState(s) {
         const known = S.poolCards.get(round);
         if (card && (!known || known.name !== card.name)) S.poolCards.set(round, { ...card, round, autoPicked: pick.auto });
         else if (known && known.autoPicked !== pick.auto) S.poolCards.set(round, { ...known, autoPicked: pick.auto });
-        const second = pick.index2 != null ? S.offers.get(round)?.[pick.index2] : null;
-        if (second && S.poolCards.get(BONUS_ROUND + round)?.name !== second.name) {
-            S.poolCards.set(BONUS_ROUND + round, { ...second, round: BONUS_ROUND + round, bonus: true });
-        }
+        (pick.indexes || []).slice(1).forEach((idx, n) => {
+            const extra = S.offers.get(round)?.[idx];
+            const key = (n + 1) * BONUS_ROUND + round;
+            if (extra && S.poolCards.get(key)?.name !== extra.name) S.poolCards.set(key, { ...extra, round: key, bonus: true });
+        });
     }
     S.needPool = Object.entries(s.picks || {}).some(([r, p]) => (p.index >= 0 && !S.poolCards.has(Number(r)))
-        || (p.index2 != null && !S.poolCards.has(BONUS_ROUND + Number(r))));
+        || (p.indexes || []).slice(1).some((_, n) => !S.poolCards.has((n + 1) * BONUS_ROUND + Number(r))));
     if (s.players.length > 1) {
         startTable({ draftId: S.draftId, playerId: S.playerId, phase: () => S.server?.phase, onUpdate: refreshChips });
     }
@@ -205,7 +206,7 @@ function showError(title, message) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const ROLE_LABELS = Object.fromEntries(ESSENTIALS.map((e) => [e.key, e.label]));
-const spellProgress = () => Math.min(1, (S.server?.round ?? 0) / Math.max(1, S.server?.settings.spellRounds || 1));
+const spellProgress = () => Math.min(1, (S.server?.roundInfo?.spellIndex ?? S.server?.round ?? 0) / Math.max(1, S.server?.settings.spellRounds || 1));
 
 // ======================================================================
 // SHARED PANELS
@@ -371,7 +372,7 @@ function updateDraft(prev) {
     } else if (s.round !== S.renderedRound && !started && S.renderedRound < 0) {
         renderUpcoming();   // only before the first round; between rounds the last pick stays on screen
     }
-    if (pick && S.renderedRound === s.round) markPicked(pick.index, pick.auto, pick.index2);
+    if (pick && S.renderedRound === s.round) markPicked(pick.index, pick.auto, pick.indexes);
 
     if (!prev || String(currentPool().length) !== $('#sidebar')?.dataset.count) renderSidebar();
     renderStageFoot();
@@ -399,6 +400,14 @@ function renderPerkBar() {
         items.push(el('button', { class: 'perk-btn', id: 'mulligan-btn', type: 'button', disabled: !live || !s.you.rerollsLeft || !s.offers,
             title: "Swap all the cards you're offered for new ones", onclick: mulligan },
         '🔄 Mulligan', el('span', { class: 'perk-count' }, String(s.you.rerollsLeft))));
+    }
+    if (eff.takeAll) {
+        items.push(el('button', { class: 'perk-btn', id: 'greedy-btn', type: 'button', disabled: !live || !s.you.takeAllLeft || (s.offers?.length || 0) < 2,
+            title: 'Greedy: take every card you\'re offered this round', onclick: () => {
+                const all = (s.offers || []).map((_, i) => i);
+                pickCard(0, s.round, null, all.slice(1));
+            } },
+        '🤑 Take all', el('span', { class: 'perk-count' }, String(s.you.takeAllLeft))));
     }
     if (eff.doublePicks) {
         items.push(el('button', { class: `perk-btn ${S.doubleArmed ? 'armed' : ''}`, id: 'double-btn', type: 'button',
@@ -454,14 +463,33 @@ function chooseOffer(index, round) {
 
 function renderRoundInfo() {
     const s = S.server;
-    const spellRounds = s.settings.spellRounds;
-    const isLandRound = s.round >= spellRounds;
-    const n = isLandRound ? s.round - spellRounds + 1 : s.round + 1;
-    const total = isLandRound ? s.settings.landRounds : spellRounds;
-    $('#round-info').innerHTML = `
-        <span class="phase-chip ${isLandRound ? 'land' : ''}">${isLandRound ? 'Land pick' : 'Pick'}</span>
-        <strong>${n}</strong><span class="muted"> / ${total}</span>
-        <div class="progress" aria-hidden="true"><div style="width:${(100 * s.round) / s.totalRounds}%"></div></div>`;
+    const info = s.roundInfo || {};
+    let chip = '<span class="phase-chip">Pick</span>';
+    let count = `<strong>${info.pickNumber ?? s.round + 1}</strong><span class="muted"> / ${s.settings.spellRounds}</span>`;
+    if (info.kind === 'land') {
+        chip = '<span class="phase-chip land">Land pick</span>';
+        count = `<strong>${info.landNumber}</strong><span class="muted"> / ${s.settings.landRounds}</span>`;
+    } else if (info.kind === 'bonus') {
+        chip = '<span class="phase-chip bonus">Bonus pick</span>';
+        count = '';
+    }
+    const next = info.nextSpecial;
+    $('#round-info').innerHTML = `${chip}${count}
+        <div class="progress" aria-hidden="true"><div style="width:${(100 * s.round) / s.totalRounds}%"></div></div>
+        ${next ? `<span class="next-special" title="${escapeHtml(next.description)}">Next: ${next.icon} ${escapeHtml(next.name)}</span>` : ''}`;
+}
+
+/** Special rounds: a splash as they start (surprise rounds aren't announced, so they get a bigger one). */
+function specialSplash(sp) {
+    const stage = $('.stage');
+    if (!stage || !sp) return;
+    stage.querySelector('.special-splash')?.remove();
+    const node = el('div', { class: `special-splash ${sp.kind} rarity-${sp.rarity}`, role: 'status' },
+        el('div', { class: 'splash-eyebrow' }, sp.kind === 'surprise' ? 'Surprise bonus pick!' : 'Special round'),
+        el('div', { class: 'splash-name' }, `${sp.icon} ${sp.name}`),
+        el('div', { class: 'splash-desc' }, sp.description));
+    stage.append(node);
+    setTimeout(() => node.remove(), 1800);
 }
 
 function rarityClass(card) {
@@ -479,7 +507,7 @@ function cardBadges(card, chips) {
     const badges = chips.map((chip) => el('span', { class: `badge role role-${chip.key} ${chip.status}`, title: chipTitle(chip) }, chip.label));
     if ((card.synergy || 0) >= 0.2) badges.push(el('span', { class: 'badge synergy', title: 'EDHREC synergy with your commander' }, `+${Math.round(card.synergy * 100)}% synergy`));
     else if ((card.inclusionRate || 0) >= 0.25) badges.push(el('span', { class: 'badge staple', title: 'Share of decks with this commander that play it' }, `In ${Math.round(card.inclusionRate * 100)}% of decks`));
-    const price = SHOW_PRICES ? formatPrice(card.price) : '';
+    const price = (SHOW_PRICES || S.server?.roundInfo?.special?.showPrices) ? formatPrice(card.price) : '';
     if (price) badges.push(el('span', { class: `badge price ${Number(card.price) >= 10 ? 'pricey' : ''}` }, price));
     if (card.source === 'scryfall') badges.push(el('span', { class: 'badge wild', title: 'Popular card in your colors that isn\'t on your commander\'s EDHREC page' }, 'Wildcard'));
     return badges;
@@ -493,13 +521,19 @@ function renderOffers(offers, round, mulliganed = false) {
     const pool = currentPool();
     const progress = spellProgress();
     const isLandRound = s.roundKind === 'land';
-    const tip = isLandRound ? null : pickTip({ pool, offers, targets: s.you.targets, round, spellRounds: s.settings.spellRounds,
-        commanderName: s.you.commander.name.split(',')[0] });
+    const special = s.roundInfo?.special || null;
+    const blind = !!special?.hidden;
+    const tip = isLandRound || special ? null : pickTip({ pool, offers, targets: s.you.targets, round: s.roundInfo?.spellIndex ?? round,
+        spellRounds: s.settings.spellRounds, commanderName: s.you.commander.name.split(',')[0] });
     const host = $('#offers');
     host.classList.remove('waiting');
+    host.classList.toggle('blind', blind);
+    $('.stage')?.setAttribute('data-special', special?.key || '');
+    if (special?.kind === 'surprise' && !mulliganed) specialSplash(special);   // themed rounds were announced a pick ahead
     host.classList.toggle('mulliganed', mulliganed);
     host.classList.toggle('choosing-two', S.doubleArmed);
-    host.classList.toggle('four-up', offers.length >= 4);
+    host.classList.toggle('four-up', offers.length === 4);
+    host.classList.toggle('five-up', offers.length >= 5);
     host.dataset.autoNotified = '';
     host.replaceChildren(...offers.map((card, i) => {
         const chips = isLandRound ? [] : offerChips(card, pool, s.you.targets, progress);
@@ -509,19 +543,25 @@ function renderOffers(offers, round, mulliganed = false) {
         }, '⟲') : null;
         const offerBtn = el('button', {
             class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
-            'aria-label': `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? ', suggested' : ''}`,
+            'aria-label': blind ? `Pick face-down card ${i + 1}: ${card.type}, mana value ${Math.floor(card.cmc || 0)}`
+                : `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? ', suggested' : ''}`,
             onclick: () => chooseOffer(i, round),
         },
         tip?.index === i ? el('span', { class: 'suggest-ribbon' }, tip.kind === 'curve' ? 'Cheaper' : 'Suggested') : null,
         el('div', { class: 'offer-card' },
-            el('img', { class: 'face front', src: card.image, alt: card.name, draggable: 'false' }),
-            card.imageBack ? el('img', { class: 'face back', src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null),
-        el('div', { class: 'offer-meta' }, ...cardBadges(card, chips)),
+            el('img', { class: 'face front', src: card.image, alt: blind ? '' : card.name, draggable: 'false' }),
+            card.imageBack ? el('img', { class: 'face back', src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null,
+            blind ? el('div', { class: 'blind-face', 'aria-hidden': 'true' },
+                el('span', { class: 'blind-type' }, (card.typeLine || card.type || '').split('—')[0].trim()),
+                el('span', { class: 'blind-mv' }, String(Math.floor(card.cmc || 0))), el('span', { class: 'blind-mv-label' }, 'mana value')) : null),
+        el('div', { class: 'offer-meta' }, ...(blind ? [] : cardBadges(card, chips))),
         el('span', { class: 'offer-key', 'aria-hidden': 'true' }, String(i + 1)), flip);
-        if (draftLayout() === 'deck') attachPreview(offerBtn, card);
+        if (draftLayout() === 'deck' && !blind) attachPreview(offerBtn, card);
         return offerBtn;
     }));
-    $('#stage-banner').innerHTML = `<span>${isLandRound ? 'Choose a land for your mana base' : (s.themeRound && s.you.theme ? `Choose a card · ${escapeHtml(s.you.theme.name)} pick` : 'Choose a card for your deck')}</span>`;
+    $('#stage-banner').innerHTML = special
+        ? `<span class="special-banner rarity-${special.rarity}"><strong>${special.icon} ${escapeHtml(special.name)}</strong> · ${escapeHtml(special.description)}</span>`
+        : `<span>${isLandRound ? 'Choose a land for your mana base' : (s.themeRound && s.you.theme ? `Choose a card · ${escapeHtml(s.you.theme.name)} pick` : 'Choose a card for your deck')}</span>`;
     const banner = $('#tip-banner');
     if (tip) {
         banner.hidden = false;
@@ -530,7 +570,7 @@ function renderOffers(offers, round, mulliganed = false) {
     } else {
         banner.hidden = true;
     }
-    if (round === s.settings.spellRounds && s.settings.landRounds) {
+    if (s.roundInfo?.kind === 'land' && s.roundInfo.landNumber === 1) {
         toast('Land rounds! Pick nonbasic lands for your mana base.', 'gold', 4000);
     }
 }
@@ -543,10 +583,12 @@ function renderUpcoming() {
     if (s.round === 0) $('#stage-banner').innerHTML = '<span>The draft is about to begin</span>';
 }
 
-function markPicked(index, auto, index2 = null) {
+function markPicked(index, auto, indexes = null) {
+    const taken_ = new Set([index, ...(Array.isArray(indexes) ? indexes : indexes != null ? [indexes] : [])]);
+    $('#offers')?.classList.remove('blind');     // Blind Pick: reveal once you've chosen
     const offers = [...document.querySelectorAll('#offers .offer')];
     offers.forEach((o, i) => {
-        const taken = i === index || i === index2;
+        const taken = taken_.has(i);
         o.disabled = true;
         o.classList.remove('chosen');
         o.classList.toggle('picked', taken);
@@ -560,15 +602,15 @@ function markPicked(index, auto, index2 = null) {
     }
 }
 
-async function pickCard(index, round, index2 = null) {
+async function pickCard(index, round, index2 = null, indexes = null) {
     const s = S.server;
     if (s.phase !== 'drafting' || round !== s.round || S.pickingRound === round) return;
     if (serverNow() < s.roundStartedAt - 0.2) return;
     S.pickingRound = round;
-    markPicked(index, false, index2);
+    markPicked(index, false, indexes || index2);
     if (index2 !== null) S.doubleArmed = false;
     try {
-        const res = await draftApi.pick(S.draftId, S.playerId, round, index, index2);
+        const res = await draftApi.pick(S.draftId, S.playerId, round, index, index2, indexes);
         if (res.pickAccepted === false) toast('Your pick arrived too late. A card was picked for you.', 'warn');
         applyState(res);
         renderSidebar(true);
@@ -646,7 +688,7 @@ function tickTimer() {
     }
     const fill = $('#timer-fill');
     if (fill && s.deadline) {
-        const total = s.settings.pickSeconds;
+        const total = s.roundSeconds || s.settings.pickSeconds;
         const left = Math.max(0, s.deadline - now);
         fill.style.transform = `scaleX(${startIn > 0 ? 1 : left / total})`;
         if (S.doubleArmed && S.firstChoice >= 0 && left < 0.8 && startIn <= 0) pickCard(S.firstChoice, s.round);
@@ -659,7 +701,9 @@ function tickTimer() {
         const text = startIn > 0 ? `${total}s` : `${Math.ceil(left)}s`;
         const tt = $('#timer-text');
         if (tt.textContent !== text) tt.textContent = text;
-        const title = `${s.picks?.[s.round] ? '✓' : `⏳ ${text}`} · Pick ${s.round + 1}/${s.totalRounds} · Arena Draft`;
+        const info = s.roundInfo || {};
+        const label = info.kind === 'bonus' ? 'Bonus pick' : info.kind === 'land' ? `Land ${info.landNumber}/${s.settings.landRounds}` : `Pick ${info.pickNumber}/${s.settings.spellRounds}`;
+        const title = `${s.picks?.[s.round] ? '✓' : `⏳ ${text}`} · ${label} · Arena Draft`;
         if (document.title !== title) document.title = title;
     }
     requestAnimationFrame(tickTimer);

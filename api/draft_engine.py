@@ -43,6 +43,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from api import special_rounds
 from api.card_roles import ESSENTIALS, compute_targets, essential_counts, roles_for
 
 DRAFT_TTL = 48 * 60 * 60          # draft data lives 48h
@@ -56,10 +57,10 @@ PREP_SECONDS = 30                 # archetype choice window, the same for everyo
 PREP_GRACE_SECONDS = 2.0
 PREP_BUILD_GRACE_SECONDS = 15.0   # an archetype pool still loading at the deadline gets this much longer
 ARCHETYPE_ROUNDS = 20             # picks that come from the chosen archetype
-MAX_ARCHETYPES = 8                # archetypes offered to choose from
+MAX_ARCHETYPES = 3                # archetypes offered to choose from (the most-played ones)
 MIN_ARCHETYPE_DECKS = 5           # ignore archetypes with fewer decks than this
 MAX_EXTRA_OPTIONS = 2             # cards per offer can grow to at most optionsPerRound + 2
-BONUS_ROUND = 1000                # the second card of a double pick is stored as round BONUS_ROUND + r
+BONUS_ROUND = 1000                # extra cards from one offer (Double Pick, Greedy) are stored as round n*BONUS_ROUND + r
 
 DEFAULT_SETTINGS = {
     'deckSize': 60,
@@ -72,6 +73,7 @@ DEFAULT_SETTINGS = {
     'bracket': 2,
     'includeGameChangers': False,
     'adaptive': True,          # re-rank offers with Recommander after each pick
+    'specialRounds': True,     # themed + surprise rounds (api/special_rounds.py)
 }
 
 SETTING_LIMITS = {
@@ -150,7 +152,7 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if 'bracket' in raw:
         b = raw['bracket']
         settings['bracket'] = b if b in ('any', 1, 2, 3, 4, 5) else (int(b) if str(b).isdigit() and 1 <= int(b) <= 5 else 'any')
-    for flag in ('includeGameChangers', 'adaptive'):
+    for flag in ('includeGameChangers', 'adaptive', 'specialRounds'):
         if flag in raw:
             settings[flag] = bool(raw[flag])
     return settings
@@ -158,13 +160,13 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 def draft_effects(perks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
     """Combined drafting-perk effects for one player."""
-    eff = {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0}
+    eff = {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0, 'takeAll': 0}
     for perk in perks or []:
         e = (perk or {}).get('effects') or {}
         if e.get('archetype'):
             eff['archetype'] = True
             eff['archetypeRounds'] = max(eff['archetypeRounds'], int(e.get('archetypeRounds') or ARCHETYPE_ROUNDS))
-        for key in ('extraOptions', 'rerolls', 'doublePicks'):
+        for key in ('extraOptions', 'rerolls', 'doublePicks', 'takeAll'):
             try:
                 eff[key] += max(0, int(e.get(key) or 0))
             except (TypeError, ValueError):
@@ -925,7 +927,9 @@ class DraftEngine:
         with ThreadPoolExecutor(max_workers=min(4, len(players))) as ex:
             results = list(ex.map(build, players))
 
-        total_rounds = settings['spellRounds'] + settings['landRounds']
+        # Special rounds are rolled once for the whole table, so everyone gets them at the same time.
+        schedule = special_rounds.build_schedule(settings, random.Random(f'{seed}:schedule'))
+        total_rounds = len(schedule)
         now = self.clock()
         meta_players = []
         for p, res in zip(players, results):
@@ -947,7 +951,7 @@ class DraftEngine:
         meta = {
             'id': draft_id, 'sessionCode': session_code, 'seed': seed,
             'settings': settings, 'players': meta_players,
-            'phase': 'prep' if prep else 'drafting', 'round': 0, 'totalRounds': total_rounds,
+            'phase': 'prep' if prep else 'drafting', 'round': 0, 'totalRounds': total_rounds, 'schedule': schedule,
             'prepDeadline': now + PREP_SECONDS if prep else None,
             'roundStartedAt': now + settings['startDelaySeconds'] + (PREP_SECONDS if prep else 0),
             'createdAt': now, 'buildStartedAt': None, 'buildDeadline': None,
@@ -1034,8 +1038,39 @@ class DraftEngine:
         return meta
 
     # ---------- offers ----------
+    @staticmethod
+    def _schedule(meta: Dict[str, Any]) -> List[Dict[str, Any]]:
+        return meta.get('schedule') or special_rounds.default_schedule(meta['settings'])
+
+    def _entry(self, meta: Dict[str, Any], r: int) -> Dict[str, Any]:
+        sched = self._schedule(meta)
+        return sched[r] if 0 <= r < len(sched) else {'kind': 'land'}
+
     def round_kind(self, meta: Dict[str, Any], r: int) -> str:
-        return 'spell' if r < meta['settings']['spellRounds'] else 'land'
+        return 'land' if self._entry(meta, r)['kind'] == 'land' else 'spell'
+
+    def round_info(self, meta: Dict[str, Any], r: int) -> Dict[str, Any]:
+        """Where round r sits in the draft: card pick n of N, land pick, or a bonus (surprise) pick."""
+        sched = self._schedule(meta)
+        before = sched[:r]
+        entry = self._entry(meta, r)
+        info = {'kind': entry['kind'], 'special': special_rounds.describe(entry),
+                'spellIndex': sum(1 for e in before if e['kind'] == 'spell'),
+                'spellRounds': meta['settings']['spellRounds'], 'landRounds': meta['settings']['landRounds']}
+        if entry['kind'] == 'land':
+            info['landNumber'] = sum(1 for e in before if e['kind'] == 'land') + 1
+        elif entry['kind'] == 'spell':
+            info['pickNumber'] = info['spellIndex'] + 1
+        nxt = sched[r + 1] if r + 1 < len(sched) else None
+        # Themed rounds are announced one pick ahead; surprises are not.
+        info['nextSpecial'] = special_rounds.describe(nxt) if nxt and nxt['kind'] == 'spell' else None
+        return info
+
+    def round_seconds(self, meta: Dict[str, Any], r: int) -> int:
+        secs = meta['settings']['pickSeconds']
+        if secs and self._entry(meta, r).get('special') == 'speed':
+            return special_rounds.SPEED_SECONDS
+        return secs
 
     def _generate(self, meta: Dict[str, Any], player_id: str, r: int, history: Dict[str, str],
                   salt: str = '') -> List[Dict[str, Any]]:
@@ -1052,10 +1087,25 @@ class DraftEngine:
         recs = json.loads(recs_raw) if recs_raw else None
         rng = random.Random(f'{meta["seed"]}:{player_id}:{r}{salt}')
         k = me.get('options') or meta['settings']['optionsPerRound']
-        if self.round_kind(meta, r) == 'land':
+        entry = self._entry(meta, r)
+        if entry['kind'] == 'land':
             return generate_offer(pool.get('lands', []), used, {}, None, recs, k, rng)
+        if entry.get('special'):
+            k = special_rounds.options_for(entry, k)
+            cands = special_rounds.candidates(entry, pool, (me.get('commander') or {}).get('colorIdentity') or [], used)
+            if cands is not None:
+                if entry['special'] in ('budget', 'essentials', 'mana_value'):
+                    offer = generate_offer(cands, used, offered_types, None, recs, k, rng)
+                else:
+                    offer = rng.sample(cands, min(k, len(cands)))
+                if len(offer) < k:      # not enough special cards: fill with ordinary ones
+                    fill_from = pool.get('lands', []) if entry['special'] == 'premium_lands' else pool.get('spells', [])
+                    offer += generate_offer(fill_from, used | {c['name'] for c in offer}, offered_types,
+                                            pool.get('typeWeights'), recs, k - len(offer), rng)
+                return offer
         offer: List[Dict[str, Any]] = []
-        if r < (me.get('themeRounds') or 0):
+        if entry['kind'] == 'spell' and not entry.get('special') and \
+                self.round_info(meta, r)['spellIndex'] < (me.get('themeRounds') or 0):
             theme = json.loads(self.store.get(self._k_theme(meta['id'], player_id)) or 'null')
             if theme:
                 offer = generate_offer(theme.get('spells', []), used, offered_types,
@@ -1166,7 +1216,7 @@ class DraftEngine:
 
     # ---------- round logic ----------
     def _deadline(self, meta: Dict[str, Any]) -> Optional[float]:
-        secs = meta['settings']['pickSeconds']
+        secs = self.round_seconds(meta, meta['round'])
         return meta['roundStartedAt'] + secs if secs else None
 
     def _picked_flags(self, meta: Dict[str, Any], r: int) -> List[bool]:
@@ -1239,12 +1289,12 @@ class DraftEngine:
 
     # ---------- reads ----------
     def _picks(self, draft_id: str, player_id: str) -> Dict[int, Dict[str, Any]]:
-        """round -> {index, index2 (double pick or None), auto}. Stored as "i", "i:auto" or "i,j"."""
+        """round -> {index, index2, indexes, auto}. Stored as "i", "i:auto" or "i,j[,k...]" (Double Pick / Greedy)."""
         out = {}
         for r, v in self.store.hgetall(self._k_picks(draft_id, player_id)).items():
             body, _, flag = v.partition(':')
-            first, _, second = body.partition(',')
-            out[int(r)] = {'index': int(first), 'index2': int(second) if second else None, 'auto': flag == 'auto'}
+            idx = [int(x) for x in body.split(',')]
+            out[int(r)] = {'index': idx[0], 'index2': idx[1] if len(idx) > 1 else None, 'indexes': idx, 'auto': flag == 'auto'}
         return out
 
     def _picked_cards(self, draft_id: str, player_id: str) -> Dict[int, Dict[str, Any]]:
@@ -1254,10 +1304,10 @@ class DraftEngine:
         cards = {}
         for r, pick in picks.items():
             row = json.loads(offers.get(str(r), '[]'))
-            if 0 <= pick['index'] < len(row):
-                cards[r] = dict(row[pick['index']], round=r, autoPicked=pick['auto'])
-            if pick['index2'] is not None and 0 <= pick['index2'] < len(row):
-                cards[BONUS_ROUND + r] = dict(row[pick['index2']], round=BONUS_ROUND + r, autoPicked=False, bonus=True)
+            for n, i in enumerate(pick['indexes']):
+                if 0 <= i < len(row):
+                    key = n * BONUS_ROUND + r
+                    cards[key] = dict(row[i], round=key, autoPicked=pick['auto'] and n == 0, **({'bonus': True} if n else {}))
         return cards
 
     @staticmethod
@@ -1325,6 +1375,8 @@ class DraftEngine:
             'draftId': draft_id, 'serverNow': now, 'phase': phase,
             'settings': meta['settings'], 'round': r, 'totalRounds': meta['totalRounds'],
             'roundKind': self.round_kind(meta, r) if drafting else None,
+            'roundInfo': self.round_info(meta, r) if drafting else None,
+            'roundSeconds': self.round_seconds(meta, r) if drafting else None,
             'roundStartedAt': meta['roundStartedAt'] if drafting else None,
             'deadline': self._deadline(meta) if drafting else None,
             'buildDeadline': meta.get('buildDeadline') if phase == 'building' else None,
@@ -1350,7 +1402,8 @@ class DraftEngine:
                             'options': me.get('options') or meta['settings']['optionsPerRound'],
                             'theme': me.get('theme'), 'themeRounds': me.get('themeRounds') or 0,
                             'rerollsLeft': max(0, eff.get('rerolls', 0) - self._uses(draft_id, me['id'], 'reroll', eff.get('rerolls', 0))),
-                            'doublePicksLeft': max(0, eff.get('doublePicks', 0) - self._uses(draft_id, me['id'], 'double', eff.get('doublePicks', 0)))}
+                            'doublePicksLeft': max(0, eff.get('doublePicks', 0) - self._uses(draft_id, me['id'], 'double', eff.get('doublePicks', 0))),
+                            'takeAllLeft': max(0, eff.get('takeAll', 0) - self._uses(draft_id, me['id'], 'greedy', eff.get('takeAll', 0)))}
             if prepping:
                 state['you']['archetypes'] = me.get('archetypes') or []
                 state['you']['prep'] = prep_states.get(me['id'])
@@ -1360,7 +1413,8 @@ class DraftEngine:
                 offers = self.ensure_offers(meta, me['id'], r)   # generated during the gap, revealed at start
                 if now >= meta['roundStartedAt'] - 0.3:
                     state['offers'] = offers
-                    state['themeRound'] = r < (me.get('themeRounds') or 0)
+                    info = state['roundInfo']
+                    state['themeRound'] = info['kind'] == 'spell' and not info['special'] and info['spellIndex'] < (me.get('themeRounds') or 0)
                     if eff.get('rerolls'):
                         state['rerollsThisRound'] = int(self.store.hget(self._k_perkuse(draft_id, me['id']), f'rr{r}') or 0)
             if include_pool or phase in ('building', 'complete'):
@@ -1375,8 +1429,8 @@ class DraftEngine:
 
     # ---------- writes ----------
     def submit_pick(self, draft_id: str, player_id: str, round_idx: int, index: int,
-                    index2: Optional[int] = None) -> Dict[str, Any]:
-        """Pick a card. With the Double Pick perk, `index2` takes a second card from the same offer."""
+                    index2: Optional[int] = None, indexes: Optional[List[int]] = None) -> Dict[str, Any]:
+        """Pick a card. Double Pick takes two (`index2`); Greedy takes the whole offer (`indexes`)."""
         meta = self._maybe_advance(self._load_meta(draft_id))
         me = self._player(meta, player_id)
         if not me:
@@ -1394,19 +1448,28 @@ class DraftEngine:
         offers = self.ensure_offers(meta, player_id, round_idx)
         if not (0 <= index < len(offers)):
             raise DraftError('Invalid card choice')
-        value, slot = str(index), None
-        if index2 is not None and int(index2) >= 0:
-            index2 = int(index2)
-            if index2 == index or not (0 <= index2 < len(offers)):
-                raise DraftError('Choose two different cards')
+        extra = [int(index2)] if index2 is not None and int(index2) >= 0 else []
+        extra += [int(i) for i in (indexes or [])]
+        chosen = [index] + extra
+        value, slot, kind = str(index), None, None
+        if extra:
+            if len(set(chosen)) != len(chosen) or not all(0 <= i < len(offers) for i in chosen):
+                raise DraftError('Choose different cards from this offer')
+            eff = me.get('effects') or {}
+            if len(chosen) == 2 and eff.get('doublePicks'):
+                kind, allowed = 'double', eff['doublePicks']
+            elif len(chosen) == len(offers):
+                kind, allowed = 'greedy', eff.get('takeAll', 0)
+            else:
+                raise DraftError('You can only take two cards with Double Pick, or all of them with Greedy')
             if self.store.hget(self._k_picks(draft_id, player_id), str(round_idx)) is None:
-                slot = self._use_slot(draft_id, player_id, 'double', (me.get('effects') or {}).get('doublePicks', 0))
+                slot = self._use_slot(draft_id, player_id, kind, allowed)
                 if slot is None:
-                    raise DraftError('No double picks left', 409)
-                value = f'{index},{index2}'
+                    raise DraftError('No double picks left' if kind == 'double' else 'Greedy is used up', 409)
+                value = ','.join(map(str, chosen))
         accepted = self.store.hsetnx(self._k_picks(draft_id, player_id), str(round_idx), value)
         if not accepted and slot is not None:
-            self._release_slot(draft_id, player_id, 'double', slot)
+            self._release_slot(draft_id, player_id, kind, slot)
         self.store.expire(self._k_picks(draft_id, player_id), DRAFT_TTL)
         if accepted and round_idx + 1 < meta['totalRounds']:
             self.refresh_recs(meta, player_id)

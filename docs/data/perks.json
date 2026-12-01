@@ -190,24 +190,6 @@
       ]
     },
     {
-      "type": "draft_extra_option",
-      "name": "Draft: Fourth Option",
-      "perks": [
-        {
-          "id": "fourth_option",
-          "name": "Fourth Option",
-          "rarity": "uncommon",
-          "perkPhase": "drafting",
-          "type": "draft_extra_option",
-          "icon": "🃏",
-          "effects": {
-            "extraOptions": 1
-          },
-          "description": "See 4 cards instead of 3 on every pick."
-        }
-      ]
-    },
-    {
       "type": "draft_reroll",
       "name": "Draft: Mulligan",
       "perks": [
@@ -244,26 +226,32 @@
         {
           "id": "double_pick_1",
           "name": "Double Pick",
-          "rarity": "rare",
+          "rarity": "common",
           "perkPhase": "drafting",
           "type": "draft_double_pick",
           "icon": "✌️",
           "effects": {
             "doublePicks": 1
           },
-          "description": "Once per draft, take two of the cards you are offered."
-        },
+          "description": "Once per draft, take 2 of the cards you're offered."
+        }
+      ]
+    },
+    {
+      "type": "draft_take_all",
+      "name": "Draft: Greedy",
+      "perks": [
         {
-          "id": "double_pick_3",
+          "id": "greedy",
           "name": "Greedy",
-          "rarity": "mythic",
+          "rarity": "uncommon",
           "perkPhase": "drafting",
-          "type": "draft_double_pick",
+          "type": "draft_take_all",
           "icon": "💰",
           "effects": {
-            "doublePicks": 3
+            "takeAll": 1
           },
-          "description": "Three times per draft, take two of the cards you are offered."
+          "description": "Once per draft, take every card you're offered."
         }
       ]
     }

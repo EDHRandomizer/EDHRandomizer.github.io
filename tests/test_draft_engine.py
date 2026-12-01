@@ -68,7 +68,8 @@ class FakeRecs:
         return found, []
 
 
-SMALL = {'spellRounds': 5, 'landRounds': 2, 'pickSeconds': 30, 'buildSeconds': 60, 'startDelaySeconds': 5, 'deckSize': 40}
+SMALL = {'spellRounds': 5, 'landRounds': 2, 'pickSeconds': 30, 'buildSeconds': 60, 'startDelaySeconds': 5, 'deckSize': 40,
+         'specialRounds': False}
 
 
 @pytest.fixture
@@ -156,7 +157,7 @@ def test_timeout_autopicks_the_highest_inclusion_card(setup):
     s = engine.get_state(d, 'p1')
     assert s['round'] == 1 and s['picks']['0']['auto'] is True
     assert s['picks']['0']['index'] == max(range(len(offers)), key=lambda i: offers[i]['inclusionRate'])
-    assert engine.get_state(d, 'p0')['picks']['0'] == {'index': 0, 'index2': None, 'auto': False}
+    assert engine.get_state(d, 'p0')['picks']['0'] == {'index': 0, 'index2': None, 'indexes': [0], 'auto': False}
 
 
 def test_best_offer_index_breaks_ties_on_synergy():
@@ -169,7 +170,7 @@ def test_pick_inside_grace_period_is_accepted(setup):
     d = start(engine, clock, n=1)
     clock.advance(30 + PICK_GRACE_SECONDS / 2)
     s = engine.submit_pick(d, 'p0', 0, 2)
-    assert s['pickAccepted'] and s['picks']['0'] == {'index': 2, 'index2': None, 'auto': False}
+    assert s['pickAccepted'] and s['picks']['0'] == {'index': 2, 'index2': None, 'indexes': [2], 'auto': False}
 
 
 def test_long_absence_autopicks_every_round_then_auto_builds(setup):
@@ -637,8 +638,8 @@ def perk_players(*perk_lists):
 
 def test_draft_effects_combine_and_cap_extra_options():
     eff = draft_effects([FOURTH, FOURTH, FOURTH, MULLIGAN, DOUBLE, ARCHETYPE, {'id': 'x', 'effects': {'distributionShift': -50}}])
-    assert eff == {'archetype': True, 'archetypeRounds': 20, 'extraOptions': 2, 'rerolls': 2, 'doublePicks': 1}
-    assert draft_effects(None) == {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0}
+    assert eff == {'archetype': True, 'archetypeRounds': 20, 'extraOptions': 2, 'rerolls': 2, 'doublePicks': 1, 'takeAll': 0}
+    assert draft_effects(None) == {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0, 'takeAll': 0}
 
 
 def test_archetypes_come_from_taglinks_by_popularity():
@@ -646,7 +647,7 @@ def test_archetypes_come_from_taglinks_by_popularity():
             {'slug': 'rare', 'value': 'Rare', 'count': 2}] + [{'slug': f't{i}', 'value': f'T{i}', 'count': 10 + i} for i in range(10)]
     out = archetypes_from_taglinks(tags)
     assert out[0] == {'slug': 'goblins', 'name': 'Goblins', 'count': 900}
-    assert len(out) == 8 and all(a['slug'] != 'rare' for a in out)
+    assert len(out) == 3 and all(a['slug'] != 'rare' for a in out)
 
 
 def test_without_archetype_perk_there_is_no_prep_phase(perk_setup):
@@ -807,7 +808,7 @@ def test_double_pick_takes_two_cards_once(perk_setup):
     with pytest.raises(DraftError):
         engine.submit_pick(d, 'p0', 0, 1, index2=1)    # same card twice
     s = engine.submit_pick(d, 'p0', 0, 0, index2=2)
-    assert s['picks']['0'] == {'index': 0, 'index2': 2, 'auto': False} and s['you']['doublePicksLeft'] == 0
+    assert s['picks']['0'] == {'index': 0, 'index2': 2, 'indexes': [0, 2], 'auto': False} and s['you']['doublePicksLeft'] == 0
     pool = engine.get_state(d, 'p0', include_pool=True)['pool']
     assert [c['name'] for c in pool] == [offers[0]['name'], offers[2]['name']]
     assert pool[1]['round'] == BONUS_ROUND and pool[1]['bonus']

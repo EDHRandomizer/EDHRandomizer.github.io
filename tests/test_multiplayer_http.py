@@ -14,7 +14,8 @@ import pytest
 
 from api import draft_engine
 
-FAST = {'spellRounds': 6, 'landRounds': 2, 'pickSeconds': 0, 'buildSeconds': 0, 'startDelaySeconds': 0, 'deckSize': 40}
+FAST = {'spellRounds': 6, 'landRounds': 2, 'pickSeconds': 0, 'buildSeconds': 0, 'startDelaySeconds': 0, 'deckSize': 40,
+        'specialRounds': False}
 
 
 def lobby(api, n, draft=None):
@@ -187,7 +188,7 @@ def test_stale_and_duplicate_picks_never_corrupt_state(api):
     wait_round(api, d, ids[0], 1)
     assert api.pick(d, ids[0], 0, 0)[0] == 409                          # stale tab replays old round
     _, s = api.state(d, ids[0])
-    assert s['picks']['0'] == {'index': 1, 'index2': None, 'auto': False}
+    assert s['picks']['0'] == {'index': 1, 'index2': None, 'indexes': [1], 'auto': False}
 
 
 def test_two_tabs_for_one_player_store_exactly_one_pick(api):

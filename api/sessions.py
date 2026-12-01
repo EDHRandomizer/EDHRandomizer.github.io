@@ -5,13 +5,13 @@ A session is the multiplayer lobby: players join, the host rolls commander perks
 everyone picks and locks a commander, then the Arena Draft starts (api/draft.py).
 
 Routes (JSON):
-  POST /api/sessions/create            {playerName, perksCount, avatarMode, draftSettings}
+  POST /api/sessions/create            {playerName, perksCount, draftSettings}
   POST /api/sessions/join              {sessionCode, playerName}
   POST /api/sessions/rejoin            {sessionCode, playerId}
   POST /api/sessions/update-name       {sessionCode, playerId, playerName}
   POST /api/sessions/roll-perks        {sessionCode, playerId}            host only
   POST /api/sessions/mark-perks-seen   {sessionCode, playerId}
-  POST /api/sessions/update-settings   {sessionCode, playerId, perksCount, avatarMode, draft}   host only, in the lobby
+  POST /api/sessions/update-settings   {sessionCode, playerId, perksCount, draft}   host only, in the lobby
   POST /api/sessions/generate-commanders {sessionCode, playerId, colors}   server rolls this player's choices once
   POST /api/sessions/lock-commander    {sessionCode, playerId, index}   (or legacy commanderUrl + commanderData)
   POST /api/sessions/force-advance     {sessionCode, playerId}            host only
@@ -232,7 +232,6 @@ def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
         'state': 'waiting',          # waiting -> selecting -> complete (all locked) -> drafting
         'settings': {
             'perksCount': perks_count,
-            'avatarMode': bool(data.get('avatarMode', False)),
             'draft': normalized_draft_settings(data.get('draftSettings')),
         },
         'players': [host],
@@ -305,8 +304,6 @@ def op_update_settings(data: Dict[str, Any]) -> Dict[str, Any]:
                 settings['perksCount'] = max(0, min(MAX_PERKS, int(data['perksCount'])))
             except (TypeError, ValueError):
                 raise SessionError(400, 'Invalid perks count')
-        if 'avatarMode' in data:
-            settings['avatarMode'] = bool(data['avatarMode'])
         if isinstance(data.get('draft'), dict):
             merged = dict(settings.get('draft') or {})
             merged.update(data['draft'])
@@ -395,7 +392,6 @@ def op_generate_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
     taken = {(p.get('commanderData') or {}).get('name') for p in session['players'] if p.get('commanderLocked')}
     try:
         commanders = generate_commanders(get_engine().source, player.get('perks') or [], data.get('colors'),
-                                         avatar_mode=bool((session.get('settings') or {}).get('avatarMode')),
                                          exclude={t for t in taken if t})
     except ValueError as e:
         raise SessionError(400, str(e))

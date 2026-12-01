@@ -13,7 +13,7 @@ const NAME_KEY = 'edh_draft_name';
 const LAST_GAME_KEY = 'edh_last_game';
 
 const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 10, buildSeconds: 60, bracket: 2,
-    includeGameChangers: false, adaptive: true };
+    includeGameChangers: false, adaptive: true, specialRounds: true };
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
 const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;
 
@@ -161,7 +161,7 @@ async function createGame() {
     btn.disabled = true;
     btn.textContent = 'Creating…';
     try {
-        const res = await sessionApi.create(nameValue() || 'Player 1', { perksCount: 3, avatarMode: false, draft: DRAFT_DEFAULTS });
+        const res = await sessionApi.create(nameValue() || 'Player 1', { perksCount: 3, draft: DRAFT_DEFAULTS });
         L.code = res.sessionCode;
         L.playerId = res.playerId;
         rememberSeat(L.code, L.playerId);
@@ -421,7 +421,7 @@ async function startGame() {
 // ---------- settings ----------
 function currentSettings() {
     const st = L.session.settings || {};
-    return { perksCount: st.perksCount ?? 3, avatarMode: !!st.avatarMode, draft: { ...DRAFT_DEFAULTS, ...(st.draft || {}) } };
+    return { perksCount: st.perksCount ?? 3, draft: { ...DRAFT_DEFAULTS, ...(st.draft || {}) } };
 }
 
 function field(label, control, hint) {
@@ -441,7 +441,7 @@ function renderSettings() {
     const grid = $('#settings-grid');
     if (!grid) return;
     const host = isHost();
-    const { perksCount, avatarMode, draft } = currentSettings();
+    const { perksCount, draft } = currentSettings();
     const ro = !host;
     $('#settings-owner').textContent = host ? 'You\'re the host' : 'Set by the host';
     grid.dataset.host = String(host);
@@ -455,8 +455,8 @@ function renderSettings() {
         field('Deck building', select('set-build', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], draft.buildSeconds, ro)),
         el('div', { class: 'toggles' },
             toggle('set-adaptive', 'Offers adapt to your picks', draft.adaptive !== false, ro, 'Uses Recommander to lean later offers toward what you\'ve drafted'),
-            toggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro, 'Includes the official Game Changers list (and Sol Ring)'),
-            toggle('set-avatar', 'Avatar commanders only', avatarMode, ro, 'Commanders from the Avatar: The Last Airbender sets')));
+            toggle('set-special', 'Special rounds', draft.specialRounds !== false, ro, 'Themed rounds ($$$, Blind Pick, Speed…) and surprise bonus picks, the same for the whole table'),
+            toggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro, 'Includes the official Game Changers list (and Sol Ring)')));
     if (host) {
         grid.querySelectorAll('select, input').forEach((node) => node.addEventListener('change', onSettingChange));
         $('#set-spells').addEventListener('input', () => { L.spellsTouched = true; });
@@ -469,12 +469,11 @@ function readSettings() {
     const bracketRaw = $('#set-bracket').value;
     return {
         perksCount: num('#set-perks', 3),
-        avatarMode: $('#set-avatar').checked,
         draft: {
             deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 40), landRounds: num('#set-lands', 10),
             pickSeconds: num('#set-pick', 10), buildSeconds: num('#set-build', 60),
             bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw),
-            adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked,
+            adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked, specialRounds: $('#set-special').checked,
         },
     };
 }

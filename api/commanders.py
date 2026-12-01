@@ -17,7 +17,7 @@ import random
 from typing import Any, Dict, List, Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CSV_BY_PERIOD = {'month': 'top_commanders_month.csv', 'week': 'top_commanders_week.csv'}
+CSV_BY_PERIOD = {'month': 'top_commanders_month.csv'}
 BASE_CHOICES = 3
 BASE_CENTER = 600        # rank the popularity curve centres on (lower = more popular)
 MAX_RANK = 1400
@@ -85,19 +85,17 @@ def color_ok(identity: List[str], mode: Optional[str], chosen: List[str]) -> boo
 
 
 def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[List[str]] = None,
-                        avatar_mode: bool = False, rng: Optional[random.Random] = None,
-                        exclude: Optional[set] = None) -> List[Dict[str, Any]]:
+                        rng: Optional[random.Random] = None, exclude: Optional[set] = None) -> List[Dict[str, Any]]:
     """Commander choices for one player, honouring their perks."""
     rng = rng or random.Random()
     eff = combine_effects(perks)
     chosen = validate_colors(eff, colors)
     quantity = BASE_CHOICES + eff['commanderQuantity']
-    rows = load_rankings('week' if avatar_mode else 'month')
-    rows = [r for r in rows if r['rank'] <= (99999 if avatar_mode else MAX_RANK) and r['name'] not in (exclude or set())]
+    rows = [r for r in load_rankings('month') if r['rank'] <= MAX_RANK and r['name'] not in (exclude or set())]
     if eff['saltMode'] == 'salty':
         rows = [r for r in rows if r['salt'] >= SALTY_THRESHOLD] or rows
     center = BASE_CENTER + eff['distributionShift']
-    width = 500 if avatar_mode else 300
+    width = 300
 
     def weight(r):
         return math.exp(-((r['rank'] - center) ** 2) / (2 * width ** 2)) + 1e-6
@@ -120,8 +118,6 @@ def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[Li
                 continue
             identity = sf.get('color_identity', [])
             if not color_ok(identity, eff['colorFilterMode'], chosen):
-                continue
-            if avatar_mode and sf.get('set') not in ('tla', 'tle'):
                 continue
             faces = sf.get('card_faces') or []
             images = sf.get('image_uris') or (faces[0].get('image_uris') if faces else {}) or {}

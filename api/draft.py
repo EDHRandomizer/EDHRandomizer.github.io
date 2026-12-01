@@ -129,7 +129,8 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
             index2 = body.get('index2')
             return 200, engine.submit_pick(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
                                            int(body.get('round', -1)), int(body.get('index', -1)),
-                                           int(index2) if index2 is not None else None)
+                                           int(index2) if index2 is not None else None,
+                                           [int(i) for i in body.get('indexes') or []])
         if method == 'POST' and parts == ['reroll']:
             return 200, engine.reroll(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
                                       int(body.get('round', -1)), int(body.get('seen', 0) or 0))

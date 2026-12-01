@@ -821,3 +821,42 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
     .perk-card { width: calc(50% - .6rem); min-height: 230px; }
     .perk-icon { font-size: 2.4rem; margin: .5rem 0 .2rem; }
 }
+
+/* ---------- special rounds ---------- */
+.phase-chip.bonus { background: rgba(168,85,247,.16); color: #e2c6ff; border-color: rgba(168,85,247,.5); }
+.next-special { font-size: .78rem; font-weight: 650; padding: .2rem .6rem; border-radius: 999px; white-space: nowrap;
+    background: var(--panel); border: 1px dashed rgba(226,179,65,.55); color: var(--gold-2); margin-left: .4rem; }
+.special-banner { display: inline-block; padding: .35rem .9rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--line-2); color: var(--text); }
+.special-banner.rarity-uncommon { border-color: var(--r-uncommon); }
+.special-banner.rarity-rare { border-color: var(--r-rare); }
+.special-banner.rarity-mythic { border-color: var(--r-mythic); box-shadow: 0 0 18px rgba(240,122,42,.3); }
+.special-splash {
+    position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 8; text-align: center; pointer-events: none;
+    padding: 1.4rem 2.2rem; border-radius: 18px; background: rgba(12,15,22,.94); border: 1px solid var(--gold);
+    box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 50px rgba(226,179,65,.25); animation: splash 2.6s ease both; max-width: min(520px, 90vw);
+}
+.special-splash.surprise { border-color: #c084fc; box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 60px rgba(168,85,247,.35); }
+.special-splash.rarity-mythic { border-color: var(--r-mythic); box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 70px rgba(240,122,42,.45); }
+.splash-eyebrow { font-size: .74rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.splash-name { font-size: 2rem; font-weight: 800; margin: .2rem 0; color: var(--gold-2); }
+.special-splash.surprise .splash-name { color: #e2c6ff; }
+.splash-desc { color: #c9d1e0; }
+@keyframes splash { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.85); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+    20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -56%); } }
+.offers.blind .offer .face { visibility: hidden; }
+.offers.blind .flip-btn { display: none; }
+.blind-face {
+    position: absolute; inset: 0; border-radius: var(--card-radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+    background: radial-gradient(circle at 50% 40%, rgba(226,179,65,.25), transparent 45%), repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 10px, transparent 10px 20px), linear-gradient(160deg, #2a1f10, #120d07);
+    border: 6px solid #1a1309; color: var(--gold-2); text-align: center; padding: 1rem;
+}
+.offers:not(.blind) .blind-face { display: none; }
+.blind-type { font-weight: 750; font-size: 1.1rem; }
+.blind-mv { font-size: 3.4rem; font-weight: 800; line-height: 1; }
+.blind-mv-label { font-size: .7rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+
+.offers.five-up { gap: clamp(10px, 1.2vw, 18px); }
+.offers.five-up .offer { width: clamp(118px, min(calc((100vw - 340px - 200px) / 5), 34vh), 230px); }
+.special-splash { top: 15%; animation-duration: 1.8s; padding: 1rem 1.8rem; }
+.special-splash .splash-name { font-size: 1.6rem; }
+@media (max-width: 980px) { .special-splash { top: 8%; } }

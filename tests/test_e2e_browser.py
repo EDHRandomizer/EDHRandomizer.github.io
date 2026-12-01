@@ -16,7 +16,8 @@ import pytest
 pytestmark = pytest.mark.e2e
 sync_api = pytest.importorskip('playwright.sync_api')
 
-SETTINGS = {'spellRounds': 4, 'landRounds': 1, 'pickSeconds': 6, 'buildSeconds': 6, 'startDelaySeconds': 2, 'deckSize': 40}
+SETTINGS = {'spellRounds': 4, 'landRounds': 1, 'pickSeconds': 6, 'buildSeconds': 6, 'startDelaySeconds': 2, 'deckSize': 40,
+            'specialRounds': False}
 
 
 @pytest.fixture(scope='module')

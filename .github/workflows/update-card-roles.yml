@@ -1,6 +1,7 @@
 name: Update Card Roles
 
-# Rebuild api/data/card_roles.json (ramp / draw / removal / counter / wipe tags from Scryfall)
+# Rebuild api/data/card_roles.json (ramp / draw / removal / wipe tags from Scryfall) and
+# api/data/special_lists.json (the card lists surprise rounds draw from: Moxfield decks + Scryfall searches)
 on:
   schedule:
     - cron: '0 6 * * 1'   # Mondays 06:00 UTC
@@ -18,15 +19,17 @@ jobs:
           python-version: '3.12'
       - name: Build card roles
         run: python scripts/build_card_roles.py
+      - name: Build special-round card lists
+        run: python scripts/build_special_lists.py || echo "special lists not refreshed (keeping the last snapshot)"
       - name: Commit if changed
         run: |
-          if git diff --quiet api/data/card_roles.json; then
+          if git diff --quiet api/data/card_roles.json api/data/special_lists.json; then
             echo "No changes"
             exit 0
           fi
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
-          git add api/data/card_roles.json
-          git commit -m "🤖 Update card roles - $(date -u +'%Y-%m-%d')"
+          git add api/data/card_roles.json api/data/special_lists.json
+          git commit -m "🤖 Update card data - $(date -u +'%Y-%m-%d')"
           git pull --rebase origin main
           git push
