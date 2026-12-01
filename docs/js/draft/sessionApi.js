@@ -20,4 +20,6 @@ export const sessionApi = {
     lockCommander: (sessionCode, playerId, index) => post('/lock-commander', { sessionCode, playerId, index }),
     forceAdvance: (sessionCode, playerId) => post('/force-advance', { sessionCode, playerId }),
     kick: (sessionCode, playerId, kickPlayerId) => post('/kick', { sessionCode, playerId, kickPlayerId }),
+    heartbeat: (sessionCode, playerId) => post('/heartbeat', { sessionCode, playerId }, 8000),
+    claimHost: (sessionCode, playerId) => post('/claim-host', { sessionCode, playerId }),
 };

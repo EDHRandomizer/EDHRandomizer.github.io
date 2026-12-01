@@ -68,7 +68,7 @@ class DevHandler(SimpleHTTPRequestHandler):
         if path.startswith('/api/draft'):
             return self._delegate(draft_api.handler, method)
         if path.startswith('/api/sessions'):
-            return self._delegate(sessions_api.handler, method)
+            return self._delegate(draft_api.handler, method)    # as in production: one function serves both
         if method == 'GET':
             return super().do_GET()
         self.send_error(404)

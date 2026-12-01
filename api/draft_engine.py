@@ -220,6 +220,7 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
         'imageBack': back_images.get('normal', ''),
         'price': (sf.get('prices') or {}).get('usd'),
         'scryfallUri': sf.get('scryfall_uri', ''),
+        'scryfallId': sf.get('id', ''),
         'gameChanger': bool(sf.get('game_changer')),
         'legal': (sf.get('legalities') or {}).get('commander', 'legal') == 'legal',
         'roles': roles_for(sf.get('name', '')),
@@ -834,6 +835,11 @@ def deck_list_text(commander: Dict[str, Any], cards: List[Dict[str, Any]], basic
 # ==========================================
 # ENGINE
 # ==========================================
+
+def tts_image(name: str) -> str:
+    """A stable Scryfall image URL for a card by name (redirects to the current printing)."""
+    return 'https://api.scryfall.com/cards/named?format=image&version=large&exact=' + urllib.parse.quote(name)
+
 
 def _code(n: int, alphabet: str = string.ascii_uppercase + string.digits) -> str:
     return ''.join(random.SystemRandom().choice(alphabet) for _ in range(n))
@@ -1462,7 +1468,31 @@ class DraftEngine:
         return self._store_deck(meta, me, picked, keep_rounds, basics, deck_name=deck_name, include_tower=include_tower)
 
     def get_shared_deck(self, code: str) -> Dict[str, Any]:
-        raw = self.store.get(self._k_share(code.upper()))
+        raw = self.store.get(self._k_share(code.upper().strip()))
         if not raw:
             raise DraftError('Deck not found or expired', 404)
         return json.loads(raw)
+
+    def tts_deck(self, code: str) -> Dict[str, Any]:
+        """Everything a Tabletop Simulator importer needs to spawn the deck from its short code.
+
+        One entry per distinct card with a count; images are Scryfall URLs (basics included),
+        so the importer never has to look anything up.
+        """
+        deck = self.get_shared_deck(code)
+
+        def entry(card: Dict[str, Any], count: int = 1) -> Dict[str, Any]:
+            return {'name': card['name'], 'count': count, 'scryfallId': card.get('scryfallId') or None,
+                    'image': card.get('image') or tts_image(card['name']), 'imageBack': card.get('imageBack') or None,
+                    'type': card.get('type'), 'cmc': card.get('cmc')}
+
+        cards = [entry(c) for c in deck['cards']]
+        for color in ['W', 'U', 'B', 'R', 'G', 'C']:
+            n = (deck.get('basics') or {}).get(color)
+            if n:
+                name = BASIC_FOR_COLOR[color]
+                cards.append({'name': name, 'count': n, 'scryfallId': None, 'image': tts_image(name),
+                              'imageBack': None, 'type': 'Land', 'cmc': 0})
+        return {'code': deck['code'], 'name': deck.get('name'), 'player': deck.get('playerName'),
+                'commander': entry(deck['commander']), 'cards': cards,
+                'total': 1 + sum(c['count'] for c in cards), 'deckList': deck.get('deckList', '')}

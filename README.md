@@ -37,6 +37,19 @@ timed deck-building phase (basics + cuts), then share the deck. See `docs/GAME_M
   (rebuilt weekly by `.github/workflows/update-card-roles.yml` via `scripts/build_card_roles.py`)
 - `api/kvstore.py` — storage: TCP Redis, Upstash REST, or in-memory
 
+### Tabletop Simulator deck codes
+
+Every finished deck gets an 8-character code (shown on the deck page). A TTS importer only
+needs that code:
+
+- `GET https://edhrandomizer-api.vercel.app/api/draft/tts/{CODE}` returns JSON:
+  `{code, name, player, total, commander: {name, count, scryfallId, image, imageBack, type, cmc},
+  cards: [{name, count, scryfallId, image, imageBack, type, cmc}, ...], deckList}`.
+  `commander` is separate from `cards`; basics appear once with their count. Every `image` is a
+  Scryfall URL, so the importer never has to look cards up.
+- `GET .../api/draft/tts/{CODE}?format=text` returns the plain deck list (`1 Card Name` per line, commander first).
+- Codes are case-insensitive and last 90 days; unknown codes return 404.
+
 Card data: EDHREC (recommendations, inclusion, average decks), Scryfall (cards, images, oracle
 tags), and [Recommander](https://recommander.cards) (offers adapt to each player's picks).
 

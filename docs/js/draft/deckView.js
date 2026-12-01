@@ -52,7 +52,7 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
     }
 
     function renderColumns() {
-        columns.replaceChildren(...groupsFor(mode).map(([title, list]) => {
+        columns.replaceChildren(...groupsFor(mode).filter(([title, list]) => list.length || (title === 'Land' && basicsCount)).map(([title, list]) => {
             const isLandCol = title === 'Land';
             const count = list.length + (isLandCol ? basicsCount : 0);
             if (!count) return null;
@@ -108,7 +108,13 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
                     statBox(averageManaValue(spells).toFixed(2), 'avg mana value'),
                     price ? statBox(formatPrice(price), 'est. price') : null),
                 curveChart(manaCurve(cards), { height: 56 }),
-                actions)),
+                actions,
+                deck.code ? el('div', { class: 'deck-code', title: 'The short code the Tabletop Simulator importer uses to load this deck' },
+                    el('span', { class: 'deck-code-label' }, 'Deck code'),
+                    el('code', {}, deck.code),
+                    el('button', { class: 'btn btn-quiet', type: 'button', onclick: async () => {
+                        if (await copyText(deck.code)) toast('Deck code copied');
+                    } }, 'Copy')) : null)),
         toggle, columns, cut, listView, tts));
 }
 

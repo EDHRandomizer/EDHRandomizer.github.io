@@ -5,6 +5,7 @@ import { sessionApi } from './sessionApi.js';
 import { $, colorPipsHtml, copyText, el, manaSymbolUrl, toast } from './ui.js';
 
 const POLL_MS = 1500;
+const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
 const MAX_PLAYERS = 8;
 const COLORS = ['W', 'U', 'B', 'R', 'G'];
 const COLOR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
@@ -19,8 +20,19 @@ const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;
 const L = {
     app: null, code: '', playerId: '', session: null, view: null, pollTimer: null, failures: 0,
     onDraft: null, busy: false, selected: null, colors: new Set(), generating: false, genError: false, launching: false,
-    settingsTimer: null, spellsTouched: false, healthChecked: false,
+    settingsTimer: null, spellsTouched: false, healthChecked: false, heartbeatTimer: null,
 };
+
+function startHeartbeat() {
+    if (L.heartbeatTimer) return;
+    const beat = () => { if (L.code && L.playerId && L.view !== 'draft') sessionApi.heartbeat(L.code, L.playerId).catch(() => {}); };
+    L.heartbeatTimer = setInterval(beat, HEARTBEAT_MS);
+}
+
+function stopHeartbeat() {
+    clearInterval(L.heartbeatTimer);
+    L.heartbeatTimer = null;
+}
 
 // ---------- seats (which player you are in which game) ----------
 const seatKey = (code) => `edh_session_${code}`;
@@ -248,16 +260,50 @@ const playerLabel = (p) => (p.id === L.playerId ? `${p.name} (you)` : p.name);
 
 function apply(session) {
     if (L.view === 'draft') return;     // the draft owns the page now (late responses are ignored)
+    // Presence (`online`) is only computed on reads; keep the last known flags across write responses.
+    const known = new Map((L.session?.players || []).map((p) => [p.id, p.online]));
+    for (const p of session.players || []) if (p.online === undefined) p.online = known.get(p.id) ?? true;
     L.session = session;
     const mine = me();
     if (!mine) { renderJoin(L.code, 'You are no longer in this game. Join again?'); return; }
     if (mine.isKicked) { renderKicked(); return; }
+    startHeartbeat();
     if (session.draftId) { show('launch', mountLaunch, updateLaunch); return; }
     const state = session.state;
     if (state === 'waiting' || state === 'rolling') show('lobby', mountLobby, updateLobby);
     else if ((mine.perks || []).length && !mine.hasSeenPerks) show('perks', mountPerks, updatePerks);
     else if (state === 'complete' || state === 'drafting') show('launch', mountLaunch, updateLaunch);
     else show('commander', mountCommander, updateCommander);
+    renderHostAway();
+}
+
+/** If the host vanished (closed the tab, lost wifi), anyone can take over so the game isn't stuck. */
+function renderHostAway() {
+    const s = L.session;
+    const host = s.players.find((p) => p.id === s.hostId);
+    const away = !isHost() && !s.draftId && (!host || host.isKicked || host.online === false);
+    let banner = $('#host-away');
+    if (!away) { banner?.remove(); return; }
+    const flow = $('.flow');
+    if (!flow) return;
+    if (!banner) {
+        banner = el('div', { id: 'host-away', class: 'host-away', role: 'status' },
+            el('span', {}, `${host?.name || 'The host'} seems to be away.`),
+            el('button', { class: 'btn btn-gold', type: 'button', onclick: claimHost }, 'Take over as host'));
+        flow.querySelector('.flow-topbar')?.after(banner);
+    }
+}
+
+async function claimHost() {
+    try {
+        apply(await sessionApi.claimHost(L.code, L.playerId));
+        $('#host-away')?.remove();
+        toast('You\'re the host now', 'gold');
+        if (L.view === 'lobby') renderSettings();
+    } catch (e) {
+        toast(e.message, 'warn');
+        poll();
+    }
 }
 
 function show(view, mount, update) {
@@ -319,6 +365,7 @@ function updateLobby() {
             el('span', { class: 'player-avatar', style: { '--hue': String((p.number || 1) * 47 % 360) } }, (p.name || '?').slice(0, 1).toUpperCase()),
             mine ? el('input', { class: 'name-edit', type: 'text', maxlength: 20, value: p.name, 'aria-label': 'Your name',
                 onchange: (e) => renameMe(e.target.value) }) : el('span', { class: 'player-name' }, p.name),
+            p.online === false ? el('span', { class: 'tag tag-away', title: 'Hasn\'t checked in for a while' }, 'Away') : null,
             p.id === s.hostId ? el('span', { class: 'tag tag-gold' }, 'Host') : null,
             mine ? el('span', { class: 'tag' }, 'You') : null,
             isHost() && !mine ? el('button', { class: 'icon-btn', type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`,
@@ -327,7 +374,8 @@ function updateLobby() {
     // Keep the name box intact while it's being edited.
     const focused = document.activeElement;
     if (focused?.classList.contains('name-edit')) return;
-    if (!isHost()) renderSettings();
+    const grid = $('#settings-grid');
+    if (!isHost() || grid?.dataset.host !== String(isHost())) renderSettings();
     renderStart();
 }
 
@@ -396,6 +444,7 @@ function renderSettings() {
     const { perksCount, avatarMode, draft } = currentSettings();
     const ro = !host;
     $('#settings-owner').textContent = host ? 'You\'re the host' : 'Set by the host';
+    grid.dataset.host = String(host);
     grid.replaceChildren(
         field('Perks per player', select('set-perks', [[0, 'No perks'], ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n} perk${n > 1 ? 's' : ''}`])], perksCount, ro)),
         field('Deck size', select('set-deck', [[60, '60 cards'], [80, '80 cards'], [100, '100 cards']], draft.deckSize, ro)),
@@ -702,7 +751,7 @@ function renderCommanderTable() {
                 el('span', { class: 'table-art', style: c ? { backgroundImage: `url("${commanderArt(c)}")` } : null }, c ? '' : '?'),
                 el('div', { class: 'table-text' },
                     el('strong', {}, playerLabel(p)),
-                    el('span', { class: 'muted small' }, c ? c.name : ((p.perks || []).length && !p.hasSeenPerks ? 'Looking at perks…' : 'Choosing…'))),
+                    el('span', { class: 'muted small' }, c ? c.name : (p.online === false ? 'Away' : ((p.perks || []).length && !p.hasSeenPerks ? 'Looking at perks…' : 'Choosing…')))),
                 p.commanderLocked ? el('span', { class: 'check' }, '✓') : el('span', { class: 'pulse-dot' }));
         })),
         isHost() && waiting.length && me().commanderLocked ? el('button', { class: 'btn btn-quiet btn-wide small', type: 'button', onclick: forceAdvance,
@@ -761,5 +810,6 @@ function handOff(draftId) {
     if (L.view === 'draft') return;
     L.view = 'draft';
     stopPoll();
+    stopHeartbeat();
     L.onDraft(draftId, L.playerId, L.code);
 }

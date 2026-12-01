@@ -795,3 +795,29 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
     .join-row, .join-form { flex-direction: column; }
     .home-how { grid-template-columns: 1fr; }
 }
+
+/* ---------- presence, host takeover, deck code ---------- */
+.tag-away { color: #f7c98a; border-color: rgba(240,161,58,.5); background: rgba(240,161,58,.1); }
+.host-away {
+    display: flex; align-items: center; justify-content: center; gap: 1rem; flex-wrap: wrap;
+    padding: .6rem 1rem; background: rgba(240,161,58,.12); border-bottom: 1px solid rgba(240,161,58,.45); color: #f7c98a; font-weight: 600;
+}
+.deck-code { display: inline-flex; align-items: center; gap: .7rem; margin-top: 1rem; padding: .4rem .5rem .4rem .9rem; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-2); }
+.deck-code-label { font-size: .72rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.deck-code code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.15rem; font-weight: 800; letter-spacing: .14em; color: var(--gold-2); }
+
+/* ---------- phones: commander picker ---------- */
+@media (max-width: 980px) {
+    .cmd-main { grid-template-areas: "head" "stage" "table"; }
+    .cmd-table { margin: 1.5rem 0 0; }
+}
+@media (max-width: 640px) {
+    .cmd-options { gap: .8rem; }
+    .cmd-options .cmd-option, .cmd-options.n5 .cmd-option, .cmd-options.n6 .cmd-option,
+    .cmd-options.n7 .cmd-option, .cmd-options.n8 .cmd-option { width: calc(50% - .4rem); }
+    .cmd-option-meta { font-size: .72rem; }
+    .cmd-actions { position: sticky; bottom: .8rem; z-index: 5; }
+    .cmd-stage { min-height: 0; }
+    .perk-card { width: calc(50% - .6rem); min-height: 230px; }
+    .perk-icon { font-size: 2.4rem; margin: .5rem 0 .2rem; }
+}

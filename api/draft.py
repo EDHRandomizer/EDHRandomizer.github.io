@@ -2,6 +2,8 @@
 Draft API (Vercel serverless function).
 
 Every draft starts from a lobby session; playing alone is just a lobby with one player.
+This function also serves the lobby (/api/sessions/*, see api/sessions.py) so both always
+share one process and store, even when no Redis is configured.
 
 Routes (all JSON):
   POST /api/draft/start        {sessionCode, playerId}                 start the lobby's draft (any player, idempotent)
@@ -14,6 +16,7 @@ Routes (all JSON):
   POST /api/draft/save-build   {draftId, playerId, keepRounds[], basics{W..C}}   deck builder autosave
   POST /api/draft/finalize     {draftId, playerId, keepRounds[], basics{W..C}, name}
   GET  /api/draft/deck/{code}                                          shared final deck
+  GET  /api/draft/tts/{code}[?format=text]                             deck for the Tabletop Simulator importer
   GET  /api/draft/health                                               storage diagnostics
 """
 
@@ -143,6 +146,8 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
                                         body.get('commandTower'))
         if method == 'GET' and len(parts) == 2 and parts[0] == 'deck':
             return 200, engine.get_shared_deck(parts[1])
+        if method == 'GET' and len(parts) == 2 and parts[0] == 'tts':
+            return 200, engine.tts_deck(parts[1])
         if method == 'GET' and parts == ['health']:
             from api import sessions
             persistent = sessions.is_persistent()
@@ -179,6 +184,15 @@ class handler(BaseHTTPRequestHandler):
         self.send_header('Access-Control-Max-Age', '86400')
         self.end_headers()
 
+    def _send_text(self, status: int, text: str):
+        body = text.encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'text/plain; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self._cors()
+        self.end_headers()
+        self.wfile.write(body)
+
     def _dispatch(self, method: str):
         parsed = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
@@ -191,7 +205,14 @@ class handler(BaseHTTPRequestHandler):
             except json.JSONDecodeError:
                 self._send(400, {'error': True, 'message': 'Invalid JSON'})
                 return
-        status, payload = route(method, parsed.path, query, body)
+        if parsed.path.startswith('/api/sessions'):
+            from api import sessions
+            status, payload = sessions.route(method, parsed.path, body)
+        else:
+            status, payload = route(method, parsed.path, query, body)
+        if status == 200 and query.get('format') == 'text' and 'deckList' in payload:
+            self._send_text(status, payload['deckList'] + '\n')
+            return
         self._send(status, payload)
 
     def do_GET(self):

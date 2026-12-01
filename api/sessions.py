@@ -16,8 +16,9 @@ Routes (JSON):
   POST /api/sessions/lock-commander    {sessionCode, playerId, index}   (or legacy commanderUrl + commanderData)
   POST /api/sessions/force-advance     {sessionCode, playerId}            host only
   POST /api/sessions/kick              {sessionCode, playerId, kickPlayerId}  host only
-  POST /api/sessions/heartbeat         {sessionCode, playerId}
-  GET  /api/sessions/{code}
+  POST /api/sessions/heartbeat         {sessionCode, playerId}            "I'm here" (every ~10s)
+  POST /api/sessions/claim-host        {sessionCode, playerId}            take over when the host is gone
+  GET  /api/sessions/{code}            (players carry a computed `online` flag)
 
 Consistency rules (these prevent lobby desyncs):
 - every write is a read-modify-write under a per-session lock (session_mutex)
@@ -67,6 +68,27 @@ def get_session(code: str) -> Optional[Dict[str, Any]]:
 def save_session(session: Dict[str, Any]) -> None:
     session['updated_at'] = time.time()
     get_store().set(_key(session['sessionCode']), json.dumps(session), ex=SESSION_TTL)
+
+
+PRESENCE_SECONDS = 90      # "online" = checked in this recently (background tabs only tick ~once a minute)
+
+
+def _k_seen(code: str, player_id: str) -> str:
+    return f'session:{code.upper()}:seen:{player_id}'
+
+
+def mark_seen(code: str, player_id: Optional[str]) -> None:
+    if player_id:
+        get_store().set(_k_seen(code, player_id), '1', ex=PRESENCE_SECONDS)
+
+
+def with_presence(session: Dict[str, Any]) -> Dict[str, Any]:
+    """A copy of the session with each player's `online` flag (presence lives outside the document)."""
+    out = dict(session)
+    keys = [_k_seen(session['sessionCode'], p['id']) for p in session.get('players', [])]
+    seen = get_store().multi_get(keys) if keys else []
+    out['players'] = [dict(p, online=v is not None) for p, v in zip(session.get('players', []), seen)]
+    return out
 
 
 def touch_session(code: str) -> None:
@@ -218,7 +240,8 @@ def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
         'created_at': time.time(),
     }
     save_session(session)
-    return {'sessionCode': code, 'playerId': host['id'], 'sessionData': session}
+    mark_seen(code, host['id'])
+    return {'sessionCode': code, 'playerId': host['id'], 'sessionData': with_presence(session)}
 
 
 def op_join(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -234,7 +257,8 @@ def op_join(data: Dict[str, Any]) -> Dict[str, Any]:
         player = new_player(number, name)
         session['players'].append(player)
         save_session(session)
-    return {'playerId': player['id'], 'sessionData': session}
+    mark_seen(code, player['id'])
+    return {'playerId': player['id'], 'sessionData': with_presence(session)}
 
 
 def op_rejoin(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -250,7 +274,8 @@ def op_rejoin(data: Dict[str, Any]) -> Dict[str, Any]:
             save_session(session)
         else:
             touch_session(code)
-    return {'playerId': player['id'], 'sessionData': session, 'rejoined': True}
+    mark_seen(code, player['id'])
+    return {'playerId': player['id'], 'sessionData': with_presence(session), 'rejoined': True}
 
 
 def op_update_name(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -491,15 +516,39 @@ def op_kick(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def op_heartbeat(data: Dict[str, Any]) -> Dict[str, Any]:
     code = (data.get('sessionCode') or '').upper()
-    _load(code)
+    session = _load(code)
+    _player(session, data.get('playerId'))
     touch_session(code)
+    mark_seen(code, data.get('playerId'))
     return {'ok': True}
+
+
+def op_claim_host(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Become the host when the current host has been gone for a while (closed the tab, lost wifi)."""
+    code = (data.get('sessionCode') or '').upper()
+    with session_mutex(code):
+        session = _load(code)
+        me = _player(session, data.get('playerId'))
+        if me.get('isKicked'):
+            raise SessionError(403, 'You are not in this game')
+        if session['hostId'] == me['id']:
+            return with_presence(session)
+        if session.get('draftId'):
+            raise SessionError(409, 'The draft has already started')
+        host_here = get_store().get(_k_seen(code, session['hostId'])) is not None
+        host = next((p for p in session['players'] if p['id'] == session['hostId']), None)
+        if host_here and host and not host.get('isKicked'):
+            raise SessionError(409, 'The host is still here')
+        session['hostId'] = me['id']
+        save_session(session)
+    mark_seen(code, me['id'])
+    return with_presence(session)
 
 
 def op_get(code: str) -> Dict[str, Any]:
     session = _load(code.upper())
     touch_session(code)
-    return session
+    return with_presence(session)
 
 
 def op_test_perks() -> Dict[str, Any]:
@@ -522,7 +571,7 @@ POST_ROUTES = {
     '/update-settings': op_update_settings, '/generate-commanders': op_generate_commanders,
     '/mark-perks-seen': op_mark_perks_seen, '/update-commanders': op_update_commanders,
     '/lock-commander': op_lock_commander, '/force-advance': op_force_advance,
-    '/kick': op_kick, '/heartbeat': op_heartbeat,
+    '/kick': op_kick, '/heartbeat': op_heartbeat, '/claim-host': op_claim_host,
 }
 
 

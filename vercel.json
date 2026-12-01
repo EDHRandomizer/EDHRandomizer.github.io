@@ -8,7 +8,7 @@
     },
     {
       "source": "/api/sessions/(.*)",
-      "destination": "/api/sessions"
+      "destination": "/api/draft"
     }
   ],
   "headers": [

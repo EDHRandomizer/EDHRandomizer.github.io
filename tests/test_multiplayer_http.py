@@ -464,3 +464,67 @@ def test_drafting_perks_and_spectating_over_http(api):
     _, picks = api.call(f'/api/draft/picks/{draft_id}/{ids[0]}?player={ids[1]}')
     assert [c['name'] for c in picks['cards']] == [s['offers'][0]['name'], s['offers'][1]['name']]
     assert api.call(f'/api/draft/table/{draft_id}?player=stranger')[0] == 403
+
+
+# ---------------------------------------------------------------- Tabletop Simulator deck codes
+
+def finished_deck(api):
+    code, ids = locked_lobby(api, 1)
+    draft_id = start_draft(api, code, ids[0])
+    for r in range(FAST['spellRounds'] + FAST['landRounds']):
+        wait_round(api, draft_id, ids[0], r)
+        api.pick(draft_id, ids[0], r, 0)
+    _, s = api.state(draft_id, ids[0])
+    keep = [c['round'] for c in s['pool']]
+    status, deck = api.call('/api/draft/finalize', {'draftId': draft_id, 'playerId': ids[0], 'keepRounds': keep,
+                                                    'basics': {'G': 20, 'W': FAST['deckSize'] - 21 - len(keep)}, 'commandTower': False})
+    assert status == 200, deck
+    return deck
+
+
+def test_tts_endpoint_turns_a_short_code_into_a_spawnable_deck(api):
+    deck = finished_deck(api)
+    status, tts = api.call(f"/api/draft/tts/{deck['code'].lower()}")       # codes are case-insensitive
+    assert status == 200
+    assert tts['code'] == deck['code'] and tts['commander']['name'] == deck['commander']['name']
+    assert tts['total'] == FAST['deckSize'] == 1 + sum(c['count'] for c in tts['cards'])
+    basics = {c['name']: c['count'] for c in tts['cards'] if c['name'] in ('Forest', 'Plains')}
+    assert basics == {'Forest': 20, 'Plains': FAST['deckSize'] - 21 - len(deck['cards'])}
+    assert all(c['image'].startswith('http') for c in tts['cards'] + [tts['commander']])
+    assert tts['deckList'].splitlines()[0] == f"1 {deck['commander']['name']}"
+
+
+def test_tts_endpoint_text_format_and_unknown_codes(api):
+    deck = finished_deck(api)
+    import urllib.request
+    with urllib.request.urlopen(f"{api.base}/api/draft/tts/{deck['code']}?format=text") as r:
+        text = r.read().decode()
+        assert r.headers['Content-Type'].startswith('text/plain')
+    assert text.strip() == deck['deckList'].strip()
+    status, res = api.call('/api/draft/tts/NOPE1234')
+    assert status == 404 and 'not found' in res['message'].lower()
+
+
+# ---------------------------------------------------------------- presence + host takeover
+
+def test_presence_and_host_takeover(api):
+    from api import sessions as sessions_api
+    code, ids = lobby(api, 2)
+    _, s = api.session(code)
+    assert all(p['online'] for p in s['players'])
+    # The host is still around: nobody can take over.
+    status, res = api.call('/api/sessions/claim-host', {'sessionCode': code, 'playerId': ids[1]})
+    assert status == 409
+    # The host vanishes (presence expires): the guest takes over and can start the game.
+    sessions_api.get_store().delete(sessions_api._k_seen(code, ids[0]))
+    _, s = api.session(code)
+    assert [p['online'] for p in s['players']] == [False, True]
+    status, s = api.call('/api/sessions/claim-host', {'sessionCode': code, 'playerId': ids[1]})
+    assert status == 200 and s['hostId'] == ids[1]
+    assert api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': ids[1], 'perksCount': 0})[0] == 200
+    assert api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': ids[0], 'perksCount': 2})[0] == 403
+    # The old host comes back as a normal player.
+    assert api.call('/api/sessions/heartbeat', {'sessionCode': code, 'playerId': ids[0]})[0] == 200
+    _, s = api.session(code)
+    assert all(p['online'] for p in s['players']) and s['hostId'] == ids[1]
+    assert api.call('/api/sessions/heartbeat', {'sessionCode': code, 'playerId': 'stranger'})[0] == 404
