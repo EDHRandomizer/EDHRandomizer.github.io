@@ -969,6 +969,37 @@ TEST_DECK = {
 }
 
 
+def tts_faces(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """Each face's TTS nickname ("Name\\nType line\\nN CMC") and description (rules text + P/T or loyalty),
+    matching the MTG Deck Loader so the table's scripts recognise the card and its other face."""
+    if not raw:
+        return []
+    cmc = raw.get('cmc')
+    if cmc is None and raw.get('card_faces'):
+        cmc = raw['card_faces'][0].get('cmc')
+    cmc_text = str(int(cmc)) if isinstance(cmc, (int, float)) and float(cmc).is_integer() else str(cmc or 0)
+
+    def face(f: Dict[str, Any]) -> Dict[str, str]:
+        text = f.get('oracle_text') or ''
+        if f.get('power') is not None and f.get('toughness') is not None:
+            text += f"\n[b]{f['power']}/{f['toughness']}[/b]"
+        elif f.get('loyalty') is not None:
+            text += f"\n[b]{f['loyalty']}[/b]"
+        elif f.get('defense') is not None:
+            text += f"\n[b]{f['defense']}[/b]"
+        type_line = f.get('type_line') or raw.get('type_line') or ''
+        name = (f.get('name') or '').replace('"', '')
+        return {'name': f"{name}\n{type_line}\n{cmc_text} CMC", 'description': text}
+
+    faces = raw.get('card_faces') or []
+    if faces and all(x.get('image_uris') for x in faces):      # real double-faced card: one entry per side
+        return [face(x) for x in faces]
+    if faces:                                                   # split/adventure: one face, both texts
+        merged = dict(raw, oracle_text='\n\n'.join(f"{x.get('name')}\n{x.get('oracle_text') or ''}" for x in faces))
+        return [face(merged)]
+    return [face(raw)]
+
+
 def _direct_image(url: Optional[str]) -> bool:
     return bool(url) and 'cards.scryfall.io/' in url
 
@@ -1764,21 +1795,24 @@ class DraftEngine:
         everything = [deck['commander'], *deck['cards'], *(deck.get('commandZone') or [])]
         # TTS only loads direct image files; look up anything without one in a single Scryfall call.
         front = lambda name: name.split(' // ')[0]          # Scryfall looks up double-faced cards by their front name
-        missing = sorted({front(c['name']) for c in everything if not _direct_image(c.get('image'))})
+        # One Scryfall lookup for the whole deck: images for anything without a direct one, and each
+        # face's name/type/rules text in the format the table's card scripts (DFC flip buttons) read.
+        names = sorted({front(c['name']) for c in everything} | {BASIC_FOR_COLOR[k] for k in (deck.get('basics') or {})})
         found: Dict[str, Dict[str, Any]] = {}
-        if missing:
-            try:
-                for raw in self.source.scryfall_collection(missing)[0]:
-                    found[front(raw.get('name', ''))] = scryfall_to_card(raw)
-            except Exception as e:  # noqa: BLE001 - a missing picture beats no deck
-                print(f'[draft] TTS image lookup failed: {e}')
+        raws: Dict[str, Dict[str, Any]] = {}
+        try:
+            for raw in self.source.scryfall_collection(names)[0]:
+                found[front(raw.get('name', ''))] = scryfall_to_card(raw)
+                raws[front(raw.get('name', ''))] = raw
+        except Exception as e:  # noqa: BLE001 - a missing picture beats no deck
+            print(f'[draft] TTS card lookup failed: {e}')
 
         def entry(card: Dict[str, Any], count: int = 1) -> Dict[str, Any]:
             src = card if _direct_image(card.get('image')) else found.get(front(card['name']), card)
             return {'name': card['name'], 'count': count, 'scryfallId': card.get('scryfallId') or None,
                     'image': _tts_large(src.get('image')) or tts_image(card['name']),
                     'imageBack': _tts_large(src.get('imageBack')) or None,
-                    'type': card.get('type'), 'cmc': card.get('cmc')}
+                    'type': card.get('type'), 'cmc': card.get('cmc'), 'faces': tts_faces(raws.get(front(card['name'])))}
 
         cards = [entry(c) for c in deck['cards']]
         for color in ['W', 'U', 'B', 'R', 'G', 'C']:
@@ -1786,7 +1820,7 @@ class DraftEngine:
             if n:
                 name = BASIC_FOR_COLOR[color]
                 cards.append({'name': name, 'count': n, 'scryfallId': None, 'image': tts_image(name),
-                              'imageBack': None, 'type': 'Land', 'cmc': 0})
+                              'imageBack': None, 'type': 'Land', 'cmc': 0, 'faces': tts_faces(raws.get(name))})
         return {'code': deck['code'], 'name': deck.get('name'), 'player': deck.get('playerName'),
                 'commander': entry(deck['commander']), 'cards': cards,
                 'commandZone': [entry(c) for c in deck.get('commandZone') or []],   # Conspiracies: not part of the deck

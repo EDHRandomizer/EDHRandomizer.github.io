@@ -131,9 +131,9 @@ end
 local nextId = 1
 local function cardObject(c)
     local id = nextId; nextId = nextId + 1
-    local function one(name, face, cid)
+    local function one(name, face, cid, desc)
         return {
-            Name = 'Card', Nickname = name, CardID = cid * 100,
+            Name = 'Card', Nickname = name, Description = desc or '', CardID = cid * 100,
             Transform = {posX = 0, posY = 0, posZ = 0, rotX = 0, rotY = 180, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},
             CustomDeck = {[cid] = {FaceURL = face, BackURL = BACK, NumWidth = 1, NumHeight = 1, BackIsHidden = true, UniqueBack = false, Type = 0}},
         }
@@ -145,11 +145,17 @@ local function cardObject(c)
         if u == '' or u:find('wsrv.nl', 1, true) then return u end
         return 'https://wsrv.nl/?url=' .. u:gsub('[^%w%-%._~]', function(ch) return string.format('%%%02X', string.byte(ch)) end)
     end
-    local front = one(c.name, clean(c.image), id)
+    -- Names/descriptions in the MTG Deck Loader's format ("Name
+Type
+N CMC" + rules text), so the
+    -- table's Easy Modules script recognises the card and gives double-faced cards their flip button.
+    local faces = c.faces or {}
+    local f1, f2 = faces[1] or {}, faces[2] or {}
+    local front = one(f1.name or c.name, clean(c.image), id, f1.description)
     if c.imageBack and c.imageBack ~= '' then           -- double-faced: second state is the back face
         local bid = nextId; nextId = nextId + 1
-        local backName = c.name:match('//%s*(.+)$') or c.name
-        front.States = {[2] = one(backName, clean(c.imageBack), bid)}
+        local backName = f2.name or c.name:match('//%s*(.+)$') or c.name
+        front.States = {[2] = one(backName, clean(c.imageBack), bid, f2.description)}
     end
     return front, id
 end
