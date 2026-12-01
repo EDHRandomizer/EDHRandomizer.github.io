@@ -43,6 +43,8 @@ const S = {
     doubleArmed: false,    // Double Pick perk: next pick takes two cards
     firstChoice: -1,       // first card chosen while Double Pick is armed
     prepSending: false,
+    selectedIndex: -1,     // multiplayer: card selected (not yet locked in) this round
+    selectedRound: -1,
 };
 
 // ---------- boot ----------
@@ -372,7 +374,14 @@ function updateDraft(prev) {
     } else if (s.round !== S.renderedRound && !started && S.renderedRound < 0) {
         renderUpcoming();   // only before the first round; between rounds the last pick stays on screen
     }
-    if (pick && S.renderedRound === s.round) markPicked(pick.index, pick.auto, pick.indexes);
+    if (pick && S.renderedRound === s.round) {
+        if (!pick.auto && S.pickingRound !== s.round && S.selectedRound === s.round && pick.index === S.selectedIndex
+                && !$('#offers').dataset.autoNotified) {
+            $('#offers').dataset.autoNotified = '1';
+            toast('Time\'s up: your selected card was picked.', 'gold', 2200);
+        }
+        markPicked(pick.index, pick.auto, pick.indexes);
+    }
 
     if (!prev || String(currentPool().length) !== $('#sidebar')?.dataset.count) renderSidebar();
     renderStageFoot();
@@ -443,9 +452,41 @@ function toggleDouble() {
     renderStageFoot();
 }
 
-/** Click on an offer: a normal pick, or with Double Pick armed, the first then the second card. */
+/** Multiplayer with a timer: clicks select (switch freely); the selection is the pick when time runs out. */
+const selectMode = () => {
+    const s = S.server;
+    return !!s && s.players.length > 1 && !!(s.roundSeconds ?? s.settings.pickSeconds);
+};
+
+function paintSelection() {
+    const active = S.selectedRound === S.server?.round;
+    document.querySelectorAll('#offers .offer').forEach((o, i) => o.classList.toggle('selected', active && i === S.selectedIndex));
+}
+
+function selectCard(index, round) {
+    const s = S.server;
+    if (s.phase !== 'drafting' || round !== s.round || S.pickingRound === round || s.picks?.[round]) return;
+    if (serverNow() < s.roundStartedAt - 0.2) return;
+    S.selectedIndex = index;
+    S.selectedRound = round;
+    paintSelection();
+    renderStageFoot();
+    draftApi.select(S.draftId, S.playerId, round, index).catch(() => {});   // server keeps it for the timeout
+}
+
+function lockIn() {
+    const s = S.server;
+    if (S.selectedRound === s?.round && S.selectedIndex >= 0) pickCard(S.selectedIndex, s.round);
+}
+
+/** Click on an offer: pick it (solo), select / lock in (multiplayer), or Double Pick's first then second card. */
 function chooseOffer(index, round) {
-    if (!S.doubleArmed) { pickCard(index, round); return; }
+    if (!S.doubleArmed) {
+        if (!selectMode()) { pickCard(index, round); return; }
+        if (S.selectedRound === round && S.selectedIndex === index) { pickCard(index, round); return; }   // second click locks in
+        selectCard(index, round);
+        return;
+    }
     const offers = [...document.querySelectorAll('#offers .offer')];
     if (S.firstChoice === index) {
         S.firstChoice = -1;
@@ -517,6 +558,11 @@ function renderOffers(offers, round, mulliganed = false) {
     hidePreview();
     S.renderedSig = offerSig(offers);
     S.firstChoice = -1;
+    if (mulliganed || S.selectedRound !== round) { S.selectedIndex = -1; S.selectedRound = -1; }
+    if (S.selectedRound !== round && !mulliganed && S.server.selected != null && S.server.round === round) {
+        S.selectedIndex = S.server.selected;      // restored after a reload
+        S.selectedRound = round;
+    }
     const s = S.server;
     const pool = currentPool();
     const progress = spellProgress();
@@ -559,6 +605,7 @@ function renderOffers(offers, round, mulliganed = false) {
         if (draftLayout() === 'deck' && !blind) attachPreview(offerBtn, card);
         return offerBtn;
     }));
+    requestAnimationFrame(paintSelection);
     $('#stage-banner').innerHTML = special
         ? `<span class="special-banner rarity-${special.rarity}"><strong>${special.icon} ${escapeHtml(special.name)}</strong> · ${escapeHtml(special.description)}</span>`
         : `<span>${isLandRound ? 'Choose a land for your mana base' : (s.themeRound && s.you.theme ? `Choose a card · ${escapeHtml(s.you.theme.name)} pick` : 'Choose a card for your deck')}</span>`;
@@ -627,6 +674,7 @@ document.addEventListener('keydown', (e) => {
     if (S.view !== 'draft' || e.target.closest('input, textarea, select')) return;
     const n = Number(e.key);
     if (n >= 1 && n <= (S.server?.offers?.length || 0)) chooseOffer(n - 1, S.server.round);
+    else if (e.key === 'Enter' && selectMode()) lockIn();
 });
 
 function renderStageFoot() {
@@ -640,7 +688,14 @@ function renderStageFoot() {
     else if (picked && waitingOn.length) foot.textContent = `Waiting for ${waitingOn.join(', ')}…`;
     else if (picked) foot.textContent = 'Next pick…';
     else if (S.doubleArmed) foot.textContent = S.firstChoice >= 0 ? 'Now choose your second card' : 'Double Pick: choose two cards';
-    else if (matchMedia('(hover: none)').matches) foot.textContent = 'Swipe to compare, tap a card to pick it';
+    else if (selectMode()) {
+        const chosen = S.selectedRound === s.round ? s.offers?.[S.selectedIndex] : null;
+        foot.replaceChildren(...(chosen
+            ? [el('span', {}, s.roundInfo?.special?.hidden ? 'Card selected. ' : `${chosen.name} selected. `),
+                el('button', { class: 'btn btn-gold lock-btn', type: 'button', onclick: lockIn }, 'Lock in'),
+                el('span', { class: 'muted' }, ' or keep thinking: it\'s picked when time runs out.')]
+            : [el('span', {}, 'Click a card to select it, click again to lock in. When time runs out, your selected card is picked.')]));
+    } else if (matchMedia('(hover: none)').matches) foot.textContent = 'Swipe to compare, tap a card to pick it';
     else foot.textContent = `Click a card or press 1–${s.offers?.length || 3}`;
 }
 

@@ -414,7 +414,7 @@ def test_land_recommendation_is_39_per_100():
 
 def test_ideal_ramp_costs_follow_commander_cost():
     from api.draft_engine import ideal_ramp_cmcs
-    assert ideal_ramp_cmcs(2) == [] and ideal_ramp_cmcs(4) == [2] and ideal_ramp_cmcs(6) == [2]
+    assert ideal_ramp_cmcs(2) == [] and ideal_ramp_cmcs(4) == [2] and ideal_ramp_cmcs(6) == [] and ideal_ramp_cmcs(7) == []  # only commanders costing 5 or less
     assert ideal_ramp_cmcs(3) == [1, 3] and ideal_ramp_cmcs(5) == [1, 3]
 
 
@@ -922,3 +922,45 @@ def test_an_average_card_beats_a_pricey_staple():
     average = {'inclusionRate': 0.3, 'synergy': 0.1, 'price': '1.50'}
     pricey_staple = {'inclusionRate': 0.8, 'synergy': 0.0, 'price': '40.00'}
     assert base_weight(average) > 4 * base_weight(pricey_staple)
+
+
+# ---------- multiplayer: the selected card is the pick when time runs out ----------
+
+def test_timeout_picks_the_selected_card_instead_of_the_most_played(setup):
+    engine, clock, _ = setup
+    d = start(engine, clock, n=2)
+    offers = engine.get_state(d, 'p0')['offers']
+    best = max(range(len(offers)), key=lambda i: offers[i]['inclusionRate'])
+    other = (best + 1) % len(offers)
+    engine.select_offer(d, 'p0', 0, best)
+    engine.select_offer(d, 'p0', 0, other)                 # changed their mind
+    assert engine.get_state(d, 'p0')['selected'] == other
+    clock.advance(SMALL['pickSeconds'] + PICK_GRACE_SECONDS + 0.1)
+    s = engine.get_state(d, 'p0')
+    assert s['picks']['0'] == {'index': other, 'index2': None, 'indexes': [other], 'auto': False}
+    assert s['round'] == 1 and engine.get_state(d, 'p1')['picks']['0']['auto']     # p1 never selected: auto-pick
+
+
+def test_locking_in_beats_the_selection_and_selecting_after_a_pick_is_ignored(setup):
+    engine, clock, _ = setup
+    d = start(engine, clock, n=2)
+    engine.select_offer(d, 'p0', 0, 1)
+    engine.submit_pick(d, 'p0', 0, 2)
+    assert engine.select_offer(d, 'p0', 0, 0)['picked']
+    clock.advance(SMALL['pickSeconds'] + PICK_GRACE_SECONDS + 0.1)
+    assert engine.get_state(d, 'p0')['picks']['0']['index'] == 2
+    with pytest.raises(DraftError):
+        engine.select_offer(d, 'p0', 0, 0)                 # that round is over
+
+
+def test_selection_rejects_bad_cards_and_mulligan_clears_it(perk_setup):
+    engine, clock, _ = perk_setup
+    d = engine.create_draft(perk_players([MULLIGAN], []), SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'])
+    with pytest.raises(DraftError):
+        engine.select_offer(d, 'p0', 0, 9)
+    engine.select_offer(d, 'p0', 0, 1)
+    s = engine.reroll(d, 'p0', 0, seen=0)
+    assert s['selected'] is None
+    clock.advance(SMALL['pickSeconds'] + PICK_GRACE_SECONDS + 0.1)
+    assert engine.get_state(d, 'p0')['picks']['0']['auto']   # nothing selected after the mulligan

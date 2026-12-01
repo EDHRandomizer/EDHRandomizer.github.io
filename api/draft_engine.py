@@ -116,7 +116,7 @@ def ideal_ramp_cmcs(commander_cmc: float) -> List[int]:
     odd-cost commanders want 1- or 3-mana ramp (3-drop on turn 2, 5-drop on turn 4).
     """
     cmc = int(commander_cmc or 0)
-    if cmc < 3:
+    if cmc < 3 or cmc > 5:       # cheap commanders don't need it; for 6+ drops it's just ramp
         return []
     return [2] if cmc % 2 == 0 else [1, 3]
 
@@ -919,6 +919,8 @@ class DraftEngine:
     def _k_theme(d, p): return f'draft:{d}:theme:{p}'
     @staticmethod
     def _k_perkuse(d, p): return f'draft:{d}:perkuse:{p}'
+    @staticmethod
+    def _k_sel(d, p): return f'draft:{d}:sel:{p}'    # round -> currently selected (not locked-in) card
 
     # ---------- limited-use perks (one SET NX slot per use: safe under concurrency) ----------
     def _use_slot(self, draft_id: str, player_id: str, kind: str, allowed: int) -> Optional[int]:
@@ -1205,6 +1207,7 @@ class DraftEngine:
         previous = json.loads(history.get(f'x{round_idx}', '[]'))
         self.store.hset_many(key, {str(round_idx): json.dumps(fresh), f'x{round_idx}': json.dumps(previous + current)})
         self.store.hset_many(self._k_perkuse(draft_id, player_id), {f'rr{round_idx}': str(int(seen) + 1)})
+        self.store.hset_many(self._k_sel(draft_id, player_id), {str(round_idx): '-1'})     # new cards, no selection
         self.store.expire(self._k_perkuse(draft_id, player_id), DRAFT_TTL)
         if self.store.hget(picks_key, str(round_idx)) is not None:
             # A pick (or the timeout auto-pick) landed meanwhile: it was made from the old cards.
@@ -1287,11 +1290,16 @@ class DraftEngine:
             if not self.store.set_nx(self._k_adv(meta['id'], r), '1', ex=DRAFT_TTL):
                 time.sleep(0.05)   # someone else is advancing this round; read their result
                 return self._load_meta(meta['id'])
-            for p, has_pick in zip(meta['players'], flags):
-                if not has_pick:
-                    offers = self.ensure_offers(meta, p['id'], r)
-                    self.store.hsetnx(self._k_picks(meta['id'], p['id']), str(r), f'{best_offer_index(offers)}:auto')
-                    self.store.expire(self._k_picks(meta['id'], p['id']), DRAFT_TTL)
+            missing = [p for p, has_pick in zip(meta['players'], flags) if not has_pick]
+            selections = self.store.multi_hget([(self._k_sel(meta['id'], p['id']), str(r)) for p in missing]) if missing else []
+            for p, sel in zip(missing, selections):
+                offers = self.ensure_offers(meta, p['id'], r)
+                # Multiplayer: time ran out, so the card the player had selected is the pick.
+                value = f'{best_offer_index(offers)}:auto'
+                if sel is not None and sel.lstrip('-').isdigit() and 0 <= int(sel) < len(offers):
+                    value = sel
+                self.store.hsetnx(self._k_picks(meta['id'], p['id']), str(r), value)
+                self.store.expire(self._k_picks(meta['id'], p['id']), DRAFT_TTL)
             # If the round timed out while nobody was watching, keep the timeline continuous.
             base = deadline + PICK_GRACE_SECONDS if (timed_out and deadline and now - deadline > 10) else now
             if r + 1 >= meta['totalRounds']:
@@ -1455,6 +1463,8 @@ class DraftEngine:
                     state['themeRound'] = info['kind'] == 'spell' and not info['special'] and info['spellIndex'] < (me.get('themeRounds') or 0)
                     if eff.get('rerolls'):
                         state['rerollsThisRound'] = int(self.store.hget(self._k_perkuse(draft_id, me['id']), f'rr{r}') or 0)
+                    sel = self.store.hget(self._k_sel(draft_id, me['id']), str(r))
+                    state['selected'] = int(sel) if sel is not None and sel.isdigit() else None
             if include_pool or phase in ('building', 'complete'):
                 state['pool'] = self._in_pick_order(self._picked_cards(draft_id, me['id']))
             if phase == 'building':
@@ -1466,6 +1476,23 @@ class DraftEngine:
         return state
 
     # ---------- writes ----------
+    def select_offer(self, draft_id: str, player_id: str, round_idx: int, index: int) -> Dict[str, Any]:
+        """Multiplayer: remember the card a player is leaning toward. If time runs out before they
+        lock in, this card is their pick (instead of the most-played one)."""
+        meta = self._maybe_advance(self._load_meta(draft_id))
+        if not self._player(meta, player_id):
+            raise DraftError('You are not in this draft', 403)
+        if meta['phase'] != 'drafting' or round_idx != meta['round']:
+            raise DraftError('That round is over', 409)
+        offers = self.ensure_offers(meta, player_id, round_idx)
+        if not (0 <= index < len(offers)):
+            raise DraftError('Invalid card choice')
+        if self.store.hget(self._k_picks(draft_id, player_id), str(round_idx)) is not None:
+            return {'selected': None, 'picked': True}
+        self.store.hset_many(self._k_sel(draft_id, player_id), {str(round_idx): str(index)})
+        self.store.expire(self._k_sel(draft_id, player_id), DRAFT_TTL)
+        return {'selected': index, 'round': round_idx}
+
     def submit_pick(self, draft_id: str, player_id: str, round_idx: int, index: int,
                     index2: Optional[int] = None, indexes: Optional[List[int]] = None) -> Dict[str, Any]:
         """Pick a card. Double Pick takes two (`index2`); Greedy takes the whole offer (`indexes`)."""

@@ -57,7 +57,7 @@ test('warns about stacking cards at the commander\'s mana value, already at 25% 
     const tip = pickTip({ pool, offers, targets, round: 10, spellRounds: 40, commanderName: 'Kenrith' });
     assert.equal(tip.kind, 'curve');
     assert.notEqual(tip.index, 0);
-    assert.match(tip.text, /same as Kenrith/);
+    assert.match(tip.text, /same mana cost as Kenrith/);
 });
 
 test('curve tip when the deck is top-heavy and a cheaper option exists', () => {
@@ -86,7 +86,21 @@ test('offer chips: needed / plenty essentials, too-many wipes, ramp that curves 
     assert.equal(offerChips(card('Wrath', ['wipe'], 4), many(2, (i) => card(`w${i}`, ['wipe'], 1)), targets, 0.6)[0].status, 'toomany');
     assert.ok(offerChips(card('Signet', ['ramp'], 2), [], targets, 0.3).some((c) => c.label === 'Curves into commander'));
     const fours = many(6, (i) => card(`f${i}`, [], 4));
-    assert.ok(offerChips(card('Four', [], 4), fours, targets, 0.3).some((c) => c.label === 'Same cost as commander'));
+    assert.ok(offerChips(card('Four', [], 4), fours, targets, 0.3).some((c) => c.label === 'Same mana cost as commander'));
+});
+
+test("same-cost warning waits until a few cards share the commander's mana value", () => {
+    const two = many(2, (i) => card(`f${i}`, [], 4));
+    assert.ok(!offerChips(card('Four', [], 4), two, { ...targets, curve: [0, 0, 0, 0, 0, 0, 0, 0] }, 0.3).some((c) => c.key === 'curve'));
+    const three = many(3, (i) => card(`f${i}`, [], 4));
+    assert.ok(offerChips(card('Four', [], 4), three, { ...targets, curve: [0, 0, 0, 0, 0, 0, 0, 0] }, 0.3)
+        .some((c) => c.label === 'Same mana cost as commander'));
+});
+
+test('any flooded mana value gets a warning', () => {
+    const twos = many(8, (i) => card(`t${i}`, [], 2));
+    assert.ok(offerChips(card('Bear', [], 2), twos, targets, 0.3).some((c) => c.label === 'Lots of 2-drops'));
+    assert.ok(!offerChips(card('Bear', [], 2), twos.slice(0, 2), targets, 0.3).some((c) => c.label === 'Lots of 2-drops'));
 });
 
 test('curve status discounts the commander\'s own mana value', () => {

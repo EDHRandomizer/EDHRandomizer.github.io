@@ -11,6 +11,7 @@ Routes (all JSON):
   POST /api/draft/prep         {draftId, playerId, archetype|null}     Archetype Focus choice (null = decline)
   POST /api/draft/pick         {draftId, playerId, round, index, index2?}   index2 = Double Pick perk
   POST /api/draft/reroll       {draftId, playerId, round, seen}        Mulligan perk
+  POST /api/draft/select       {draftId, playerId, round, index}       multiplayer: card picked if time runs out
   GET  /api/draft/table/{id}?player={pid}                              everyone's picks so far (live)
   GET  /api/draft/picks/{id}/{target}?player={pid}                     one player's picks (spectating)
   POST /api/draft/save-build   {draftId, playerId, keepRounds[], basics{W..C}}   deck builder autosave
@@ -131,6 +132,9 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
                                            int(body.get('round', -1)), int(body.get('index', -1)),
                                            int(index2) if index2 is not None else None,
                                            [int(i) for i in body.get('indexes') or []])
+        if method == 'POST' and parts == ['select']:
+            return 200, engine.select_offer(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
+                                            int(body.get('round', -1)), int(body.get('index', -1)))
         if method == 'POST' and parts == ['reroll']:
             return 200, engine.reroll(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
                                       int(body.get('round', -1)), int(body.get('seen', 0) or 0))

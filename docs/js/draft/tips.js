@@ -86,6 +86,7 @@ export function curveStatus(pool, targets, progress) {
 }
 
 const CROWD_SLACK = (late) => (late ? 1 : 1.5);
+const SAME_COST_MIN = 3;   // only warn about the commander's own mana value once you already have a few there
 
 /**
  * Tip for the current pick, or null.
@@ -131,11 +132,11 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
             return options[0];
         };
 
-        if (cs.cmdCmc >= 0 && crowded(cs.cmdCmc) && offerBuckets.includes(cs.cmdCmc)) {
+        if (cs.cmdCmc >= 0 && cs.counts[cs.cmdCmc] >= SAME_COST_MIN && crowded(cs.cmdCmc) && offerBuckets.includes(cs.cmdCmc)) {
             const alt = alternative((b) => b === cs.cmdCmc);
             if (alt !== undefined) {
                 return { kind: 'curve', index: alt,
-                    text: `You already have ${cs.counts[cs.cmdCmc]} cards at ${cs.cmdCmc} mana, the same as ${commanderName}. ${offers[alt].name} keeps your turns from colliding.` };
+                    text: `You already have ${cs.counts[cs.cmdCmc]} cards with the same mana cost as ${commanderName} (${cs.cmdCmc}). ${offers[alt].name} keeps your turns from colliding.` };
             }
         }
         const gapIndex = offers.findIndex((c, i) => offerBuckets[i] >= 0 && underfilled(offerBuckets[i])
@@ -185,9 +186,11 @@ export function offerChips(card, pool, targets, progress) {
         if (progress >= 0.2) {
             const cs = curveStatus(pool, targets, progress);
             const b = bucket(card);
-            if (cs.counts[b] >= cs.expected[b] + CROWD_SLACK(progress >= 0.7)) {
-                chips.push({ key: 'curve', label: b === cs.cmdCmc ? 'Same cost as commander' : `Crowded at ${b === 7 ? '7+' : b}`,
-                    status: 'warn', have: cs.counts[b], target: Math.round(cs.expected[b]) });
+            const flooded = cs.counts[b] >= cs.expected[b] + CROWD_SLACK(progress >= 0.7);
+            if (b === cs.cmdCmc && cs.counts[b] >= SAME_COST_MIN && flooded) {
+                chips.push({ key: 'curve', label: 'Same mana cost as commander', status: 'warn', have: cs.counts[b], target: Math.round(cs.expected[b]) });
+            } else if (b !== cs.cmdCmc && flooded) {
+                chips.push({ key: 'curve', label: `Lots of ${b === 7 ? '7+' : b}-drops`, status: 'warn', have: cs.counts[b], target: Math.round(cs.expected[b]) });
             }
         }
     }

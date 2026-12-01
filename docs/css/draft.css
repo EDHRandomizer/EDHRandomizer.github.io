@@ -860,3 +860,14 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 .special-splash { top: 15%; animation-duration: 1.8s; padding: 1rem 1.8rem; }
 .special-splash .splash-name { font-size: 1.6rem; }
 @media (max-width: 980px) { .special-splash { top: 8%; } }
+
+/* ---------- multiplayer: selected (not yet locked in) offer ---------- */
+.offer.selected { transform: translateY(-12px) scale(1.04); }
+.offer.selected .offer-card { box-shadow: var(--shadow), 0 0 0 3px var(--gold), 0 0 34px rgba(226,179,65,.45); }
+.offer.selected::after {
+    content: 'Selected'; position: absolute; top: -12px; left: 50%; transform: translateX(-50%); z-index: 3;
+    padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+    background: var(--gold); color: #1d1405; box-shadow: var(--shadow);
+}
+.offer.selected .suggest-ribbon { display: none; }
+.stage-foot .lock-btn { padding: .3rem .9rem; margin: 0 .3rem; }

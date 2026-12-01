@@ -14,6 +14,8 @@ export const draftApi = {
         request('/prep', { method: 'POST', body: { draftId, playerId, archetype }, timeout: 45000 }),
     pick: (draftId, playerId, round, index, index2 = null, indexes = null) =>
         request('/pick', { method: 'POST', body: { draftId, playerId, round, index, ...(index2 !== null ? { index2 } : {}), ...(indexes ? { indexes } : {}) } }),
+    select: (draftId, playerId, round, index) =>
+        request('/select', { method: 'POST', body: { draftId, playerId, round, index }, timeout: 6000 }),
     reroll: (draftId, playerId, round, seen) =>
         request('/reroll', { method: 'POST', body: { draftId, playerId, round, seen } }),
     table: (draftId, playerId) => request(`/table/${draftId}${q(playerId)}`, { timeout: 8000 }),
