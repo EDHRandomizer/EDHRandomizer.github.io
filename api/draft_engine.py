@@ -956,6 +956,19 @@ def tts_image(name: str) -> str:
     return 'https://api.scryfall.com/cards/named?format=image&version=large&exact=' + urllib.parse.quote(name)
 
 
+# A fixed deck for checking the Tabletop Simulator importer: double-faced cards and Conspiracies.
+_TEST_CARDS = ['Delver of Secrets // Insectile Aberration', 'Valki, God of Lies // Tibalt, Cosmic Impostor',
+               "Emeria's Call // Emeria, Shattered Skyclave", 'Brutal Cathar // Moonrage Brute', 'Sol Ring',
+               'Fable of the Mirror-Breaker // Reflection of Kiki-Jiki', 'Arcane Signet']
+TEST_DECK = {
+    'code': 'TESTDFC', 'name': 'TTS importer test', 'playerName': 'Test',
+    'commander': {'name': 'Esika, God of the Tree // The Prismatic Bridge'},
+    'cards': [{'name': n} for n in _TEST_CARDS],
+    'commandZone': [{'name': n, 'type': 'Conspiracy'} for n in ('Power Play', 'Backup Plan')],
+    'basics': {'G': 6, 'R': 5}, 'deckList': '',
+}
+
+
 def _direct_image(url: Optional[str]) -> bool:
     return bool(url) and 'cards.scryfall.io/' in url
 
@@ -1734,6 +1747,8 @@ class DraftEngine:
         return self._store_deck(meta, me, picked, keep_rounds, basics, deck_name=deck_name, include_tower=include_tower)
 
     def get_shared_deck(self, code: str) -> Dict[str, Any]:
+        if code.upper().strip() == TEST_DECK['code']:
+            return json.loads(json.dumps(TEST_DECK))
         raw = self.store.get(self._k_share(code.upper().strip()))
         if not raw:
             raise DraftError('Deck not found or expired', 404)
@@ -1748,19 +1763,18 @@ class DraftEngine:
         deck = self.get_shared_deck(code)
         everything = [deck['commander'], *deck['cards'], *(deck.get('commandZone') or [])]
         # TTS only loads direct image files; look up anything without one in a single Scryfall call.
-        missing = sorted({c['name'] for c in everything if not _direct_image(c.get('image'))})
+        front = lambda name: name.split(' // ')[0]          # Scryfall looks up double-faced cards by their front name
+        missing = sorted({front(c['name']) for c in everything if not _direct_image(c.get('image'))})
         found: Dict[str, Dict[str, Any]] = {}
         if missing:
             try:
                 for raw in self.source.scryfall_collection(missing)[0]:
-                    card = scryfall_to_card(raw)
-                    found[card['name']] = card
-                    found[raw.get('name', '')] = card
+                    found[front(raw.get('name', ''))] = scryfall_to_card(raw)
             except Exception as e:  # noqa: BLE001 - a missing picture beats no deck
                 print(f'[draft] TTS image lookup failed: {e}')
 
         def entry(card: Dict[str, Any], count: int = 1) -> Dict[str, Any]:
-            src = card if _direct_image(card.get('image')) else found.get(card['name'], card)
+            src = card if _direct_image(card.get('image')) else found.get(front(card['name']), card)
             return {'name': card['name'], 'count': count, 'scryfallId': card.get('scryfallId') or None,
                     'image': _tts_large(src.get('image')) or tts_image(card['name']),
                     'imageBack': _tts_large(src.get('imageBack')) or None,
