@@ -13,7 +13,7 @@ import {
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
 import { gameLink, perkChips, startLobby } from './lobby.js';
-import { closeDrawer, latestPickThumb, openDrawer, startTable } from './table.js';
+import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js';
 import { rememberDeck } from './history.js';
 
 const app = $('#app');
@@ -280,6 +280,10 @@ function chipStatus(p, mode) {
 /** Top-bar chips: who has picked, each opponent's latest pick, click to see their whole pool. */
 function renderPlayersStrip(host, players, mode) {
     if (!host || players.length < 2) { if (host) host.replaceChildren(); return; }
+    const sig = mode + JSON.stringify(players.map((p) => [p.id, p.name, chipStatus(p, mode).label, p.commander?.artCrop,
+        p.isYou ? '' : tablePlayer(p.id)?.recent?.[0]?.name || '']));
+    if (host.dataset.sig === sig) return;
+    host.dataset.sig = sig;
     host.dataset.mode = mode;
     host.replaceChildren(...players.map((p) => {
         const { done, label } = chipStatus(p, mode);
@@ -358,11 +362,12 @@ function mountDraft() {
             el('div', { class: 'timer-fill', id: 'timer-fill' })),
         el('main', { class: 'stage' },
             el('div', { class: 'stage-banner', id: 'stage-banner' }),
-            el('div', { class: 'perk-bar', id: 'perk-bar', hidden: true }),
+
             el('div', { class: 'tip-banner', id: 'tip-banner', hidden: true, role: 'status' }),
             el('div', { class: 'offers', id: 'offers' }),
             el('section', { class: 'offer-focus', id: 'offer-focus', hidden: true, 'aria-live': 'polite' }),
-            el('div', { class: 'stage-foot', id: 'stage-foot' })),
+            el('div', { class: 'stage-foot', id: 'stage-foot' }),
+            el('section', { class: 'perk-bar perk-panel', id: 'perk-bar', hidden: true, 'aria-label': 'Your perks' })),
         el('section', { class: 'deck-board deck-columns', id: 'deck-board', 'aria-label': 'Your deck so far' }),
         el('aside', { class: 'sidebar', id: 'sidebar' })));
     renderSidebar();
@@ -415,12 +420,12 @@ function renderPerkBar() {
     if (eff.extraOptions) items.push(el('span', { class: 'perk-pill', title: 'Fourth Option perk: more cards to choose from every pick' }, `🃏 ${s.you.options} cards per pick`));
     const picked = !!s.picks?.[s.round];
     const live = s.phase === 'drafting' && serverNow() >= s.roundStartedAt && !picked;
-    if (eff.rerolls) {
+    if (eff.rerolls && s.you.rerollsLeft > 0) {          // used-up perks disappear
         items.push(el('button', { class: 'perk-btn', id: 'mulligan-btn', type: 'button', disabled: !live || !s.you.rerollsLeft || !s.offers,
             title: "Swap all the cards you're offered for new ones", onclick: mulligan },
         '🔄 Mulligan', el('span', { class: 'perk-count' }, String(s.you.rerollsLeft))));
     }
-    if (eff.takeAll) {
+    if (eff.takeAll && s.you.takeAllLeft > 0) {
         items.push(el('button', { class: 'perk-btn', id: 'greedy-btn', type: 'button', disabled: !live || !s.you.takeAllLeft || (s.offers?.length || 0) < 2,
             title: 'Greedy: take every card you\'re offered this round', onclick: () => {
                 const all = (s.offers || []).map((_, i) => i);
@@ -428,14 +433,18 @@ function renderPerkBar() {
             } },
         '🤑 Take all', el('span', { class: 'perk-count' }, String(s.you.takeAllLeft))));
     }
-    if (eff.doublePicks) {
+    if (eff.doublePicks && (s.you.doublePicksLeft > 0 || S.doubleArmed)) {
         items.push(el('button', { class: `perk-btn ${S.doubleArmed ? 'armed' : ''}`, id: 'double-btn', type: 'button',
             'aria-pressed': String(S.doubleArmed), disabled: !live || (!s.you.doublePicksLeft && !S.doubleArmed) || (s.offers?.length || 0) < 2,
             title: "Take two of the cards you're offered this round", onclick: toggleDouble },
         S.doubleArmed ? '✌️ Choosing two…' : '✌️ Take two', el('span', { class: 'perk-count' }, String(s.you.doublePicksLeft))));
     }
-    bar.hidden = !items.length || (s.round === 0 && serverNow() < s.roundStartedAt);   // not under the countdown
-    bar.replaceChildren(...items);
+    const hidden = !items.length || (s.round === 0 && serverNow() < s.roundStartedAt);   // not under the countdown
+    const sig = `${hidden}|${items.map((n) => `${n.textContent}:${n.disabled}:${n.className}`).join('|')}`;
+    if (bar.dataset.sig === sig) return;
+    bar.dataset.sig = sig;
+    bar.hidden = hidden;
+    bar.replaceChildren(el('div', { class: 'perk-panel-title' }, 'Your perks'), el('div', { class: 'perk-panel-items' }, ...items));
 }
 
 async function mulligan() {
@@ -502,7 +511,8 @@ function renderFocus() {
             e.currentTarget.textContent = showingBack ? '⟲ Show other face' : '⟲ Show front';
         } }, '⟲ Show other face') : null,
         chips.length ? el('div', { class: 'offer-meta' }, ...cardBadges(card, chips)) : null,
-        el('button', { class: 'btn btn-gold btn-big btn-wide', type: 'button', onclick: lockIn }, blind ? 'Pick this card' : `Pick ${card.name.split(' // ')[0]}`),
+        serverSelect() ? el('p', { class: 'muted small focus-note' }, 'Selected. It\'s picked when the timer ends.')
+            : el('button', { class: 'btn btn-gold btn-big btn-wide', type: 'button', onclick: lockIn }, blind ? 'Pick this card' : `Pick ${card.name.split(' // ')[0]}`),
     ].filter(Boolean));
 }
 
@@ -526,7 +536,7 @@ function lockIn() {
 function chooseOffer(index, round) {
     if (!S.doubleArmed) {
         if (!selectMode()) { pickCard(index, round); return; }
-        if (S.selectedRound === round && S.selectedIndex === index) { pickCard(index, round); return; }   // second click locks in
+        if (isPhone() && !serverSelect() && S.selectedRound === round && S.selectedIndex === index) { pickCard(index, round); return; }
         selectCard(index, round);
         return;
     }
@@ -714,7 +724,7 @@ function markPicked(index, auto, indexes = null) {
 /** The picked card(s) fly into the deck (sidebar on desktop, the bottom of the screen on phones). */
 function flyToDeck(indexes) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const target = (isPhone() ? null : $('#sidebar .side-stats')) || null;
+    const target = (isPhone() ? null : ($('#sidebar .side-list') || $('#sidebar'))) || null;
     const to = target ? target.getBoundingClientRect() : { left: innerWidth / 2 - 40, top: innerHeight + 40, width: 80, height: 10 };
     const offers = [...document.querySelectorAll('#offers .offer')];
     indexes.forEach((i, n) => {
@@ -782,7 +792,6 @@ document.addEventListener('keydown', (e) => {
     if (S.view !== 'draft' || e.target.closest('input, textarea, select')) return;
     const n = Number(e.key);
     if (n >= 1 && n <= (S.server?.offers?.length || 0)) chooseOffer(n - 1, S.server.round);
-    else if (e.key === 'Enter' && selectMode()) lockIn();
 });
 
 function renderStageFoot() {
@@ -792,13 +801,11 @@ function renderStageFoot() {
     const started = serverNow() >= s.roundStartedAt;
     const picked = !!s.picks?.[s.round];
     const waitingOn = s.players.filter((p) => !p.pickedThisRound && !p.isYou).map((p) => p.name);
-    // Only say something when it matters: who you're waiting on, Double Pick, or a Lock in button.
-    if (!started || (picked && !waitingOn.length)) foot.textContent = '';
-    else if (picked) foot.textContent = `Waiting for ${waitingOn.join(', ')}…`;
-    else if (S.doubleArmed) foot.textContent = S.firstChoice >= 0 ? 'Now choose your second card' : 'Choose two cards';
-    else if (selectMode() && !isPhone() && S.selectedRound === s.round && S.selectedIndex >= 0) {
-        foot.replaceChildren(el('button', { class: 'btn btn-gold lock-btn pop-in', type: 'button', onclick: lockIn }, 'Lock in'));
-    } else foot.textContent = '';
+    // Only say something when it matters, and don't redraw the same text every poll.
+    let text = '';
+    if (started && picked && waitingOn.length) text = `Waiting for ${waitingOn.join(', ')}…`;
+    else if (started && !picked && S.doubleArmed) text = S.firstChoice >= 0 ? 'Now choose your second card' : 'Choose two cards';
+    if (foot.textContent !== text) foot.textContent = text;
 }
 
 function countdownLineup() {
@@ -843,6 +850,8 @@ function tickTimer() {
         renderOffers(s.offers, s.round);
         renderStageFoot();
     }
+    const timed = !!s.roundSeconds;      // e.g. untimed card picks but timed land picks
+    for (const node of [$('#timer'), $('#timer-text')]) if (node && node.hidden === timed) node.hidden = !timed;
     const fill = $('#timer-fill');
     if (fill && s.deadline) {
         const total = s.roundSeconds || s.settings.pickSeconds;
@@ -1017,9 +1026,6 @@ function renderSidebar(flashNewest = false) {
     side.replaceChildren(...[
         commanderHeader(s.you.commander, s.you.theme ? el('span', { class: 'tag tag-gold cmd-theme' }, `🧭 ${s.you.theme.name}`) : null),
         commanderCard(s.you.commander),
-        (s.you.perks || []).length ? perkChips(s.you.perks) : null,
-        el('div', { class: 'side-stats' },
-            stat('Spells', spells.length), stat('Lands', lands.length), stat('Avg MV', averageManaValue(spells).toFixed(2))),
         ...[essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)].filter(Boolean),
         el('div', { class: 'side-list' }, groupByType(pool).map(([type, cards]) => el('section', { class: 'side-group' },
             el('h3', {}, `${type}`, el('span', { class: 'count' }, String(cards.length))),

@@ -150,3 +150,9 @@ test('X spells stay off the curve', () => {
     const ones = many(8, (i) => card(`o${i}`, [], 1));
     assert.ok(!offerChips(fireball, ones, targets, 0.5).some((c) => c.key === 'curve'));
 });
+
+
+test('cost reducers stay off the curve', () => {
+    const incinerator = { name: "Chandra's Incinerator", roles: [], cmc: 6, manaCost: '{5}{R}', type: 'Creature', offCurve: true };
+    assert.equal(curveStatus([incinerator], targets, 1).counts[6], 0);
+});

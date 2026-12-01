@@ -61,11 +61,16 @@ def lobby_ready(api, n):
 
 
 def pick_when_ready(page, rnd, key='1', timeout=10000):
+    """Solo: a key press picks. Multiplayer (timed): it selects, and the pick lands when the timer ends."""
     page.wait_for_function(f'window.__draft?.server?.round === {rnd} && document.querySelectorAll("#offers .offer:not(.placeholder)").length > 0 && window.__draft.renderedRound === {rnd}', timeout=timeout)
     page.keyboard.press(key)
-    if page.evaluate('window.__draft.server.players.length > 1'):
-        page.keyboard.press(key)          # multiplayer: first press selects, second locks in
-    page.wait_for_function(f'window.__draft.server.picks["{rnd}"] !== undefined', timeout=timeout)
+    multi = page.evaluate('window.__draft.server.players.length > 1')
+    page.wait_for_function(f'window.__draft.server.picks["{rnd}"] !== undefined', timeout=max(timeout, 30000) if multi else timeout)
+
+
+def select_when_ready(page, rnd, key, timeout=30000):
+    page.wait_for_function(f'window.__draft?.server?.round === {rnd} && window.__draft.renderedRound === {rnd}', timeout=timeout)
+    page.keyboard.press(key)
 
 
 def choose_commander_in_ui(page):
@@ -125,13 +130,15 @@ def test_two_players_from_the_home_page_to_finished_decks(api, browser):
     host.wait_for_selector('#countdown .lineup-player', timeout=8000)
     assert host.locator('#countdown .lineup-player').count() == 2
 
-    # Round 1: host picks first, the guest sees it live, then picks; both advance together.
-    pick_when_ready(host, 0, '1')
-    guest.wait_for_function('window.__draft.server.players.some(p => !p.isYou && p.pickedThisRound)', timeout=5000)
-    guest.wait_for_selector('button.player-chip .chip-pick', timeout=8000)    # the host's latest pick on their chip
-    pick_when_ready(guest, 0, '2')
+    # Round 1: both select (no lock-in); the selections become the picks when the timer ends.
+    select_when_ready(host, 0, '1')
+    select_when_ready(guest, 0, '2')
     for page in (host, guest):
-        page.wait_for_function('window.__draft.server.round === 1', timeout=8000)
+        page.wait_for_function('window.__draft.server.round === 1', timeout=30000)
+    assert host.evaluate('window.__draft.server.picks["0"]')['index'] == 0
+    assert guest.evaluate('window.__draft.server.picks["0"]') == {'index': 1, 'index2': None, 'indexes': [1], 'auto': False}
+    guest.wait_for_selector('button.player-chip .chip-pick', timeout=8000)    # the host's latest pick on their chip
+    assert host.locator('.lock-btn').count() == 0
     assert host.locator('.ess-row').count() == 3        # ramp, card advantage, removal (wipes hidden)
     assert host.locator('.curve-target').count() == 8
 
@@ -144,18 +151,18 @@ def test_two_players_from_the_home_page_to_finished_decks(api, browser):
     # Remaining rounds. Round 2: the guest selects a card, switches, and lets the timer run out:
     # the selected card is the pick. Round 3: the guest does nothing (most-played card auto-pick).
     for rnd in range(1, 5):
-        pick_when_ready(host, rnd, '1', timeout=20000)
+        select_when_ready(host, rnd, '1')
         if rnd == 2:
-            guest.wait_for_function('window.__draft.renderedRound === 2', timeout=15000)
-            guest.keyboard.press('1')
+            select_when_ready(guest, 2, '1')
             guest.keyboard.press('3')
             guest.wait_for_selector('#offers .offer.selected', timeout=3000)
             assert guest.locator('#offers .offer').nth(2).get_attribute('class').count('selected') == 1
-            guest.wait_for_function('window.__draft.server.picks["2"] !== undefined', timeout=20000)
-            assert guest.evaluate('window.__draft.server.picks["2"]') == {'index': 2, 'index2': None, 'indexes': [2], 'auto': False}
         elif rnd != 3:
-            pick_when_ready(guest, rnd, '3', timeout=15000)
-    guest.wait_for_function('window.__draft.server.picks["3"]?.auto === true', timeout=20000)
+            select_when_ready(guest, rnd, '3')
+        host.wait_for_function(f'window.__draft.server.picks["{rnd}"] !== undefined', timeout=30000)
+    guest.wait_for_function('window.__draft.server.picks["2"] !== undefined', timeout=30000)
+    assert guest.evaluate('window.__draft.server.picks["2"]') == {'index': 2, 'index2': None, 'indexes': [2], 'auto': False}
+    guest.wait_for_function('window.__draft.server.picks["3"]?.auto === true', timeout=30000)
 
     # Untimed deck building: both finish their decks.
     for page in (host, guest):

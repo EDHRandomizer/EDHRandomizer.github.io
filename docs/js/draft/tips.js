@@ -50,7 +50,7 @@ export function targetExplanation(essential, target, commanderName, deckSize, br
 }
 
 const isXSpell = (c) => /\{X\}/i.test((c?.manaCost || '').split('//')[0]);
-const onCurve = (c) => !isLand(c) && !isXSpell(c);   // X spells are left out of all curve math
+const onCurve = (c) => !isLand(c) && !isXSpell(c) && !c.offCurve;   // X spells and cost reducers stay off the curve
 
 const avgMv = (cards) => {
     const spells = cards.filter(onCurve);
@@ -227,7 +227,7 @@ export function offerChips(card, pool, targets, progress) {
             chips.push({ key: 'curve', label: 'Curves into commander', status: 'good', tone: 'good',
                 tip: 'Ramp at this cost lets you cast your commander a turn early.' });
         }
-        if (progress >= 0.2 && !isXSpell(card)) {
+        if (progress >= 0.2 && onCurve(card)) {
             const cs = curveStatus(pool, targets, progress);
             const b = bucket(card);
             const slack = CROWD_SLACK(progress >= 0.7);

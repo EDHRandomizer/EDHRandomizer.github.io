@@ -972,7 +972,7 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 
 /* card flying into the deck */
 .fly-ghost { position: fixed; z-index: 90; pointer-events: none; border-radius: 4.6%; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
-.side-stats.absorb { animation: absorb .45s ease-out; }
+.absorb { animation: absorb .45s ease-out; }
 @keyframes absorb { 0% { box-shadow: 0 0 0 0 rgba(226,179,65,.0); } 30% { box-shadow: 0 0 0 6px rgba(226,179,65,.35); background: rgba(226,179,65,.08); } 100% { box-shadow: 0 0 0 0 rgba(226,179,65,0); } }
 
 /* numbers that change */
@@ -1081,3 +1081,27 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 /* bigger commander timer, visible from the perk reveal on */
 .cmd-timer { font-size: 1.35rem; padding: .4rem 1.2rem; margin: .5rem 0 .7rem; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
 .cmd-timer.danger { animation: pulse .5s ease-in-out infinite alternate; }
+
+/* ---------- labels under cards: bigger ---------- */
+.offer-meta { gap: .45rem; }
+.offer-meta .badge { font-size: .86rem; padding: .3rem .7rem; }
+@media (max-width: 700px) { .offer-focus .badge { font-size: .9rem; } }
+
+/* ---------- player chips: no fade every poll ---------- */
+.chip-pick { animation: none; }
+
+/* ---------- perks get their own panel under the cards ---------- */
+.perk-panel { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; justify-content: center;
+    padding: .6rem 1rem; border-radius: 14px; background: rgba(22, 28, 40, .7); border: 1px solid var(--line); margin-top: .4rem; }
+.perk-panel-title { font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.perk-panel-items { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; }
+.focus-note { text-align: center; }
+
+/* ---------- card view: offers grow to fill the stage (width- or height-limited, whichever is tighter) ---------- */
+.draft-layout:not(.layout-deck) .offers .offer {
+    width: clamp(150px, min(calc((100vw - 340px - 150px) / var(--n, 3)), calc((100vh - 300px) * 0.716)), 560px);
+}
+.draft-layout:not(.layout-deck) .offers { gap: clamp(14px, 1.8vw, 40px); }
+@media (max-width: 700px) {
+    .draft-layout:not(.layout-deck) .offers .offer { width: auto; }
+}

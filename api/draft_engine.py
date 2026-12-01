@@ -200,6 +200,11 @@ def primary_type(type_line: str) -> str:
     return 'Other'
 
 
+# Cards whose printed mana value says little about when you cast them (kept off the mana curve):
+# self cost reduction (Chandra's Incinerator), affinity, convoke, delve, improvise.
+_COST_REDUCED = re.compile(r'this spell costs [^.]*less to cast|\baffinity for\b|\bconvoke\b|\bdelve\b|\bimprovise\b', re.I)
+
+
 def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Compact card record shared by the API and the web client."""
     face = front_face(sf)
@@ -230,6 +235,9 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
         'legal': (sf.get('legalities') or {}).get('commander', 'legal') == 'legal',
         'roles': roles_for(sf.get('name', '')),
     }
+    full_text = sf.get('oracle_text') or ' '.join(f.get('oracle_text', '') for f in faces)
+    if card_type != 'Land' and _COST_REDUCED.search(full_text or ''):
+        card['offCurve'] = True
     if extra:
         card.update(extra)
     return card

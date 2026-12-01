@@ -1001,3 +1001,12 @@ def test_conspiracies_do_not_count_toward_the_deck_and_ride_along_to_tts(setup):
     assert all(c['name'] != 'Secret Summoning' for c in deck['cards'])
     tts = engine.tts_deck(deck['code'])
     assert tts['total'] == 40 and tts['commandZone'][0]['name'] == 'Secret Summoning'
+
+
+
+def test_cost_reducers_are_flagged_off_the_curve():
+    sf = {'name': "Chandra's Incinerator", 'cmc': 6, 'type_line': 'Creature', 'mana_cost': '{5}{R}', 'legalities': {'commander': 'legal'},
+          'oracle_text': 'This spell costs {X} less to cast, where X is the total amount of noncombat damage dealt to your opponents this turn.'}
+    assert scryfall_to_card(sf).get('offCurve') is True
+    assert not scryfall_to_card(dict(sf, oracle_text='Trample')).get('offCurve')
+    assert scryfall_to_card(dict(sf, name='Treasure Cruise', oracle_text='Delve. Draw three cards.')).get('offCurve') is True

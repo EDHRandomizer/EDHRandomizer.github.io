@@ -27,7 +27,7 @@ export function colorPips(card) {
 /** X spells (Fireball, Hydroid Krasis): their printed mana value says nothing about when you cast them. */
 export const isXSpell = (card) => /\{X\}/i.test((card?.manaCost || '').split('//')[0]);
 /** Cards that count toward the mana curve: nonland, non-X spells. */
-export const onCurve = (card) => !isLand(card) && !isXSpell(card);
+export const onCurve = (card) => !isLand(card) && !isXSpell(card) && !card.offCurve;   // offCurve: cost reducers (Chandra's Incinerator, affinity, convoke…)
 
 export function manaCurve(cards, maxBucket = 7) {
     const curve = new Array(maxBucket + 1).fill(0);

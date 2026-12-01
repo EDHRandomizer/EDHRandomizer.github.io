@@ -252,7 +252,7 @@ def is_x_spell(card: Dict[str, Any]) -> bool:
 def curve_buckets(cards: Iterable[Dict[str, Any]]) -> List[float]:
     buckets = [0.0] * 8
     for c in cards:
-        if c.get('type') == 'Land' or is_x_spell(c):
+        if c.get('type') == 'Land' or is_x_spell(c) or c.get('offCurve'):
             continue
         buckets[min(7, int(c.get('cmc') or 0))] += 1
     return buckets
