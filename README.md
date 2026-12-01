@@ -19,6 +19,37 @@ The data is automatically updated **every night at 4 AM UTC** via GitHub Actions
 - ✅ **Auto-deployment** - GitHub Pages automatically rebuilds with new data
 - ✅ **Manual trigger** - Can run workflow on-demand from Actions tab
 
+## Arena Draft
+
+Hearthstone-Arena-style Commander drafting on the website:
+
+- `docs/draft.html` — solo setup, synced pick rounds, deck building, finished deck
+- `docs/deck.html?code=XXXXXXXX` — public share page for a finished deck
+- `docs/random_commander_game.html` — multiplayer lobby (perks + commanders), host starts the Arena Draft
+- `api/draft.py` (routes) → `api/draft_engine.py` (pools, offers, synced rounds) → `api/kvstore.py` (Redis / Upstash REST / memory)
+
+### Develop locally
+
+```bash
+python dev_server.py           # site + every API on http://localhost:8000, in-memory storage
+python dev_server.py --fast    # 8s pick timer defaults for quick testing
+```
+
+On `localhost` the site talks to the local API automatically. To point a local page at a
+Vercel preview instead, add `?api=https://<preview>.vercel.app`.
+Multiplayer locally: open the host on `localhost:8000` and other players on `127.0.0.1:8000`
+(separate browser storage).
+
+### Tests (no network needed)
+
+```bash
+python -m pytest tests/test_draft_engine.py tests/test_draft_http.py -q   # engine + 3-bot HTTP draft
+node --test "tests/js/*.test.mjs"                                        # deck math / land recommender
+```
+
+These run in GitHub Actions on every push (`.github/workflows/tests.yml`).
+`GET /api/draft/health` reports which storage backend production is using.
+
 ## Local Usage
 
 ### Prerequisites

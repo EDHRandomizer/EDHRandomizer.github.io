@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+    paths-ignore:
+      - 'docs/data/**'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python tests (draft engine, HTTP integration, pack configs)
+        run: |
+          pip install pytest
+          python -m pytest tests/test_draft_engine.py tests/test_draft_http.py tests/test_pack_config_logic.py -q -o log_cli=false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: JavaScript tests (deck math)
+        run: node --test "tests/js/*.test.mjs"

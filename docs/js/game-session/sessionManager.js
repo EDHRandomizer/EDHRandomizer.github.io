@@ -1,3 +1,5 @@
+import { API_BASE } from '../apiBase.js';
+
 /**
  * Session Manager Module
  * Handles API calls for session management and real-time polling for updates
@@ -5,7 +7,7 @@
 
 class SessionManager {
     constructor() {
-        this.apiBase = 'https://edhrandomizer-api.vercel.app/api/sessions';
+        this.apiBase = `${API_BASE}/sessions`;
         this.currentSession = null;
         this.currentPlayerId = null;
         this.pollingInterval = null;

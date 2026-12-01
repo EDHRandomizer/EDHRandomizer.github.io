@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""
+Local development server: serves the website (docs/) and every API route in one
+process, so the full lobby -> draft -> deck flow can be tested without deploying.
+
+    python dev_server.py            # http://localhost:8000
+    python dev_server.py --port 9000
+    python dev_server.py --fast     # 8s pick timer + 2s start delay defaults, for testing
+
+Storage is in-memory (restart = clean slate). The site detects localhost and
+calls /api on this server instead of the production Vercel API.
+"""
+
+import argparse
+import json
+import os
+import sys
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+# The API modules print emoji; don't crash on Windows consoles without UTF-8.
+for stream in (sys.stdout, sys.stderr):
+    try:
+        stream.reconfigure(encoding='utf-8', errors='replace')
+    except AttributeError:
+        pass
+
+# Force in-memory storage locally, even if Redis env vars are present.
+for var in ('KV_URL', 'REDIS_URL', 'KV_REST_API_URL', 'KV_REST_API_TOKEN'):
+    os.environ.pop(var, None)
+
+from api import draft as draft_api  # noqa: E402
+from api import draft_engine  # noqa: E402
+from api import index as index_api  # noqa: E402
+from api import sessions as sessions_api  # noqa: E402
+
+
+class DevHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT / 'docs'), **kwargs)
+
+    def end_headers(self):
+        # Never cache during development
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
+    def log_message(self, fmt, *args):
+        if '/api/draft/state' in (args[0] if args else ''):
+            return  # polling is noisy
+        super().log_message(fmt, *args)
+
+    def _delegate(self, handler_cls, method):
+        """Run a Vercel-style BaseHTTPRequestHandler subclass on this request."""
+        original = self.__class__
+        self.__class__ = type('Delegate', (handler_cls,), {})
+        try:
+            getattr(self, f'do_{method}')()
+        finally:
+            self.__class__ = original
+
+    def _route(self, method):
+        path = urlparse(self.path).path
+        if path.startswith('/api/draft'):
+            return self._delegate(draft_api.handler, method)
+        if path.startswith('/api/sessions'):
+            return self._delegate(sessions_api.handler, method)
+        if path in ('/api/index', '/api/generate-packs'):
+            return self._delegate(index_api.handler, method)
+        if method == 'GET':
+            return super().do_GET()
+        self.send_error(404)
+
+    def do_GET(self):
+        self._route('GET')
+
+    def do_POST(self):
+        self._route('POST')
+
+    def do_OPTIONS(self):
+        self.send_response(200)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.end_headers()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--port', type=int, default=8000)
+    parser.add_argument('--fast', action='store_true', help='short default timers for testing')
+    args = parser.parse_args()
+    if args.fast:
+        draft_engine.DEFAULT_SETTINGS.update(pickSeconds=8, startDelaySeconds=2)
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), DevHandler)
+    print(f'EDH Randomizer dev server on http://localhost:{args.port}  (Ctrl+C to stop)')
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == '__main__':
+    main()

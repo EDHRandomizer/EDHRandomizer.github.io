@@ -2,27 +2,81 @@
   "name": "edhrandomizer",
   "version": 2,
   "rewrites": [
-    { "source": "/api/generate-packs", "destination": "/api/index" },
-    { "source": "/api/test-cors", "destination": "/api/test-cors" },
-    { "source": "/api/sessions/create", "destination": "/api/sessions" },
-    { "source": "/api/sessions/join", "destination": "/api/sessions" },
-    { "source": "/api/sessions/update-name", "destination": "/api/sessions" },
-    { "source": "/api/sessions/roll-perks", "destination": "/api/sessions" },
-    { "source": "/api/sessions/roll-powerups", "destination": "/api/sessions" },
-    { "source": "/api/sessions/lock-commander", "destination": "/api/sessions" },
-    { "source": "/api/sessions/update-commanders", "destination": "/api/sessions" },
-    { "source": "/api/sessions/generate-pack-codes", "destination": "/api/sessions" },
-    { "source": "/api/sessions/pack/:code", "destination": "/api/sessions" },
-    { "source": "/api/sessions/:code", "destination": "/api/sessions" }
+    {
+      "source": "/api/draft/(.*)",
+      "destination": "/api/draft"
+    },
+    {
+      "source": "/api/generate-packs",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/api/test-cors",
+      "destination": "/api/test-cors"
+    },
+    {
+      "source": "/api/sessions/create",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/join",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/update-name",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/roll-perks",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/roll-powerups",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/lock-commander",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/update-commanders",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/generate-pack-codes",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/pack/:code",
+      "destination": "/api/sessions"
+    },
+    {
+      "source": "/api/sessions/:code",
+      "destination": "/api/sessions"
+    }
   ],
   "headers": [
     {
       "source": "/api/(.*)",
       "headers": [
-        { "key": "Access-Control-Allow-Origin", "value": "*" },
-        { "key": "Access-Control-Allow-Methods", "value": "GET, POST, OPTIONS" },
-        { "key": "Access-Control-Allow-Headers", "value": "Content-Type" }
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "Content-Type"
+        }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/draft.py": {
+      "maxDuration": 60
+    }
+  }
 }

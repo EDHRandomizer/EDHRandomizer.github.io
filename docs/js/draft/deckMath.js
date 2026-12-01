@@ -1,0 +1,166 @@
+// Pure deck-building math: no DOM, no network. Unit-tested with `node --test`.
+
+export const COLORS = ['W', 'U', 'B', 'R', 'G'];
+export const BASIC_FOR_COLOR = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest', C: 'Wastes' };
+export const COLOR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+export const TYPE_ORDER = ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', 'Other'];
+
+export const isLand = (card) => card.type === 'Land';
+
+/** Mana symbols in a cost string: "{2}{W}{U/B}" -> ["2","W","U/B"]. */
+export function parseManaCost(cost) {
+    if (!cost) return [];
+    return [...cost.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
+}
+
+/** Colored pips per color. Hybrid/phyrexian-hybrid pips count half for each color. */
+export function colorPips(card) {
+    const pips = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+    const faces = (card.manaCost || '').split('//');
+    for (const sym of parseManaCost(faces[0])) {
+        const colors = sym.split('/').filter((s) => COLORS.includes(s));
+        for (const c of colors) pips[c] += 1 / colors.length;
+    }
+    return pips;
+}
+
+export function manaCurve(cards, maxBucket = 7) {
+    const curve = new Array(maxBucket + 1).fill(0);
+    for (const c of cards) {
+        if (isLand(c)) continue;
+        curve[Math.min(maxBucket, Math.floor(c.cmc || 0))] += 1;
+    }
+    return curve;
+}
+
+export function typeCounts(cards) {
+    const counts = {};
+    for (const c of cards) counts[c.type] = (counts[c.type] || 0) + 1;
+    return counts;
+}
+
+export function groupByType(cards) {
+    const groups = new Map(TYPE_ORDER.map((t) => [t, []]));
+    for (const c of cards) (groups.get(c.type) || groups.get('Other')).push(c);
+    for (const list of groups.values()) list.sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
+    return [...groups.entries()].filter(([, list]) => list.length);
+}
+
+export function averageManaValue(cards) {
+    const spells = cards.filter((c) => !isLand(c));
+    if (!spells.length) return 0;
+    return spells.reduce((s, c) => s + (c.cmc || 0), 0) / spells.length;
+}
+
+const RAMP_TEXT = /search your library for (?:a|an|up to \w+|two) (?:basic )?(?:land|forest|plains|island|swamp|mountain)|put (?:a|up to \w+) land cards? .*onto the battlefield/i;
+
+/** Cheap mana rocks, mana dorks and land-fetching ramp. */
+export function isRamp(card) {
+    if (isLand(card) || (card.cmc || 0) > 3) return false;
+    if ((card.producedMana || []).length && (card.cmc || 0) <= 3) return true;
+    return RAMP_TEXT.test(card.oracleText || '');
+}
+
+/** Colors a land can make, limited to the commander's identity. Fetch lands count as half a source of each. */
+export function landSources(card, identity) {
+    const out = {};
+    const produced = (card.producedMana || []).filter((c) => identity.includes(c));
+    if (produced.length) {
+        for (const c of produced) out[c] = 1;
+    } else if (/search your library for an? .*(?:basic )?land/i.test(card.oracleText || '')) {
+        for (const c of identity) out[c] = 0.5;
+    }
+    return out;
+}
+
+/**
+ * Recommended total land count, scaled from Frank Karsten's 60-card formula
+ * (lands ~ 19.59 + 1.90 * avg MV - 0.28 * cheap ramp), clamped to 30-50% of the deck.
+ */
+export function recommendedLandCount(spells, deckSize) {
+    const avg = averageManaValue(spells);
+    const ramp = spells.filter(isRamp).length;
+    const raw = (19.59 + 1.9 * avg) * (deckSize / 60) - 0.28 * ramp;
+    const clamped = Math.max(Math.round(deckSize * 0.3), Math.min(Math.round(deckSize * 0.5), raw));
+    return { lands: Math.round(clamped), avgManaValue: avg, rampCount: ramp };
+}
+
+/** Split `count` into integers proportional to `weights` (largest remainder). */
+export function apportion(count, weights) {
+    const keys = Object.keys(weights).filter((k) => weights[k] > 0);
+    const out = Object.fromEntries(Object.keys(weights).map((k) => [k, 0]));
+    const total = keys.reduce((s, k) => s + weights[k], 0);
+    if (!total || count <= 0) return out;
+    const exact = keys.map((k) => [k, (count * weights[k]) / total]);
+    let used = 0;
+    for (const [k, v] of exact) { out[k] = Math.floor(v); used += out[k]; }
+    exact.sort((a, b) => (b[1] % 1) - (a[1] % 1));
+    for (let i = 0; used < count; i = (i + 1) % exact.length, used++) out[exact[i][0]] += 1;
+    return out;
+}
+
+/**
+ * Recommend basics for a deck.
+ * - total lands from recommendedLandCount (or `targetLands` if the player set one)
+ * - basics = total lands - nonbasic lands kept
+ * - color split follows colored pips (commander weighted x3), minus colors the nonbasics already make
+ */
+export function recommendBasics({ commander, spells, nonbasicLands, deckSize, targetLands = null }) {
+    const identity = (commander.colorIdentity || []).filter((c) => COLORS.includes(c));
+    const rec = recommendedLandCount(spells, deckSize);
+    const totalLands = targetLands ?? rec.lands;
+    const basicsTotal = Math.max(0, totalLands - nonbasicLands.length);
+
+    if (!identity.length) {
+        return { ...rec, totalLands, basics: { C: basicsTotal }, pips: {}, sources: {} };
+    }
+
+    const pips = Object.fromEntries(identity.map((c) => [c, 0]));
+    const addPips = (card, weight) => {
+        const p = colorPips(card);
+        for (const c of identity) pips[c] += p[c] * weight;
+    };
+    for (const s of spells) addPips(s, 1);
+    addPips(commander, 3);
+    // A color in the identity should never get zero sources.
+    for (const c of identity) pips[c] = Math.max(pips[c], 0.5);
+
+    const sources = Object.fromEntries(identity.map((c) => [c, 0]));
+    for (const land of nonbasicLands) {
+        for (const [c, v] of Object.entries(landSources(land, identity))) sources[c] += v;
+    }
+
+    // Desired sources per color across all lands, then subtract what nonbasics provide.
+    const desired = apportion(totalLands, pips);
+    const need = Object.fromEntries(identity.map((c) => [c, Math.max(0.25, desired[c] - sources[c])]));
+    const basics = apportion(basicsTotal, need);
+    return { ...rec, totalLands, basics, pips, sources };
+}
+
+/** Score for suggesting cuts: EDHRec synergy and popularity (higher = keep). */
+export function keepScore(card) {
+    return 1.5 * (card.synergy || 0) + (card.inclusionRate || 0) + (card.autoPicked ? -0.05 : 0);
+}
+
+/** Suggest which spells to cut so the deck lands on `deckSize`. Returns rounds to cut. */
+export function suggestCuts({ spells, nonbasicLands, basicsCount, deckSize }) {
+    const total = 1 + spells.length + nonbasicLands.length + basicsCount;
+    const excess = total - deckSize;
+    if (excess <= 0) return [];
+    return [...spells].sort((a, b) => keepScore(a) - keepScore(b)).slice(0, excess).map((c) => c.round);
+}
+
+export function deckTotal({ keptCards, basics }) {
+    return 1 + keptCards.length + Object.values(basics).reduce((s, n) => s + (n || 0), 0);
+}
+
+export function deckListText(commander, cards, basics) {
+    const lines = [`1 ${commander.name}`];
+    const sorted = [...cards].sort((a, b) =>
+        (TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type)) || (a.cmc - b.cmc) || a.name.localeCompare(b.name));
+    for (const c of sorted) lines.push(`1 ${c.name}`);
+    for (const color of ['W', 'U', 'B', 'R', 'G', 'C']) {
+        if (basics[color]) lines.push(`${basics[color]} ${BASIC_FOR_COLOR[color]}`);
+    }
+    return lines.join('\n');
+}

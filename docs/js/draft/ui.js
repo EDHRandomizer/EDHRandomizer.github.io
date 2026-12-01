@@ -1,0 +1,117 @@
+// Shared DOM helpers for the draft pages.
+import { parseManaCost } from './deckMath.js';
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+export function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k === 'class') node.className = v;
+        else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else if (k === 'html') node.innerHTML = v;
+        else node.setAttribute(k, v === true ? '' : v);
+    }
+    for (const child of children.flat()) {
+        if (child === null || child === undefined || child === false) continue;
+        node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return node;
+}
+
+/** Scryfall's mana symbol SVGs, e.g. {U/B} -> https://svgs.scryfall.io/card-symbols/UB.svg */
+export function manaSymbolUrl(sym) {
+    return `https://svgs.scryfall.io/card-symbols/${encodeURIComponent(sym.replace(/\//g, '').toUpperCase())}.svg`;
+}
+
+export function manaCostHtml(cost, size = 15) {
+    const front = (cost || '').split('//')[0];
+    return parseManaCost(front)
+        .map((s) => `<img class="mana" src="${manaSymbolUrl(s)}" alt="{${escapeHtml(s)}}" width="${size}" height="${size}" loading="lazy">`)
+        .join('');
+}
+
+export function colorPipsHtml(colors, size = 18) {
+    const order = ['W', 'U', 'B', 'R', 'G'];
+    const list = colors && colors.length ? [...colors].sort((a, b) => order.indexOf(a) - order.indexOf(b)) : ['C'];
+    return list.map((c) => `<img class="mana" src="${manaSymbolUrl(c)}" alt="${c}" width="${size}" height="${size}">`).join('');
+}
+
+export function formatPrice(price) {
+    if (price === null || price === undefined || price === '') return '';
+    const n = Number(price);
+    return Number.isFinite(n) ? `$${n.toFixed(2)}` : '';
+}
+
+// ---------- floating card preview on hover ----------
+let previewEl;
+export function attachPreview(target, card) {
+    if (!card || !card.image) return;
+    target.addEventListener('mouseenter', (e) => showPreview(card, e));
+    target.addEventListener('mousemove', movePreview);
+    target.addEventListener('mouseleave', hidePreview);
+}
+
+function showPreview(card, e) {
+    if (matchMedia('(hover: none)').matches) return;
+    previewEl ??= document.body.appendChild(el('div', { class: 'card-preview', 'aria-hidden': 'true' }));
+    previewEl.innerHTML = `<img src="${card.image}" alt="">${card.imageBack ? `<img src="${card.imageBack}" alt="">` : ''}`;
+    previewEl.classList.add('show');
+    movePreview(e);
+}
+
+function movePreview(e) {
+    if (!previewEl) return;
+    const w = previewEl.offsetWidth || 260;
+    const h = previewEl.offsetHeight || 360;
+    let x = e.clientX + 24;
+    if (x + w > innerWidth - 8) x = e.clientX - w - 24;
+    const y = Math.max(8, Math.min(innerHeight - h - 8, e.clientY - h / 2));
+    previewEl.style.transform = `translate(${x}px, ${y}px)`;
+}
+
+export function hidePreview() {
+    previewEl?.classList.remove('show');
+}
+
+// ---------- toasts ----------
+export function toast(message, kind = 'info', ms = 3200) {
+    let host = $('#toasts');
+    if (!host) host = document.body.appendChild(el('div', { id: 'toasts', role: 'status', 'aria-live': 'polite' }));
+    const t = el('div', { class: `toast toast-${kind}` }, message);
+    host.append(t);
+    requestAnimationFrame(() => t.classList.add('show'));
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, ms);
+}
+
+export async function copyText(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        const ta = el('textarea', { style: { position: 'fixed', opacity: '0' } });
+        ta.value = text;
+        document.body.append(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+    }
+}
+
+/** Small mana curve bar chart. */
+export function curveChart(curve, { height = 56, label = true } = {}) {
+    const max = Math.max(1, ...curve);
+    return el('div', { class: 'curve', style: { height: `${height + (label ? 16 : 0)}px` }, role: 'img',
+        'aria-label': `Mana curve: ${curve.map((n, i) => `${n} at ${i}${i === curve.length - 1 ? '+' : ''}`).join(', ')}` },
+        curve.map((n, i) => el('div', { class: 'curve-col' },
+            el('div', { class: 'curve-count' }, n ? String(n) : ''),
+            el('div', { class: 'curve-bar', style: { height: `${Math.round((n / max) * height)}px` } }),
+            label ? el('div', { class: 'curve-label' }, i === curve.length - 1 ? `${i}+` : String(i)) : null)));
+}
