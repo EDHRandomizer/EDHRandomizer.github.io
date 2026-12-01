@@ -21,18 +21,30 @@ The data is automatically updated **every night at 4 AM UTC** via GitHub Actions
 
 ## Arena Draft
 
-Hearthstone-Arena-style Commander drafting on the website:
+Hearthstone-Arena-style Commander drafting on the website. Players randomize a commander
+(with commander perks) in a lobby, then draft in synced, timed rounds: pick 1 of 3 cards,
+then land rounds, then a timed deck-building phase (basics + cuts), then share the deck.
 
-- `docs/draft.html` — solo setup, synced pick rounds, deck building, finished deck
+- `docs/random_commander_game.html` — lobby: perks, commander selection, automatic hand-off to the draft
+- `docs/draft.html` — solo setup, pick rounds (deck essentials, curve, pick tips), deck builder, finished deck
 - `docs/deck.html?code=XXXXXXXX` — public share page for a finished deck
-- `docs/random_commander_game.html` — multiplayer lobby (perks + commanders), host starts the Arena Draft
-- `api/draft.py` (routes) → `api/draft_engine.py` (pools, offers, synced rounds) → `api/kvstore.py` (Redis / Upstash REST / memory)
+- `api/sessions.py` — lobby API (per-session locking; reads never write)
+- `api/draft.py` → `api/draft_engine.py` — draft API and engine (pools, adaptive offers, synced rounds, auto-build)
+- `api/card_roles.py` + `api/data/card_roles.json` — ramp / draw / removal / counter / wipe tags from Scryfall
+  (rebuilt weekly by `.github/workflows/update-card-roles.yml` via `scripts/build_card_roles.py`)
+- `api/kvstore.py` — storage: TCP Redis, Upstash REST, or in-memory
+
+Card data: EDHREC (recommendations, inclusion, average decks), Scryfall (cards, images, oracle
+tags), and [Recommander](https://recommander.cards) (offers adapt to each player's picks).
+
+The old Tabletop Simulator pack generator lives on in the `archive/tts-packs` branch and the
+`tts-packs-final` tag.
 
 ### Develop locally
 
 ```bash
 python dev_server.py           # site + every API on http://localhost:8000, in-memory storage
-python dev_server.py --fast    # 8s pick timer defaults for quick testing
+python dev_server.py --fast    # short timers for quick testing
 ```
 
 On `localhost` the site talks to the local API automatically. To point a local page at a
@@ -40,15 +52,23 @@ Vercel preview instead, add `?api=https://<preview>.vercel.app`.
 Multiplayer locally: open the host on `localhost:8000` and other players on `127.0.0.1:8000`
 (separate browser storage).
 
-### Tests (no network needed)
+### Tests
 
 ```bash
-python -m pytest tests/test_draft_engine.py tests/test_draft_http.py -q   # engine + 3-bot HTTP draft
-node --test "tests/js/*.test.mjs"                                        # deck math / land recommender
+pip install -r requirements-test.txt && python -m playwright install chromium
+python -m pytest tests/                       # engine units, multiplayer HTTP suite, browser end-to-end, static site
+node --test "tests/js/*.test.mjs"             # deck math, land recommender, essentials + pick tips
 ```
 
-These run in GitHub Actions on every push (`.github/workflows/tests.yml`).
-`GET /api/draft/health` reports which storage backend production is using.
+All of it runs in GitHub Actions on every push (`.github/workflows/tests.yml`) without
+touching EDHREC/Scryfall/Recommander (fake card data). `GET /api/draft/health` reports
+whether production storage is persistent (`multiplayerReady`).
+
+### Production storage
+
+Multiplayer needs Redis: in Vercel, open the project, Storage → Create → Upstash for Redis,
+connect it to Production and Preview, and redeploy. Any of `KV_URL` / `REDIS_URL` /
+`KV_REST_API_URL`+`KV_REST_API_TOKEN` / `UPSTASH_REDIS_REST_URL`+`UPSTASH_REDIS_REST_TOKEN` works.
 
 ## Local Usage
 

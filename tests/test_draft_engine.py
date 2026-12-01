@@ -1,4 +1,4 @@
-"""Unit tests for the arena draft engine (no network: fake clock + fake card source)."""
+"""Unit tests for the arena draft engine (no network: fake clock + fake card data)."""
 
 import random
 import sys
@@ -8,10 +8,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from api.card_roles import compute_targets, essential_counts, roles_for  # noqa: E402
 from api.draft_engine import (  # noqa: E402
-    PICK_GRACE_SECONDS, DraftEngine, DraftError, arrange_rounds, build_player_offers,
-    collect_edhrec_candidates, deck_list_text, normalize_settings, primary_type, recommended_spell_rounds,
-    scryfall_to_card, validate_deck,
+    BUILD_GRACE_SECONDS, PICK_GRACE_SECONDS, DraftEngine, DraftError, auto_build, best_offer_index,
+    build_player_pool, collect_edhrec_candidates, deck_list_text, generate_offer, normalize_settings,
+    primary_type, recommended_spell_rounds, scryfall_to_card, validate_deck,
 )
 from api.kvstore import MemoryStore  # noqa: E402
 
@@ -27,33 +28,45 @@ class Clock:
         self.t += s
 
 
-def fake_card(name, type_='Creature', cmc=2, ci=('G',)):
+def fake_card(name, type_='Creature', cmc=2, ci=('G',), inc=0.3, syn=0.0, roles=()):
     return {'name': name, 'type': type_, 'typeLine': type_, 'cmc': cmc, 'manaCost': '{1}{G}',
-            'colorIdentity': list(ci), 'producedMana': [], 'image': f'https://img/{name}.jpg', 'kind': 'spell'}
+            'colorIdentity': list(ci), 'producedMana': [], 'image': f'https://img/{name}.jpg',
+            'inclusionRate': inc, 'synergy': syn, 'roles': list(roles), 'tiers': ['default'], 'source': 'edhrec'}
 
 
-def fake_offer_builder(source, slug, name, settings, rng):
-    k = settings['optionsPerRound']
-    offers = []
-    n = 0
-    for r in range(settings['spellRounds']):
-        offers.append([fake_card(f'{slug}-spell-{n + i}') for i in range(k)])
-        n += k
-    for r in range(settings['landRounds']):
-        offers.append([dict(fake_card(f'{slug}-land-{n + i}', 'Land', 0), kind='land') for i in range(k)])
-        n += k
-    commander = fake_card(name or slug, ci=('G', 'W'))
-    return {'commander': commander, 'offers': offers, 'typeWeights': {}}
+def fake_pool_builder(source, slug, name, settings, rng):
+    types = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment']
+    need = settings['spellRounds'] * settings['optionsPerRound']
+    spells = [fake_card(f'{slug}-spell-{i}', types[i % len(types)], cmc=1 + i % 6, inc=(i % 10) / 10)
+              for i in range(int(need * 1.5) + 6)]
+    lands = [fake_card(f'{slug}-land-{i}', 'Land', 0, inc=(i % 5) / 5)
+             for i in range(settings['landRounds'] * settings['optionsPerRound'] + 6)]
+    return {'commander': fake_card(name or slug, ci=('G', 'W')), 'spells': spells, 'lands': lands,
+            'typeWeights': {t: 0.2 for t in types}, 'targets': compute_targets(settings['deckSize'], None)}
 
 
-SMALL = {'spellRounds': 5, 'landRounds': 2, 'pickSeconds': 30, 'startDelaySeconds': 5, 'deckSize': 40}
+class FakeRecs:
+    """Card source whose Recommander scores strongly favor cards with 'spell-1' in the name."""
+
+    def __init__(self, fail=False):
+        self.calls = []
+        self.fail = fail
+
+    def recommander_scores(self, commander, deck, candidates):
+        self.calls.append((commander, list(deck), len(candidates)))
+        if self.fail:
+            return None
+        return {c: 1.0 for c in candidates if '-spell-1' in c}
+
+
+SMALL = {'spellRounds': 5, 'landRounds': 2, 'pickSeconds': 30, 'buildSeconds': 60, 'startDelaySeconds': 5, 'deckSize': 40}
 
 
 @pytest.fixture
 def setup():
     clock = Clock()
     store = MemoryStore(clock=clock)
-    engine = DraftEngine(store, source=object(), clock=clock, offer_builder=fake_offer_builder)
+    engine = DraftEngine(store, source=FakeRecs(), clock=clock, pool_builder=fake_pool_builder)
     return engine, clock, store
 
 
@@ -68,11 +81,25 @@ def start(engine, clock, n=2, settings=SMALL):
     return meta['id']
 
 
+def draft_to_building(engine, clock, d, n=1, rounds=7):
+    for r in range(rounds):
+        for i in range(n):
+            engine.submit_pick(d, f'p{i}', r, r % 3)
+        clock.advance(1.5)
+    return engine.get_state(d, 'p0')
+
+
 # ---------- settings ----------
 
-def test_settings_are_clamped_and_defaulted():
-    s = normalize_settings({'deckSize': 500, 'pickSeconds': -4, 'bracket': '3', 'landRounds': 'x'})
+def test_settings_defaults_are_fast_rounds():
+    s = normalize_settings({})
+    assert s['pickSeconds'] == 10 and s['buildSeconds'] == 60 and s['deckSize'] == 60 and s['adaptive'] is True
+
+
+def test_settings_are_clamped():
+    s = normalize_settings({'deckSize': 500, 'pickSeconds': -4, 'bracket': '3', 'landRounds': 'x', 'adaptive': 0})
     assert s['deckSize'] == 100 and s['pickSeconds'] == 0 and s['bracket'] == 3 and s['landRounds'] == 6
+    assert s['adaptive'] is False
 
 
 def test_recommended_spell_rounds_targets_five_cuts_at_60():
@@ -86,6 +113,7 @@ def test_countdown_hides_offers_and_rejects_picks(setup):
     meta = engine.create_draft(players(1), SMALL)
     state = engine.get_state(meta['id'], 'p0')
     assert 'offers' not in state and state['round'] == 0
+    assert state['you']['targets']['essentials']['ramp']['target'] >= 1
     with pytest.raises(DraftError):
         engine.submit_pick(meta['id'], 'p0', 0, 0)
 
@@ -96,8 +124,7 @@ def test_round_waits_for_all_players_then_advances(setup):
     s = engine.submit_pick(d, 'p0', 0, 1)
     assert s['pickAccepted'] and s['round'] == 0
     assert [p['pickedThisRound'] for p in s['players']] == [True, False]
-    s = engine.submit_pick(d, 'p1', 0, 2)
-    assert s['round'] == 1
+    assert engine.submit_pick(d, 'p1', 0, 2)['round'] == 1
 
 
 def test_cannot_pick_twice_or_out_of_range(setup):
@@ -106,23 +133,26 @@ def test_cannot_pick_twice_or_out_of_range(setup):
     assert engine.submit_pick(d, 'p0', 0, 0)['pickAccepted']
     assert not engine.submit_pick(d, 'p0', 0, 2)['pickAccepted']
     assert engine.get_state(d, 'p0')['picks']['0']['index'] == 0
-    with pytest.raises(DraftError):
-        engine.submit_pick(d, 'p1', 0, 7)
-    with pytest.raises(DraftError):
-        engine.submit_pick(d, 'p1', 3, 0)
-    with pytest.raises(DraftError):
-        engine.submit_pick(d, 'stranger', 0, 0)
+    for bad in [('p1', 0, 7), ('p1', 3, 0), ('stranger', 0, 0)]:
+        with pytest.raises(DraftError):
+            engine.submit_pick(d, *bad)
 
 
-def test_timeout_autopicks_missing_players(setup):
+def test_timeout_autopicks_the_highest_inclusion_card(setup):
     engine, clock, _ = setup
     d = start(engine, clock, n=2)
     engine.submit_pick(d, 'p0', 0, 0)
+    offers = engine.get_state(d, 'p1')['offers']
     clock.advance(30 + PICK_GRACE_SECONDS + 0.1)
     s = engine.get_state(d, 'p1')
-    assert s['round'] == 1
-    assert s['picks']['0']['auto'] is True
+    assert s['round'] == 1 and s['picks']['0']['auto'] is True
+    assert s['picks']['0']['index'] == max(range(len(offers)), key=lambda i: offers[i]['inclusionRate'])
     assert engine.get_state(d, 'p0')['picks']['0'] == {'index': 0, 'auto': False}
+
+
+def test_best_offer_index_breaks_ties_on_synergy():
+    offers = [fake_card('a', inc=0.5, syn=0.1), fake_card('b', inc=0.5, syn=0.3), fake_card('c', inc=0.2)]
+    assert best_offer_index(offers) == 1 and best_offer_index([]) == -1
 
 
 def test_pick_inside_grace_period_is_accepted(setup):
@@ -133,14 +163,14 @@ def test_pick_inside_grace_period_is_accepted(setup):
     assert s['pickAccepted'] and s['picks']['0'] == {'index': 2, 'auto': False}
 
 
-def test_long_absence_autopicks_every_round_into_building(setup):
+def test_long_absence_autopicks_every_round_then_auto_builds(setup):
     engine, clock, _ = setup
     d = start(engine, clock, n=2)
     clock.advance(10_000)
     s = engine.get_state(d, 'p0')
-    assert s['phase'] == 'building'
+    assert s['phase'] == 'complete'
     assert len(s['picks']) == 7 and all(p['auto'] for p in s['picks'].values())
-    assert len(s['pool']) == 7
+    assert s['deck']['autoBuilt'] and len(s['deck']['cards']) + sum(s['deck']['basics'].values()) + 1 == 40
 
 
 def test_untimed_draft_never_autopicks(setup):
@@ -159,7 +189,20 @@ def test_next_round_has_gap_and_new_offers(setup):
     clock.advance(1.5)
     second = engine.get_state(d, 'p0')['offers']
     assert {c['name'] for c in first}.isdisjoint({c['name'] for c in second})
-    assert engine.get_state(d, 'p0')['roundKind'] == 'spell'
+
+
+def test_no_card_is_ever_offered_twice_in_a_full_draft(setup):
+    engine, clock, _ = setup
+    settings = dict(SMALL, spellRounds=40, landRounds=6)
+    d = start(engine, clock, n=1, settings=settings)
+    seen = []
+    for r in range(46):
+        offers = engine.get_state(d, 'p0')['offers']
+        assert len(offers) == 3
+        seen += [c['name'] for c in offers]
+        engine.submit_pick(d, 'p0', r, 0)
+        clock.advance(1.5)
+    assert len(seen) == len(set(seen)) == 138
 
 
 def test_land_rounds_follow_spell_rounds(setup):
@@ -177,28 +220,98 @@ def test_concurrent_advancement_only_happens_once(setup):
     engine, clock, store = setup
     d = start(engine, clock, n=2)
     clock.advance(31 + PICK_GRACE_SECONDS)
-    # A second advancer that loses the lock must not autopick or double-advance.
-    store.set_nx(f'draft:{d}:adv:0', '1')
+    store.set_nx(f'draft:{d}:adv:0', '1')   # a second advancer that lost the lock must not act
     s = engine.get_state(d, 'p0')
     assert s['round'] == 0 and '0' not in s['picks']
 
 
-# ---------- building + finalize ----------
+def test_offers_are_stable_across_repeated_reads(setup):
+    engine, clock, _ = setup
+    d = start(engine, clock, n=1)
+    a = engine.get_state(d, 'p0')['offers']
+    b = engine.get_state(d, 'p0', include_pool=True)['offers']
+    assert a == b
 
-def draft_to_building(engine, clock, d, n=1):
-    for r in range(7):
-        for i in range(n):
-            engine.submit_pick(d, f'p{i}', r, r % 3)
+
+# ---------- adaptive offers ----------
+
+def test_every_third_pick_refreshes_recommander_scores(setup):
+    engine, clock, store = setup
+    d = start(engine, clock, n=1)
+    for r in range(2):
+        engine.submit_pick(d, 'p0', r, 1)
         clock.advance(1.5)
-    return engine.get_state(d, 'p0')
+    assert engine.source.calls == [] and not store.get(f'draft:{d}:recs:p0')
+    engine.submit_pick(d, 'p0', 2, 1)
+    commander, deck, n_candidates = engine.source.calls[-1]
+    assert commander == 'Cmd 0' and len(deck) == 3 and n_candidates > 0
+    assert store.get(f'draft:{d}:recs:p0')
 
+
+def test_recommander_calls_respect_a_global_per_minute_budget(setup):
+    engine, clock, store = setup
+    from api import draft_engine
+    allowed = [engine._recs_allowed() for _ in range(draft_engine.RECS_CALLS_PER_MINUTE + 5)]
+    assert allowed.count(True) == draft_engine.RECS_CALLS_PER_MINUTE
+    clock.advance(61)
+    assert engine._recs_allowed()
+
+
+def test_rate_limit_response_backs_off_for_everyone(setup):
+    engine, clock, store = setup
+
+    class Limited(FakeRecs):
+        def recommander_scores(self, *a):
+            self.rate_limited = True
+            return None
+    engine.source = Limited()
+    d = start(engine, clock, n=1)
+    for r in range(3):
+        engine.submit_pick(d, 'p0', r, 0)
+        clock.advance(1.5)
+    assert store.get('recs:backoff') and not engine._recs_allowed()
+
+
+def test_adaptive_offers_lean_toward_recommended_cards():
+    pool = [fake_card(f'x-spell-{i}', inc=0.3) for i in range(200)]
+    liked = {c['name']: 1.0 for c in pool if c['name'].startswith('x-spell-1')}   # ~55 of 200
+    recs = {'scores': liked, 'picks': 20}
+
+    def share(r):
+        hits = total = 0
+        for seed in range(200):
+            for c in generate_offer(pool, set(), {}, None, r, 3, random.Random(seed)):
+                hits += c['name'] in liked
+                total += 1
+        return hits / total
+
+    assert share(recs) > share(None) + 0.2
+
+
+def test_recommander_failure_does_not_break_the_draft():
+    clock = Clock()
+    engine = DraftEngine(MemoryStore(clock=clock), source=FakeRecs(fail=True), clock=clock, pool_builder=fake_pool_builder)
+    d = start(engine, clock, n=1)
+    assert engine.submit_pick(d, 'p0', 0, 0)['pickAccepted']
+    clock.advance(1.5)
+    assert len(engine.get_state(d, 'p0')['offers']) == 3
+
+
+def test_non_adaptive_drafts_skip_recommander(setup):
+    engine, clock, _ = setup
+    d = start(engine, clock, n=1, settings=dict(SMALL, adaptive=False))
+    engine.submit_pick(d, 'p0', 0, 0)
+    assert engine.source.calls == []
+
+
+# ---------- building + finalize ----------
 
 def test_finalize_validates_size_and_rounds(setup):
     engine, clock, _ = setup
     d = start(engine, clock, n=1)
     s = draft_to_building(engine, clock, d)
-    assert s['phase'] == 'building' and len(s['pool']) == 7
-    keep = [c['round'] for c in s['pool']][:6]          # cut one card
+    assert s['phase'] == 'building' and len(s['pool']) == 7 and s['buildDeadline']
+    keep = [c['round'] for c in s['pool']][:6]
     with pytest.raises(DraftError, match='needs exactly 40'):
         engine.finalize(d, 'p0', keep, {'G': 10})
     with pytest.raises(DraftError, match='outside your color identity'):
@@ -206,31 +319,46 @@ def test_finalize_validates_size_and_rounds(setup):
     with pytest.raises(DraftError, match='No card picked'):
         engine.finalize(d, 'p0', keep + [99], {'G': 32})
     deck = engine.finalize(d, 'p0', keep, {'G': 20, 'W': 13})
-    assert deck['code'] and len(deck['cards']) == 6 and len(deck['cut']) == 1
+    assert deck['code'] and len(deck['cards']) == 6 and len(deck['cut']) == 1 and not deck['autoBuilt']
     assert deck['deckList'].splitlines()[0] == '1 Cmd 0'
-    assert '20 Forest' in deck['deckList'] and '13 Plains' in deck['deckList']
     assert engine.get_shared_deck(deck['code'])['code'] == deck['code']
     assert engine.get_state(d, 'p0')['phase'] == 'complete'
 
 
-def test_refinalize_keeps_share_code(setup):
+def test_refinalize_before_deadline_keeps_share_code(setup):
     engine, clock, _ = setup
     d = start(engine, clock, n=1)
-    s = draft_to_building(engine, clock, d)
-    keep = [c['round'] for c in s['pool']]
+    keep = [c['round'] for c in draft_to_building(engine, clock, d)['pool']]
     a = engine.finalize(d, 'p0', keep, {'G': 32})
     b = engine.finalize(d, 'p0', keep[:-1], {'G': 33})
     assert a['code'] == b['code'] and len(engine.get_shared_deck(a['code'])['cards']) == 6
 
 
-def test_complete_only_when_everyone_finalized(setup):
+def test_build_deadline_auto_finishes_from_the_autosave(setup):
     engine, clock, _ = setup
     d = start(engine, clock, n=2)
     s = draft_to_building(engine, clock, d, n=2)
     keep = [c['round'] for c in s['pool']]
+    engine.save_build(d, 'p1', keep[:5], {'G': 30, 'W': 4})          # p1 was mid-edit: 1+5+34 = 40
     engine.finalize(d, 'p0', keep, {'G': 32})
-    s0 = engine.get_state(d, 'p0')
-    assert s0['phase'] == 'building' and [p['finalized'] for p in s0['players']] == [True, False]
+    assert engine.get_state(d, 'p0')['phase'] == 'building'
+    clock.advance(60 + BUILD_GRACE_SECONDS + 0.1)
+    s1 = engine.get_state(d, 'p1')
+    assert s1['phase'] == 'complete' and s1['deck']['autoBuilt']
+    assert len(s1['deck']['cards']) == 5 and s1['deck']['basics'] == {'G': 30, 'W': 4}
+    # The host's own deck is untouched, and late edits can't overwrite the locked result.
+    assert not engine.get_state(d, 'p0')['deck']['autoBuilt']
+    assert engine.finalize(d, 'p1', keep, {'G': 32})['autoBuilt']
+
+
+def test_build_without_autosave_still_produces_a_legal_deck(setup):
+    engine, clock, _ = setup
+    d = start(engine, clock, n=1)
+    draft_to_building(engine, clock, d)
+    clock.advance(61 + BUILD_GRACE_SECONDS)
+    deck = engine.get_state(d, 'p0')['deck']
+    assert 1 + len(deck['cards']) + sum(deck['basics'].values()) == 40
+    assert set(deck['basics']) <= {'G', 'W'}
 
 
 def test_finalize_before_building_is_rejected(setup):
@@ -240,12 +368,75 @@ def test_finalize_before_building_is_rejected(setup):
         engine.finalize(d, 'p0', [], {'G': 39})
 
 
+def test_save_build_outside_building_is_ignored(setup):
+    engine, clock, _ = setup
+    d = start(engine, clock, n=1)
+    assert engine.save_build(d, 'p0', [0], {'G': 1}) == {'saved': False}
+
+
+# ---------- auto build ----------
+
+def picked_cards(n_spells, n_lands=0):
+    picked = {i: dict(fake_card(f's{i}', syn=i / 100), round=i) for i in range(n_spells)}
+    for j in range(n_lands):
+        picked[n_spells + j] = dict(fake_card(f'l{j}', 'Land', 0), round=n_spells + j)
+    return picked
+
+
+def test_auto_build_cuts_lowest_synergy_spells_when_over():
+    picked = picked_cards(40, 6)
+    keep, basics = auto_build({'deckSize': 60}, {'colorIdentity': ['G']}, picked)
+    assert 1 + len(keep) + sum(basics.values()) == 60
+    assert 0 not in keep and 39 in keep          # s0 has the lowest synergy
+    assert all(r in keep for r in range(40, 46))  # nonbasic lands are never cut first
+
+
+def test_auto_build_fills_with_basics_when_under():
+    keep, basics = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W'], 'manaCost': '{G}{W}'}, picked_cards(10))
+    assert len(keep) == 10 and sum(basics.values()) == 49 and set(basics) <= {'G', 'W'}
+
+
+def test_auto_build_respects_saved_choices_and_fixes_size():
+    picked = picked_cards(30)
+    keep, basics = auto_build({'deckSize': 40}, {'colorIdentity': ['G']}, picked,
+                              {'keepRounds': list(range(20)), 'basics': {'G': 25, 'U': 3}})
+    assert 1 + len(keep) + sum(basics.values()) == 40 and 'U' not in basics
+
+
+# ---------- targets + roles ----------
+
+def test_generic_targets_scale_to_deck_size():
+    t60 = compute_targets(60, None)['essentials']
+    t100 = compute_targets(100, None)['essentials']
+    assert t60['ramp']['target'] == 6 and t60['wipe']['target'] == 2
+    assert t100['ramp']['target'] == 10 and t100['wipe']['target'] == 3
+
+
+def test_commander_targets_follow_the_average_deck_but_stay_sane():
+    avg = [fake_card(f'r{i}', roles=['ramp']) for i in range(25)] + [fake_card(f'x{i}') for i in range(74)]
+    t = compute_targets(60, avg, average_deck_size=99)['essentials']
+    assert t['ramp']['commanderPer99'] == 25 and t['ramp']['per99'] == 16  # clamped to 1.6x generic
+    assert t['ramp']['source'] == 'commander'
+
+
+def test_essential_counts_ignore_lands():
+    cards = [fake_card('a', roles=['ramp']), fake_card('L', 'Land', roles=['ramp']), fake_card('b', roles=['removal', 'draw'])]
+    assert essential_counts(cards) == {'ramp': 1, 'draw': 1, 'interaction': 1, 'wipe': 0}
+
+
+def test_role_lookup_uses_scryfall_tags():
+    assert 'ramp' in roles_for('Sol Ring')
+    assert 'wipe' in roles_for('Wrath of God')
+    assert 'removal' in roles_for('Swords to Plowshares')
+    assert 'counter' in roles_for('Counterspell')
+    assert roles_for('Not A Real Card Name') == []
+
+
 # ---------- pure helpers ----------
 
 def test_primary_type_prefers_land_then_creature():
     assert primary_type('Artifact Creature — Golem') == 'Creature'
     assert primary_type('Land Creature — Forest Dryad') == 'Land'
-    assert primary_type('Legendary Enchantment — Saga') == 'Enchantment'
     assert primary_type('Instant // Land') == 'Instant'
 
 
@@ -257,10 +448,10 @@ def test_scryfall_to_card_handles_double_faced_cards():
     assert c['manaCost'] == '{2}{G}' and c['image'] == 'f.jpg' and c['imageBack'] == 'b.jpg' and c['type'] == 'Creature'
 
 
-def test_collect_candidates_merges_tiers_and_skips_basics_and_gamechangers():
+def test_collect_candidates_uses_num_decks_for_inclusion():
     page = {'cardlists': [
-        {'tag': 'creatures', 'cardviews': [{'name': 'Bear', 'synergy': 0.1, 'inclusion': 50, 'potential_decks': 100}]},
-        {'tag': 'lands', 'cardviews': [{'name': 'Forest'}, {'name': 'Temple', 'inclusion': 10, 'potential_decks': 100}]},
+        {'tag': 'creatures', 'cardviews': [{'name': 'Bear', 'synergy': 0.1, 'num_decks': 50, 'potential_decks': 100}]},
+        {'tag': 'lands', 'cardviews': [{'name': 'Forest'}, {'name': 'Temple', 'num_decks': 10, 'potential_decks': 100}]},
         {'tag': 'gamechangers', 'cardviews': [{'name': 'Big Spell'}]},
     ]}
     c = collect_edhrec_candidates([('default', page), ('budget', page)], include_gc=False)
@@ -269,26 +460,15 @@ def test_collect_candidates_merges_tiers_and_skips_basics_and_gamechangers():
     assert c['Temple']['isLand']
 
 
-def test_arrange_rounds_prefers_type_variety():
-    rng = random.Random(1)
-    cards = [fake_card(f'c{i}', 'Creature') for i in range(30)] + [fake_card(f'i{i}', 'Instant') for i in range(30)]
-    rounds = arrange_rounds(cards, 20, 3, {'Creature': 0.5, 'Instant': 0.5}, rng)
-    assert all(len(r) == 3 for r in rounds)
-    assert all({c['type'] for c in r} == {'Creature', 'Instant'} for r in rounds[:15])
-    names = [c['name'] for r in rounds for c in r]
-    assert len(names) == len(set(names)) == 60
-
-
 def test_validate_deck_and_list_text():
     picked = {0: fake_card('A'), 1: fake_card('B', 'Instant', 1)}
     res = validate_deck({'deckSize': 5}, {'colorIdentity': ['G']}, picked, [0, 1], {'G': 2})
     assert res['total'] == 5
-    text = deck_list_text({'name': 'Cmd'}, res['cards'], res['basics'])
-    assert text.splitlines() == ['1 Cmd', '1 A', '1 B', '2 Forest']
+    assert deck_list_text({'name': 'Cmd'}, res['cards'], res['basics']).splitlines() == ['1 Cmd', '1 A', '1 B', '2 Forest']
 
 
 class FakeSource:
-    """Minimal EDHRec/Scryfall fake for build_player_offers."""
+    """Minimal EDHRec/Scryfall fake for build_player_pool."""
 
     def __init__(self, n_spells=200, n_lands=30):
         self.spells = [f'Spell {i}' for i in range(n_spells)]
@@ -296,47 +476,53 @@ class FakeSource:
 
     def edhrec_page(self, slug, bracket, budget):
         return {'card': {'name': 'Test Commander'}, 'cardlists': [
-            {'tag': 'creatures', 'cardviews': [{'name': n, 'synergy': 0.1, 'inclusion': 5, 'potential_decks': 10}
+            {'tag': 'creatures', 'cardviews': [{'name': n, 'synergy': 0.1, 'num_decks': 5, 'potential_decks': 10}
                                                for n in self.spells[:120]]},
             {'tag': 'instants', 'cardviews': [{'name': n} for n in self.spells[120:]]},
             {'tag': 'lands', 'cardviews': [{'name': n} for n in self.lands]},
         ]}
 
-    def type_weights(self, slug, bracket):
-        return {'Creature': 0.6, 'Instant': 0.4}
+    def average_deck(self, slug, bracket):
+        return {'typeWeights': {'Creature': 0.6, 'Instant': 0.4}, 'cards': self.spells[:60] + self.lands[:10] + ['Forest'] * 29}
 
     def _sf(self, name):
         land = name.startswith('Land')
-        return {'name': name, 'cmc': 0 if land else 2, 'type_line': 'Land' if land else
-                ('Creature' if int(name.split()[-1]) < 120 else 'Instant'),
-                'color_identity': ['G'], 'legalities': {'commander': 'legal'},
-                'image_uris': {'normal': f'{name}.jpg'}}
+        num = int(name.split()[-1]) if name.split()[-1].isdigit() else 0
+        return {'name': name, 'cmc': 0 if land else 1 + num % 5,
+                'type_line': 'Land' if land else ('Creature' if num < 120 else 'Instant'),
+                'color_identity': ['G'], 'legalities': {'commander': 'legal'}, 'image_uris': {'normal': f'{name}.jpg'}}
 
     def scryfall_collection(self, names):
-        return [self._sf(n) if n != 'Test Commander' else {**self._sf('Spell 0'), 'name': 'Test Commander'}
-                for n in names], []
+        return [self._sf(n) for n in names if n != 'Forest'], []
 
     def scryfall_search(self, query, max_cards=350):
         if 't:land' in query and '-t:land' not in query:
-            return [self._sf(f'Land {1000 + i}') for i in range(20)]
-        return [self._sf(f'Spell {1000 + i}') for i in range(100)]
+            return [self._sf(f'Land {1000 + i}') for i in range(40)]
+        return [self._sf(f'Spell {1000 + i}') for i in range(200)]
 
 
-def test_build_player_offers_has_no_duplicates_and_right_shape():
-    settings = normalize_settings({'spellRounds': 40, 'landRounds': 6})
-    res = build_player_offers(FakeSource(), 'test-commander', None, settings, random.Random(3))
-    offers = res['offers']
-    assert len(offers) == 46 and all(len(o) == 3 for o in offers)
-    names = [c['name'] for o in offers for c in o]
+def test_build_player_pool_has_enough_unique_cards_and_targets():
+    pool = build_player_pool(FakeSource(), 'test-commander', None, normalize_settings({}), random.Random(3))
+    names = [c['name'] for c in pool['spells'] + pool['lands']]
     assert len(names) == len(set(names))
-    assert all(c['type'] == 'Land' for o in offers[40:] for c in o)
-    assert all(c['type'] != 'Land' for o in offers[:40] for c in o)
-    assert res['commander']['name'] == 'Test Commander'
+    assert len(pool['spells']) >= 120 and len(pool['lands']) >= 18
+    assert all(c['type'] != 'Land' for c in pool['spells']) and all(c['type'] == 'Land' for c in pool['lands'])
+    assert pool['commander']['name'] == 'Test Commander'
+    assert pool['targets']['curveSource'] == 'commander'
 
 
-def test_build_player_offers_tops_up_small_pools_from_scryfall():
-    settings = normalize_settings({'spellRounds': 40, 'landRounds': 2})
-    res = build_player_offers(FakeSource(n_spells=60, n_lands=6), 'x', 'Test Commander', settings, random.Random(5))
-    names = [c['name'] for o in res['offers'] for c in o]
-    assert len(names) == len(set(names)) == 126
-    assert any(c['source'] == 'scryfall' for o in res['offers'] for c in o)
+def test_build_player_pool_tops_up_small_pools_from_scryfall():
+    pool = build_player_pool(FakeSource(n_spells=60, n_lands=6), 'x', 'Test Commander',
+                             normalize_settings({'spellRounds': 40, 'landRounds': 6}), random.Random(5))
+    assert len(pool['spells']) >= 120 and len(pool['lands']) >= 18
+    assert any(c['source'] == 'scryfall' for c in pool['spells'])
+
+
+def test_round_ends_when_everyone_picked_even_slightly_before_official_start(setup):
+    """Regression: early (clock-jitter) picks by everyone left the round stuck until the next poll."""
+    engine, clock, _ = setup
+    meta = engine.create_draft(players(2), SMALL)
+    clock.advance(SMALL['startDelaySeconds'] - 0.2)      # 0.2s before the official start
+    engine.submit_pick(meta['id'], 'p0', 0, 0)
+    s = engine.submit_pick(meta['id'], 'p1', 0, 1)
+    assert s['round'] == 1

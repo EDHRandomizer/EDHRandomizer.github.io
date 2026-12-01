@@ -643,30 +643,8 @@
             text-align: center;
         }
 
-        .pack-code-list {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-            gap: 1.5rem;
-            margin-top: 2rem;
-        }
 
-        .pack-code-item {
-            background: rgba(255, 255, 255, 0.1);
-            border: 2px solid rgba(255, 255, 255, 0.2);
-            padding: 1.5rem;
-            border-radius: 12px;
-            display: flex;
-            flex-direction: column;
-            gap: 1rem;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-            transition: box-shadow 0.2s;
-            min-width: 0; /* Allow grid items to shrink below min-content */
-            overflow: hidden; /* Prevent content overflow */
-        }
 
-        .pack-code-item:hover {
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
-        }
 
         .pack-player-header {
             text-align: center;
@@ -807,26 +785,8 @@
             color: #ffe082;
         }
 
-        .pack-code-display {
-            background: rgba(0, 0, 0, 0.3);
-            padding: 1rem;
-            border-radius: 6px;
-            text-align: center;
-        }
 
-        .pack-code {
-            font-size: 1.5rem;
-            font-weight: bold;
-            letter-spacing: 0.15em;
-            font-family: 'Courier New', monospace;
-            margin: 0.5rem 0;
-        }
 
-        .pack-code-label {
-            font-size: 0.85rem;
-            opacity: 0.9;
-            margin-bottom: 0.25rem;
-        }
 
         .hidden {
             display: none !important;
@@ -877,9 +837,37 @@
                     <!-- Host Settings -->
                     <div style="background: rgba(255,255,255,0.05); padding: 1rem; border-radius: 6px; margin: 1rem 0;">
                         <label style="display: block; margin-bottom: 0.5rem; font-weight: 500;">Perks Per Player:</label>
-                        <input type="number" id="create-perks-count" class="form-control" value="6" min="1" max="10" style="width: 100px;">
+                        <input type="number" id="create-perks-count" class="form-control" value="3" min="1" max="4" style="width: 100px;">
                         <p style="opacity: 0.7; font-size: 0.85rem; margin: 0.5rem 0 0 0;">Players will each get this many random perks</p>
                         
+                        <!-- Arena Draft settings -->
+                        <div class="draft-settings-host">
+                            <div class="dsh-title">⚔️ Arena Draft</div>
+                            <div class="dsh-grid">
+                                <label>Pick timer
+                                    <select id="create-pick-seconds">
+                                        <option value="10" selected>10 seconds</option><option value="15">15 seconds</option>
+                                        <option value="20">20 seconds</option><option value="30">30 seconds</option><option value="0">No timer</option>
+                                    </select></label>
+                                <label>Deck building
+                                    <select id="create-build-seconds">
+                                        <option value="60" selected>1 minute</option><option value="90">1.5 minutes</option>
+                                        <option value="120">2 minutes</option><option value="0">No timer</option>
+                                    </select></label>
+                                <label>Deck size
+                                    <select id="create-deck-size"><option value="60" selected>60 cards</option><option value="80">80 cards</option><option value="100">100 cards</option></select></label>
+                                <label>Card picks <input type="number" id="create-spell-rounds" value="40" min="1" max="99"></label>
+                                <label>Land picks <input type="number" id="create-land-rounds" value="6" min="0" max="15"></label>
+                                <label>Power level
+                                    <select id="create-bracket">
+                                        <option value="any">Any</option><option value="2">Bracket 2 · Core</option><option value="3">Bracket 3 · Upgraded</option>
+                                        <option value="4">Bracket 4 · Optimized</option><option value="5">Bracket 5 · cEDH</option>
+                                    </select></label>
+                            </div>
+                            <label class="dsh-check"><input type="checkbox" id="create-gc"> Include Game Changers</label>
+                            <label class="dsh-check"><input type="checkbox" id="create-adaptive" checked> Offers adapt to each player's picks</label>
+                        </div>
+
                         <!-- Avatar Mode Checkbox -->
                         <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.1);">
                             <label style="display: flex; align-items: center; cursor: pointer; font-weight: 500;">
@@ -949,23 +937,9 @@
             </div>
         </section>
 
-        <!-- Pack Codes (when all locked in) -->
-        <section id="pack-codes-section" class="pack-codes-section hidden">
-            <h2>🎉 All Players Locked In!</h2>
-            <div id="arena-draft-panel" class="arena-draft-panel">
-                <!-- Arena draft start controls, populated by JS -->
-            </div>
-            <details class="legacy-packs">
-                <summary>Drafting in Tabletop Simulator with packs instead? Show TTS pack codes</summary>
-                <p style="text-align: center; margin: .5rem 0 0;">Click "Copy TTS Command" to copy to clipboard.</p>
-                <div class="pack-code-list" id="pack-code-list">
-                    <!-- Pack codes populated by JS -->
-                </div>
-                <!-- TTS Instructions (shown only when pack codes visible) -->
-                <div id="tts-instructions" class="hidden" style="text-align: center; margin: 1rem 0; font-size: 0.9rem; color: #888;">
-                    <strong>📝 TTS Instructions:</strong> In Tabletop Simulator chat, type: <code style="background: #2a2a2a; padding: 2px 6px; border-radius: 3px;">edhrandomizer [YOUR_CODE]</code>
-                </div>
-            </details>
+        <!-- Draft launch (when all commanders are locked in) -->
+        <section id="pack-codes-section" class="pack-codes-section draft-launch-section hidden">
+            <div id="arena-draft-panel"></div>
         </section>
 
         <!-- Status Message -->
@@ -978,16 +952,14 @@
     <script type="module">
         import { SessionManager } from './js/game-session/sessionManager.js';
         import { PerkLoader } from './js/game-session/perkLoader.js';
-        import { PackConfigGenerator } from './js/game-session/packConfigGenerator.js';
         import { GameModeController } from './js/game-session/gameModeController.js';
         import { PerkRevealController } from './js/game-session/perkRevealController.js';
         import { getCsvInfo } from './js/dataLoader.js';
-        import { renderArenaDraftPanel, goToDraft } from './js/draft/lobbyDraft.js';
+        import { renderDraftLaunch, goToDraft } from './js/draft/lobbyDraft.js';
 
         // Initialize
         let sessionManager;
         let perkLoader;
-        let packConfigGenerator;
         let gameModeController;
         let perkRevealController;
         let currentSession = null;
@@ -1028,9 +1000,6 @@
                 console.log('🎮 [INIT] Creating PerkLoader...');
                 perkLoader = new PerkLoader();
                 
-                console.log('🎮 [INIT] Creating PackConfigGenerator...');
-                packConfigGenerator = new PackConfigGenerator();
-                
                 // Load perks
                 console.log('📦 [INIT] Loading perks data...');
                 perksData = await perkLoader.loadPerks();
@@ -1043,11 +1012,7 @@
                 
                 // Initialize game mode controller
                 console.log('🎮 [INIT] Creating GameModeController...');
-                gameModeController = new GameModeController(
-                    sessionManager,
-                    perkLoader,
-                    packConfigGenerator
-                );
+                gameModeController = new GameModeController(sessionManager, perkLoader);
                 console.log('✅ [INIT] GameModeController created');
                 
                 // Initialize perk reveal controller
@@ -1156,7 +1121,7 @@
                 
                 // Get perks count from input (default 6)
                 const perksCountInput = document.getElementById('create-perks-count');
-                const perksCount = perksCountInput ? parseInt(perksCountInput.value) || 6 : 6;
+                const perksCount = perksCountInput ? Math.min(4, parseInt(perksCountInput.value) || 3) : 3;
                 
                 // Get Avatar Mode checkbox
                 const avatarModeCheckbox = document.getElementById('create-avatar-mode');
@@ -1164,7 +1129,19 @@
                 
                 console.log('📡 [CREATE] Calling sessionManager.createSession()...');
                 console.log('🎮 [CREATE] Perks count:', perksCount, '| Avatar Mode:', avatarMode);
-                const result = await sessionManager.createSession('', perksCount, avatarMode); // Empty name initially, pass perks count and avatar mode
+                const val = (id) => document.getElementById(id)?.value;
+                const bracket = val('create-bracket') || 'any';
+                const draftSettings = {
+                    pickSeconds: Number(val('create-pick-seconds') ?? 10),
+                    buildSeconds: Number(val('create-build-seconds') ?? 60),
+                    deckSize: Number(val('create-deck-size') || 60),
+                    spellRounds: Number(val('create-spell-rounds') || 40),
+                    landRounds: Number(val('create-land-rounds') ?? 6),
+                    bracket: bracket === 'any' ? 'any' : Number(bracket),
+                    includeGameChangers: !!document.getElementById('create-gc')?.checked,
+                    adaptive: document.getElementById('create-adaptive')?.checked !== false,
+                };
+                const result = await sessionManager.createSession('', perksCount, avatarMode, draftSettings);
                 console.log('✅ [CREATE] Session created:', result);
                 
                 currentSession = result.sessionData;
@@ -1387,84 +1364,14 @@
                     return;
                 }
                 
-                // Count players who haven't locked in
-                const unlockedPlayers = currentSession.players.filter(p => !p.commanderLocked);
-                const unlockedCount = unlockedPlayers.length;
-                
+                const unlockedCount = currentSession.players.filter(p => !p.commanderLocked && !p.isKicked).length;
                 if (unlockedCount === 0) {
                     showStatus('All players have already locked in');
                     return;
                 }
-                
-                // Count players who need commanders generated
-                const playersNeedingCommanders = unlockedPlayers.filter(p => !p.commanders || p.commanders.length === 0);
-                const needsGenCount = playersNeedingCommanders.length;
-                
-                let confirmMsg = `Force advance to pack codes?\n\n` +
-                    `This will automatically select commanders for ${unlockedCount} player(s) who haven't locked in yet.\n\n`;
-                
-                if (needsGenCount > 0) {
-                    confirmMsg += `${needsGenCount} player(s) need commanders generated first (this may take a moment)\n\n`;
-                }
-                
-                confirmMsg += `Continue?`;
-                
-                if (!confirm(confirmMsg)) {
-                    console.log('❌ [FORCE] User cancelled');
-                    return;
-                }
-                
+                if (!confirm(`Lock in a commander for ${unlockedCount} player(s) who haven't picked yet and start the draft?`)) return;
                 try {
-                    // Step 1: Generate commanders for players who don't have any
-                    if (playersNeedingCommanders.length > 0) {
-                        showStatus(`Generating commanders for ${playersNeedingCommanders.length} player(s)...`);
-                        console.log('🎲 [FORCE] Generating commanders for players:', playersNeedingCommanders.map(p => p.number));
-                        
-                        for (const player of playersNeedingCommanders) {
-                            console.log(`🎲 [FORCE] Generating commanders for Player ${player.number}...`);
-                            
-                            // Calculate effects from perks
-                            const powerups = player.perks || [];
-                            const enrichedPowerups = powerups.map(perk => {
-                                const fullPerkData = perksData.find(p => p.id === perk.id);
-                                if (fullPerkData) {
-                                    return { ...perk, ...fullPerkData };
-                                }
-                                return perk;
-                            });
-                            
-                            const baseQuantity = 3;
-                            const quantityModifier = enrichedPowerups.reduce((sum, p) => sum + (p?.effects?.commanderQuantity || 0), 0);
-                            const totalQuantity = baseQuantity + quantityModifier;
-                            
-                            const allEffects = {
-                                commanderQuantity: quantityModifier,
-                                distributionShift: enrichedPowerups.reduce((sum, p) => sum + (p?.effects?.distributionShift || 0), 0),
-                                saltMode: enrichedPowerups.find(p => p?.effects?.saltMode)?.effects?.saltMode || null
-                            };
-                            
-                            // Get avatar mode setting
-                            const gameModeOptions = {
-                                avatarMode: currentSession?.settings?.avatarMode || currentSession?.avatarMode || false
-                            };
-                            
-                            // Generate commanders (no color filter for force advance)
-                            const commanders = await gameModeController.generateCommandersForPlayer(
-                                player.number,
-                                allEffects,
-                                null, // No color selections for force advance
-                                gameModeOptions
-                            );
-                            
-                            console.log(`✅ [FORCE] Generated ${commanders.length} commanders for Player ${player.number}`);
-                            
-                            // Update session with generated commanders (force=true to override already generated check)
-                            await sessionManager.updateCommanders(commanders, null, true);
-                        }
-                    }
-                    
-                    // Step 2: Force advance to pack codes
-                    showStatus('Advancing to pack codes...');
+                    showStatus('Starting the draft...');
                     const result = await sessionManager.forceAdvance();
                     console.log('✅ [FORCE] Force advance successful:', result);
                     currentSession = result;
@@ -2684,112 +2591,13 @@
             }, 500);
         }
 
+        // All commanders are locked in: show the line-up and start the Arena Draft automatically.
         function showPackCodes() {
-            // Prevent re-rendering if already shown
-            if (packCodesAlreadyShown && !packCodesSection.classList.contains('hidden')) {
-                console.log('⏭️ [PACK-CODES] Already shown, skipping re-render');
-                return;
-            }
-            
-            console.log('📦 [PACK-CODES] Showing pack codes section');
-            packCodesAlreadyShown = true; // Mark as shown
-            
             playerGridSection.classList.add('hidden');
             packCodesSection.classList.remove('hidden');
-            document.getElementById('tts-instructions').classList.remove('hidden');
-            console.log('🔄 [PACK-CODES] View switched - grid hidden, codes shown');
-
-            renderArenaDraftPanel(document.getElementById('arena-draft-panel'), currentSession, currentPlayerId);
-            
-            const packCodeList = document.getElementById('pack-code-list');
-            packCodeList.innerHTML = '';
-            
-            console.log('🎨 [PACK-CODES] Rendering pack codes for players:', currentSession.players);
-            currentSession.players.forEach((player, index) => {
-                console.log(`👤 [PACK-CODES] Player ${player.number}:`, player);
-                
-                // Get commander data
-                const commanderData = player.commanderData || {};
-                const commanderName = commanderData.name || 'Unknown Commander';
-                const commanderImage = commanderData.image_url || 'images/card-back.png';
-                const commanderUrl = player.commanderUrl || '#';
-                
-                // Get powerup data (now an array)
-                const powerups = player.perks || (player.perk ? [player.perk] : []);
-                
-                // Enrich powerups with full perk data (including emoji)
-                const enrichedPowerups = powerups.map(perk => {
-                    const fullPerkData = perksData.find(p => p.id === perk.id);
-                    if (fullPerkData) {
-                        return { ...perk, ...fullPerkData };
-                    }
-                    return perk;
-                });
-                
-                // Sort powerups by rarity (common -> uncommon -> rare -> mythic)
-                const raritySortOrder = { common: 1, uncommon: 2, rare: 3, mythic: 4 };
-                const sortedPowerups = [...enrichedPowerups].sort((a, b) => {
-                    const rarityA = raritySortOrder[a?.rarity || 'common'] || 1;
-                    const rarityB = raritySortOrder[b?.rarity || 'common'] || 1;
-                    return rarityA - rarityB;
-                });
-                
-                const powerupsListHTML = sortedPowerups.length > 0 ? 
-                    sortedPowerups.map(p => {
-                        console.log('🔍 [DEBUG PACK] Perk data:', p);
-                        const phaseLabel = p.perkPhase === 'commander_selection' ? 'Commander Selection' : 'Drafting';
-                        const tooltipText = `${phaseLabel} Perk: ${p.description || ''}`;
-                        console.log('🔍 [DEBUG PACK] Tooltip text:', tooltipText);
-                        return `
-                        <div class="pack-perk-item ${p.rarity || 'common'}" title="${tooltipText}" style="cursor: help;">
-                            ${p.emoji ? p.emoji + ' ' : ''}${p.name || 'Unknown'}
-                        </div>
-                    `}).join('') :
-                    '<div class="pack-perk-item common">No Powerups</div>';
-                
-                const div = document.createElement('div');
-                div.className = 'pack-code-item';
-                div.innerHTML = `
-                    <div class="pack-player-header">
-                        <h3 class="pack-player-name">${player.name}</h3>
-                    </div>
-                    
-                    <div class="pack-commander-display">
-                        <div class="pack-commander-img-container">
-                            <img src="${commanderImage}" 
-                                 alt="${commanderName}" 
-                                 class="pack-commander-img"
-                                 onclick="openCommanderLink('${commanderUrl}')"
-                                 title="Click to view on EDHRec">
-                        </div>
-                        <div class="pack-commander-info">
-                            <h4 class="pack-commander-name">${commanderName}</h4>
-                            <div class="pack-perks-list">
-                                ${powerupsListHTML}
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="pack-code-display">
-                        <div class="pack-code-label">TTS Pack Code:</div>
-                        <div class="pack-code">${player.packCode || 'Generating...'}</div>
-                        <button class="btn btn-small" onclick="copyPackCode('${player.packCode}')" style="margin-top: 0.5rem; width: 100%;" title="Click to copy the TTS chat command">📋 Copy TTS Command</button>
-                    </div>
-                `;
-                packCodeList.appendChild(div);
-                console.log(`✅ [PACK-CODES] Player ${player.number} code rendered`);
-            });
-            
-            console.log('✅ [PACK-CODES] All pack codes rendered');
+            packCodesAlreadyShown = true;
+            renderDraftLaunch(document.getElementById('arena-draft-panel'), currentSession, currentPlayerId);
         }
-
-        window.copyPackCode = function(code) {
-            console.log('📋 [COPY] Copying pack code:', code);
-            const ttsCommand = `edhrandomizer ${code}`;
-            navigator.clipboard.writeText(ttsCommand);
-            showStatus(`✅ Copied to clipboard! Paste "${ttsCommand}" in TTS chat.`);
-            console.log('✅ [COPY] TTS command copied to clipboard:', ttsCommand);
-        };
 
         function showStatus(message) {
             console.log(`📢 [STATUS] ${message}`);

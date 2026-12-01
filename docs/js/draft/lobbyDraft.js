@@ -1,103 +1,117 @@
-// Arena Draft hand-off from the multiplayer lobby (random_commander_game.html).
+// Hand-off from the multiplayer lobby (random_commander_game.html) to the Arena Draft.
+// When every commander is locked in, each client shows the line-up and asks the server to
+// start the draft. The server builds it exactly once; everyone is then sent to draft.html.
+import { API_BASE } from '../apiBase.js';
 import { draftApi } from './api.js';
 
 const STYLE = `
-.arena-draft-panel { margin: 1rem auto 1.5rem; max-width: 860px; padding: 1.25rem 1.5rem; border-radius: 14px;
-  background: #161c28; border: 1px solid rgba(226,179,65,.6); box-shadow: 0 10px 30px rgba(0,0,0,.35); text-align: center; color: #e8ecf4; }
-.arena-draft-panel h3 { font-size: 1.35rem; margin: 0 0 .35rem; color: #f6d98a; }
-.arena-draft-panel p { margin: 0 0 1rem; color: #c9d1e0; }
-.arena-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .8rem; text-align: left; margin-bottom: 1rem; }
-.arena-settings label { display: flex; flex-direction: column; gap: .3rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #aab3c5; }
-.arena-settings select, .arena-settings input[type=number] { padding: .45rem .5rem; border-radius: 6px; border: 1px solid #5a6167; background: #2a2f34; color: #fff; font-size: .95rem; }
-.arena-settings .check { flex-direction: row; align-items: center; gap: .45rem; text-transform: none; font-size: .9rem; color: #fff; }
-.arena-start { padding: .8rem 1.8rem; font-size: 1.05rem; font-weight: 700; border-radius: 10px; cursor: pointer;
-  background: linear-gradient(180deg, #f0c75a, #c9952a); border: 1px solid #f4d27a; color: #1d1405; }
-.arena-start:disabled { opacity: .6; cursor: wait; }
-.arena-waiting { color: #f6d98a; font-weight: 600; }
-.arena-error { color: #f8a5a5; margin-top: .6rem; min-height: 1.2em; }
-.legacy-packs { margin-top: 1rem; }
-.legacy-packs summary { cursor: pointer; text-align: center; color: #aab3c5; padding: .5rem; }
+.draft-settings-host { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,.1); }
+.dsh-title { font-weight: 600; margin-bottom: .6rem; }
+.dsh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .6rem; }
+.dsh-grid label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; opacity: .85; }
+.dsh-grid select, .dsh-grid input { padding: .4rem .45rem; border-radius: 6px; border: 1px solid #5a6167; background: #2a2f34; color: #fff; font-size: .9rem; }
+.dsh-check { display: flex; align-items: center; gap: .45rem; margin-top: .55rem; font-size: .88rem; cursor: pointer; }
+.draft-launch-section { background: #12161f !important; border: 1px solid rgba(226,179,65,.5); }
+.launch { text-align: center; padding: 1rem .5rem 1.5rem; color: #e8ecf4; }
+.launch h2 { font-size: 1.6rem; margin: 0 0 .3rem; color: #f6d98a; }
+.launch p { margin: 0; color: #aab3c5; }
+.launch-lineup { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin: 1.4rem 0; }
+.launch-player { width: 160px; animation: launchIn .5s ease both; }
+.launch-player img { width: 100%; border-radius: 4.6%; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.launch-player .lp-name { font-weight: 700; margin-top: .45rem; }
+.launch-player.you img { box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 2px #e2b341; }
+.launch-status { display: inline-flex; align-items: center; gap: .6rem; font-weight: 600; color: #f6d98a; }
+.launch-spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #39445a; border-top-color: #e2b341; animation: launchSpin .8s linear infinite; }
+.launch-error { color: #f8a5a5; margin-top: .8rem; }
+.launch-retry { margin-top: .8rem; padding: .6rem 1.4rem; border-radius: 8px; border: 1px solid #f4d27a; background: linear-gradient(180deg, #f0c75a, #c9952a); color: #1d1405; font-weight: 700; cursor: pointer; }
+@keyframes launchSpin { to { transform: rotate(360deg); } }
+@keyframes launchIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 `;
 
+function ensureStyle() {
+    if (document.getElementById('arena-draft-style')) return;
+    const style = document.createElement('style');
+    style.id = 'arena-draft-style';
+    style.textContent = STYLE;
+    document.head.append(style);
+}
+ensureStyle();
+
 export function goToDraft(draftId, playerId, sessionCode) {
+    if (window.__goingToDraft) return;
+    window.__goingToDraft = true;
     localStorage.setItem(`edh_draft_${draftId}`, playerId);
     const url = new URL('draft.html', location.href);
     url.search = new URLSearchParams({ draft: draftId, player: playerId, session: sessionCode || '' }).toString();
-    if (location.search.includes('api=')) url.searchParams.set('api', new URLSearchParams(location.search).get('api'));
+    const api = new URLSearchParams(location.search).get('api');
+    if (api) url.searchParams.set('api', api);
     location.assign(url.toString());
 }
 
-export function renderArenaDraftPanel(host, session, playerId) {
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let launching = false;
+
+/** Show the commander line-up and start the draft (safe to call from every client, repeatedly). */
+export function renderDraftLaunch(host, session, playerId) {
     if (!host) return;
-    if (!document.getElementById('arena-draft-style')) {
-        const style = document.createElement('style');
-        style.id = 'arena-draft-style';
-        style.textContent = STYLE;
-        document.head.append(style);
-    }
-    const isHost = session.hostId === playerId;
-    const players = session.players.filter((p) => !p.isKicked).length;
-
-    if (!isHost) {
-        host.innerHTML = `
-            <h3>⚔️ Arena Draft</h3>
-            <p>Every player drafts their own deck at the same time: pick 1 of 3 cards each round, on a shared timer.</p>
-            <div class="arena-waiting">Waiting for the host to start the draft…</div>`;
-        return;
-    }
-
+    if (session.draftId) { goToDraft(session.draftId, playerId, session.sessionCode); return; }
+    const players = session.players.filter((p) => !p.isKicked);
+    const d = (session.settings || {}).draft || {};
     host.innerHTML = `
-        <h3>⚔️ Start the Arena Draft</h3>
-        <p>${players} player${players === 1 ? '' : 's'} will draft at the same time: 1 of 3 cards per round, synced timer, then lands, basics and cuts.</p>
-        <div class="arena-settings">
-            <label>Deck size
-                <select id="ad-deck-size"><option value="60" selected>60 cards</option><option value="80">80 cards</option><option value="100">100 cards</option></select></label>
-            <label>Card picks <input id="ad-spell-rounds" type="number" min="1" max="99" value="40"></label>
-            <label>Land picks <input id="ad-land-rounds" type="number" min="0" max="15" value="6"></label>
-            <label>Pick timer
-                <select id="ad-timer">
-                    <option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="45">45 seconds</option>
-                    <option value="60">60 seconds</option><option value="90">90 seconds</option><option value="0">No timer</option>
-                </select></label>
-            <label>Power level
-                <select id="ad-bracket">
-                    <option value="any">Any</option><option value="2">Bracket 2 · Core</option><option value="3">Bracket 3 · Upgraded</option>
-                    <option value="4">Bracket 4 · Optimized</option><option value="5">Bracket 5 · cEDH</option>
-                </select></label>
-            <label class="check"><input id="ad-gc" type="checkbox"> Include Game Changers</label>
-        </div>
-        <button class="arena-start" id="ad-start" type="button">⚔️ Start Arena Draft</button>
-        <div class="arena-error" id="ad-error" role="alert"></div>`;
-
-    const deckSize = host.querySelector('#ad-deck-size');
-    const spellRounds = host.querySelector('#ad-spell-rounds');
-    let touched = false;
-    spellRounds.addEventListener('input', () => { touched = true; });
-    deckSize.addEventListener('change', () => {
-        if (!touched) spellRounds.value = Math.round((Number(deckSize.value) - 1) * 0.6) + 5;
-    });
-
-    host.querySelector('#ad-start').addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        const err = host.querySelector('#ad-error');
-        btn.disabled = true;
-        btn.textContent = 'Building everyone’s card pools…';
-        err.textContent = '';
-        const bracket = host.querySelector('#ad-bracket').value;
-        try {
-            const res = await draftApi.startFromSession(session.sessionCode, playerId, {
-                deckSize: Number(deckSize.value),
-                spellRounds: Number(spellRounds.value),
-                landRounds: Number(host.querySelector('#ad-land-rounds').value),
-                pickSeconds: Number(host.querySelector('#ad-timer').value),
-                bracket: bracket === 'any' ? 'any' : Number(bracket),
-                includeGameChangers: host.querySelector('#ad-gc').checked,
-            });
-            goToDraft(res.draftId, playerId, session.sessionCode);
-        } catch (ex) {
-            err.textContent = ex.message || 'Could not start the draft';
-            btn.disabled = false;
-            btn.textContent = '⚔️ Start Arena Draft';
-        }
-    });
+        <div class="launch">
+            <h2>Everyone's locked in!</h2>
+            <p>${d.spellRounds ?? 40} card picks + ${d.landRounds ?? 6} land picks · ${d.pickSeconds ? `${d.pickSeconds}s per pick` : 'no pick timer'} · ${d.deckSize ?? 60}-card decks</p>
+            <div class="launch-lineup">
+                ${players.map((p, i) => `
+                    <div class="launch-player ${p.id === playerId ? 'you' : ''}" style="animation-delay:${i * 120}ms">
+                        <img src="${esc(p.commanderData?.image_url || '')}" alt="${esc(p.commanderData?.name || 'Commander')}">
+                        <div class="lp-name">${esc(p.id === playerId ? 'You' : p.name)}</div>
+                    </div>`).join('')}
+            </div>
+            <div class="launch-status" id="launch-status"><span class="launch-spinner"></span> Building everyone's card pools…</div>
+            <div id="launch-error"></div>
+        </div>`;
+    startDraft(session, playerId);
 }
+
+async function startDraft(session, playerId, attempt = 0) {
+    if (launching) return;
+    launching = true;
+    try {
+        const res = await draftApi.startFromSession(session.sessionCode, playerId);
+        if (res.draftId) { goToDraft(res.draftId, playerId, session.sessionCode); return; }
+        // 202: another player's request is building the draft; the lobby poll will redirect us.
+        launching = false;
+        setTimeout(() => startDraft(session, playerId, attempt + 1), 2500);
+    } catch (e) {
+        launching = false;
+        const err = document.getElementById('launch-error');
+        if (attempt < 3) {
+            setTimeout(() => startDraft(session, playerId, attempt + 1), 1500 * (attempt + 1));
+            return;
+        }
+        if (err) {
+            err.innerHTML = `<div class="launch-error">Couldn't start the draft: ${esc(e.message)}</div><button class="launch-retry" type="button">Try again</button>`;
+            err.querySelector('button').addEventListener('click', () => { err.innerHTML = ''; startDraft(session, playerId, 0); });
+        }
+        const status = document.getElementById('launch-status');
+        if (status) status.textContent = '';
+    }
+}
+
+// Warn before a game starts if the server can't keep multiplayer state (no Redis connected).
+(async function checkServerStorage() {
+    try {
+        const res = await fetch(`${API_BASE}/draft/health`, { cache: 'no-store' });
+        const health = await res.json();
+        if (health.multiplayerReady !== false) return;
+        const banner = document.createElement('div');
+        banner.setAttribute('role', 'alert');
+        banner.style.cssText = 'background:#7a2d2d;color:#fff;padding:.6rem 1rem;text-align:center;font-weight:600;font-size:.9rem';
+        banner.textContent = 'Heads up: the game server is running without its database right now, so multiplayer games may lose track of players. Solo drafts still work.';
+        document.body.prepend(banner);
+    } catch {
+        /* health check is best-effort */
+    }
+})();

@@ -105,13 +105,24 @@ export async function copyText(text) {
     }
 }
 
-/** Small mana curve bar chart. */
-export function curveChart(curve, { height = 56, label = true } = {}) {
-    const max = Math.max(1, ...curve);
+/**
+ * Small mana curve bar chart. `target` (same length as `curve`) draws a dashed marker per
+ * column showing what a typical deck for this commander has at that mana value.
+ */
+export function curveChart(curve, { height = 56, label = true, target = null } = {}) {
+    const max = Math.max(1, ...curve, ...(target || []));
+    const lastLabel = (i) => (i === curve.length - 1 ? `${i}+` : String(i));
     return el('div', { class: 'curve', style: { height: `${height + (label ? 16 : 0)}px` }, role: 'img',
-        'aria-label': `Mana curve: ${curve.map((n, i) => `${n} at ${i}${i === curve.length - 1 ? '+' : ''}`).join(', ')}` },
-        curve.map((n, i) => el('div', { class: 'curve-col' },
+        'aria-label': `Mana curve: ${curve.map((n, i) => `${n} at ${lastLabel(i)}${target ? ` (typical ${Math.round(target[i])})` : ''}`).join(', ')}` },
+        curve.map((n, i) => el('div', { class: 'curve-col', title: target ? `Mana value ${lastLabel(i)}: ${n} (typical ~${Math.round(target[i])})` : null },
             el('div', { class: 'curve-count' }, n ? String(n) : ''),
-            el('div', { class: 'curve-bar', style: { height: `${Math.round((n / max) * height)}px` } }),
-            label ? el('div', { class: 'curve-label' }, i === curve.length - 1 ? `${i}+` : String(i)) : null)));
+            el('div', { class: 'curve-track', style: { height: `${height}px` } },
+                target ? el('div', { class: 'curve-target', style: { bottom: `${Math.round((target[i] / max) * height)}px` } }) : null,
+                el('div', { class: 'curve-bar', style: { height: `${Math.round((n / max) * height)}px` } })),
+            label ? el('div', { class: 'curve-label' }, lastLabel(i)) : null)));
+}
+
+/** Scale a target curve (8 buckets for the whole deck) to how far through the draft we are. */
+export function scaledCurve(target, fraction) {
+    return (target || []).map((n) => n * Math.max(0, Math.min(1, fraction)));
 }

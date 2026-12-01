@@ -14,7 +14,9 @@ calls /api on this server instead of the production Vercel API.
 import argparse
 import json
 import os
+import socket
 import sys
+import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -35,7 +37,6 @@ for var in ('KV_URL', 'REDIS_URL', 'KV_REST_API_URL', 'KV_REST_API_TOKEN'):
 
 from api import draft as draft_api  # noqa: E402
 from api import draft_engine  # noqa: E402
-from api import index as index_api  # noqa: E402
 from api import sessions as sessions_api  # noqa: E402
 
 
@@ -49,7 +50,7 @@ class DevHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def log_message(self, fmt, *args):
-        if '/api/draft/state' in (args[0] if args else ''):
+        if '/api/draft/state' in str(args[0] if args else ''):
             return  # polling is noisy
         super().log_message(fmt, *args)
 
@@ -68,8 +69,6 @@ class DevHandler(SimpleHTTPRequestHandler):
             return self._delegate(draft_api.handler, method)
         if path.startswith('/api/sessions'):
             return self._delegate(sessions_api.handler, method)
-        if path in ('/api/index', '/api/generate-packs'):
-            return self._delegate(index_api.handler, method)
         if method == 'GET':
             return super().do_GET()
         self.send_error(404)
@@ -96,6 +95,15 @@ def main():
     if args.fast:
         draft_engine.DEFAULT_SETTINGS.update(pickSeconds=8, startDelaySeconds=2)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), DevHandler)
+    # Also listen on IPv6 loopback: on Windows "localhost" tries ::1 first and would
+    # otherwise stall ~2s per request before falling back to 127.0.0.1.
+    try:
+        class V6Server(ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+        v6 = V6Server(('::1', args.port), DevHandler)
+        threading.Thread(target=v6.serve_forever, daemon=True).start()
+    except OSError:
+        pass
     print(f'EDH Randomizer dev server on http://localhost:{args.port}  (Ctrl+C to stop)')
     try:
         server.serve_forever()

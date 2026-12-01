@@ -1,0 +1,32 @@
+name: Update Card Roles
+
+# Rebuild api/data/card_roles.json (ramp / draw / removal / counter / wipe tags from Scryfall)
+on:
+  schedule:
+    - cron: '0 6 * * 1'   # Mondays 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build card roles
+        run: python scripts/build_card_roles.py
+      - name: Commit if changed
+        run: |
+          if git diff --quiet api/data/card_roles.json; then
+            echo "No changes"
+            exit 0
+          fi
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add api/data/card_roles.json
+          git commit -m "🤖 Update card roles - $(date -u +'%Y-%m-%d')"
+          git pull --rebase origin main
+          git push

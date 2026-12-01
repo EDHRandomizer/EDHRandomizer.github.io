@@ -58,8 +58,12 @@ export function renderSetup(root, onStart) {
     const spellRounds = el('input', { id: 'spell-rounds', type: 'number', min: 1, max: 99, value: 40 });
     const landRounds = el('input', { id: 'land-rounds', type: 'number', min: 0, max: 15, value: 6 });
     const timer = el('select', { id: 'pick-seconds' },
-        [[15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [60, '60 seconds'], [90, '90 seconds'], [0, 'No timer']]
-            .map(([v, t]) => el('option', { value: v, selected: v === 30 }, t)));
+        [[10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']]
+            .map(([v, t]) => el('option', { value: v, selected: v === 10 }, t)));
+    const buildTimer = el('select', { id: 'build-seconds' },
+        [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']]
+            .map(([v, t]) => el('option', { value: v, selected: v === 60 }, t)));
+    const adaptive = el('input', { id: 'adaptive', type: 'checkbox', checked: true });
     const bracket = el('select', { id: 'bracket' },
         [['any', 'Any (all EDHRec decks)'], [2, 'Bracket 2 · Core'], [3, 'Bracket 3 · Upgraded'], [4, 'Bracket 4 · Optimized'], [5, 'Bracket 5 · cEDH']]
             .map(([v, t]) => el('option', { value: v }, t)));
@@ -135,8 +139,9 @@ export function renderSetup(root, onStart) {
                 commander: { name: selected.name, url: `https://edhrec.com/commanders/${edhrecSlug(selected.name)}` },
                 settings: {
                     deckSize: Number(deckSize.value), spellRounds: Number(spellRounds.value), landRounds: Number(landRounds.value),
-                    pickSeconds: Number(timer.value), bracket: bracket.value === 'any' ? 'any' : Number(bracket.value),
-                    includeGameChangers: gameChangers.checked,
+                    pickSeconds: Number(timer.value), buildSeconds: Number(buildTimer.value),
+                    bracket: bracket.value === 'any' ? 'any' : Number(bracket.value),
+                    includeGameChangers: gameChangers.checked, adaptive: adaptive.checked,
                 },
             });
         } catch (e) {
@@ -168,10 +173,13 @@ export function renderSetup(root, onStart) {
                     field('Your name', nameInput),
                     field('Deck size', deckSize, 'Commander included'),
                     field('Pick timer', timer),
+                    field('Deck building time', buildTimer, 'Then your deck is finished for you'),
                     field('Card picks', spellRounds, '3 options each'),
                     field('Land picks', landRounds, 'Nonbasic lands'),
                     field('Power level', bracket),
-                    el('label', { class: 'field checkbox' }, gameChangers, el('span', {}, 'Include Game Changers'))),
+                    el('label', { class: 'field checkbox' }, gameChangers, el('span', {}, 'Include Game Changers')),
+                    el('label', { class: 'field checkbox', title: 'After each pick, later offers lean toward cards that fit what you have drafted (powered by Recommander)' },
+                        adaptive, el('span', {}, 'Offers adapt to my picks'))),
                 summary),
             el('div', { class: 'setup-actions' }, startBtn))));
 

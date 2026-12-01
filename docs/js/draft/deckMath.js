@@ -57,7 +57,8 @@ const RAMP_TEXT = /search your library for (?:a|an|up to \w+|two) (?:basic )?(?:
 /** Cheap mana rocks, mana dorks and land-fetching ramp. */
 export function isRamp(card) {
     if (isLand(card) || (card.cmc || 0) > 3) return false;
-    if ((card.producedMana || []).length && (card.cmc || 0) <= 3) return true;
+    if ((card.roles || []).includes('ramp')) return true;   // Scryfall oracle tag (server-provided)
+    if ((card.producedMana || []).length) return true;
     return RAMP_TEXT.test(card.oracleText || '');
 }
 

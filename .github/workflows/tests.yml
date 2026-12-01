@@ -4,6 +4,7 @@ on:
   push:
     paths-ignore:
       - 'docs/data/**'
+      - 'api/data/**'
   workflow_dispatch:
 
 jobs:
@@ -17,15 +18,18 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Python tests (draft engine, HTTP integration, pack configs)
+      - name: Install test dependencies
         run: |
-          pip install pytest
-          python -m pytest tests/test_draft_engine.py tests/test_draft_http.py tests/test_pack_config_logic.py -q -o log_cli=false
+          pip install -r requirements-test.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Python tests (engine, multiplayer HTTP, browser end-to-end, static site)
+        run: python -m pytest tests/ -q
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: JavaScript tests (deck math)
+      - name: JavaScript tests (deck math, essentials, pick tips)
         run: node --test "tests/js/*.test.mjs"

@@ -8,10 +8,9 @@ import { getCardImageUrl } from '../api/scryfall.js';
 import { commanderNameToUrl } from '../api/edhrec.js';
 
 export class GameModeController {
-    constructor(sessionManager, perkLoader, packConfigGenerator) {
+    constructor(sessionManager, perkLoader) {
         this.sessionManager = sessionManager;
         this.perkLoader = perkLoader;
-        this.packConfigGenerator = packConfigGenerator;
         
         this.currentSession = null;
         this.currentPlayerId = null;
@@ -216,7 +215,8 @@ export class GameModeController {
      */
     allPlayersLocked() {
         if (!this.currentSession) return false;
-        return this.currentSession.players.every(p => p.commanderLocked);
+        const active = this.currentSession.players.filter(p => !p.isKicked);
+        return active.length > 0 && active.every(p => p.commanderLocked);
     }
 
     /**

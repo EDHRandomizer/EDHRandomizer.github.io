@@ -1,13 +1,5 @@
-# EDHREC Commander Randomizer Requirements
+# Python dependencies for the Vercel API (api/*.py) and the scraper.
+# The scraper (scrape_edhrec_api.py) uses only the standard library.
 
-# Redis/Vercel KV for session storage
+# TCP Redis client for Vercel KV / Upstash (api/kvstore.py also supports Upstash REST without it)
 redis>=5.0.0
-
-# Image processing for card images
-Pillow>=10.0.0
-
-# HTTP requests for Scryfall API
-requests>=2.31.0
-
-# Note: scrape_edhrec_api.py uses only Python standard library (urllib, json, csv)
-# No additional dependencies needed for the API-based scraper!

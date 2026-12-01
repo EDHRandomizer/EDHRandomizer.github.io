@@ -1,4 +1,2 @@
-# API Requirements for Vercel Serverless Functions
-
-# Redis client for Vercel KV (used for pack code persistence)
-redis>=5.0.0
+# Kept for older tooling; Vercel installs requirements.txt.
+-r requirements.txt

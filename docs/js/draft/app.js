@@ -1,12 +1,13 @@
-// Arena draft page controller: setup -> synced draft rounds -> deck building -> finished deck.
+// Arena draft page controller: setup -> synced draft rounds -> timed deck building -> finished deck.
 import { draftApi } from './api.js';
 import {
-    BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, deckListText, groupByType, isLand, manaCurve,
+    BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, groupByType, isLand, manaCurve,
     recommendBasics, recommendedLandCount, suggestCuts, typeCounts,
 } from './deckMath.js';
+import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation } from './tips.js';
 import {
-    $, attachPreview, colorPipsHtml, copyText, curveChart, el, escapeHtml, formatPrice, hidePreview,
-    manaCostHtml, manaSymbolUrl, toast,
+    $, attachPreview, colorPipsHtml, curveChart, el, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
+    scaledCurve, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
 import { renderSetup } from './setup.js';
@@ -29,6 +30,8 @@ const S = {
     pollTimer: null,
     failures: 0,
     build: null,           // { cut:Set<round>, basics:{} }
+    saveTimer: null,
+    lastSaved: '',
     editing: false,
 };
 
@@ -84,9 +87,9 @@ async function poll() {
             return;
         }
         if (S.failures >= 2 && !$('#conn-banner')) {
-            document.body.append(el('div', { id: 'conn-banner' }, 'Reconnecting to the draft server…'));
+            document.body.append(el('div', { id: 'conn-banner', role: 'status' }, 'Reconnecting to the draft server… your picks are safe.'));
         }
-        schedulePoll(Math.min(5000, 800 * S.failures));
+        schedulePoll(Math.min(4000, 600 * S.failures));
         return;
     }
     schedulePoll(nextPollDelay());
@@ -98,9 +101,21 @@ function nextPollDelay() {
     if (s.phase === 'drafting') {
         const untilStart = (s.roundStartedAt - serverNow()) * 1000;
         if (untilStart > 0) return Math.max(80, Math.min(untilStart + 60, 1000));
-        return S.pickingRound === s.round ? 600 : 1000;
+        if (s.deadline) {
+            // Poll right after the deadline so time-outs resolve without delay.
+            const untilDeadline = (s.deadline + 1.6 - serverNow()) * 1000;
+            if (untilDeadline > 0 && untilDeadline < 1000) return untilDeadline + 50;
+        }
+        return S.pickingRound === s.round ? 500 : 900;
     }
-    if (s.phase === 'building') return 3000;
+    if (s.phase === 'building') {
+        if (s.buildDeadline) {
+            const untilDeadline = (s.buildDeadline + 2.2 - serverNow()) * 1000;
+            if (untilDeadline > 0) return Math.min(2500, untilDeadline + 50);
+            return 800;
+        }
+        return 2500;
+    }
     return 10000;
 }
 
@@ -133,6 +148,8 @@ function applyState(s) {
         if (S.view !== 'build') mountBuild();
         updateBuildPlayers();
     } else {
+        if (S.view === 'build' && s.deck?.autoBuilt) toast('Time\'s up! Your deck was finished from your current build.', 'warn', 5000);
+        S.editing = false;
         if (S.view !== 'done') mountDone();
         else updateDonePlayers();
     }
@@ -149,6 +166,71 @@ function showError(title, message) {
     app.replaceChildren(el('div', { class: 'center-screen' },
         el('h1', {}, title), el('p', { class: 'muted' }, message),
         el('a', { class: 'btn btn-gold', href: 'draft.html' }, 'Start a new draft')));
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const spellProgress = () => Math.min(1, (S.server?.round ?? 0) / Math.max(1, S.server?.settings.spellRounds || 1));
+
+// ======================================================================
+// SHARED PANELS
+// ======================================================================
+function commanderHeader(commander, extra = null) {
+    const node = el('div', { class: 'cmd-header', style: { backgroundImage: `linear-gradient(180deg, rgba(10,12,20,.15), rgba(10,12,20,.92)), url("${commander.artCrop || ''}")` } },
+        el('div', { class: 'cmd-label' }, 'Commander'),
+        el('div', { class: 'cmd-name' }, commander.name),
+        el('div', { class: 'cmd-meta', html: `${manaCostHtml(commander.manaCost, 16)}<span class="ci">${colorPipsHtml(commander.colorIdentity, 16)}</span>` }),
+        extra);
+    attachPreview(node, commander);
+    return node;
+}
+
+/** "Deck essentials": ramp / card draw / interaction / board wipes, have vs. target. */
+function essentialsPanel(cards, progress) {
+    const s = S.server;
+    const targets = s.you.targets;
+    if (!targets?.essentials) return null;
+    const status = essentialStatus(cards, targets, progress);
+    return el('section', { class: 'essentials', 'aria-label': 'Deck essentials' },
+        el('div', { class: 'panel-title' }, 'Deck essentials',
+            el('span', { class: 'info-dot', 'data-tip': 'Every Commander deck needs these. Targets come from EDHREC\'s average deck for your commander, scaled to your deck size. Hover a row for details.' }, 'i')),
+        status.map((row) => {
+            const essential = ESSENTIALS.find((e) => e.key === row.key);
+            const pct = row.target ? Math.min(100, (row.have / row.target) * 100) : 100;
+            const tip = targetExplanation(essential, targets.essentials[row.key], s.you.commander.name, s.settings.deckSize);
+            return el('div', { class: `ess-row ess-${row.status}`, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
+                el('span', { class: `ess-icon ess-icon-${row.key}`, 'aria-hidden': 'true' }),
+                el('span', { class: 'ess-label' }, row.label),
+                el('span', { class: 'ess-count' }, el('strong', {}, String(row.have)), ` / ${row.target}`),
+                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${pct}%` } })));
+        }));
+}
+
+function curvePanel(cards, fraction, title = 'Mana curve') {
+    const targets = S.server.you.targets;
+    const target = targets?.curve ? scaledCurve(targets.curve, fraction) : null;
+    const spells = cards.filter((c) => !isLand(c));
+    return el('section', { class: 'curve-panel' },
+        el('div', { class: 'panel-title' }, title,
+            targets ? el('span', { class: 'curve-avg muted' }, `avg ${averageManaValue(spells).toFixed(2)} · typical ${targets.averageManaValue.toFixed(2)}`) : null),
+        curveChart(manaCurve(cards), { height: 44, target }),
+        target ? el('div', { class: 'curve-legend muted' }, el('span', { class: 'legend-target' }), ' typical for this commander', fraction < 1 ? ' at this point' : '') : null);
+}
+
+function stat(label, value) {
+    return el('div', { class: 'stat' }, el('div', { class: 'stat-value' }, String(value)), el('div', { class: 'stat-label' }, label));
+}
+
+function renderPlayersStrip(host, players, mode) {
+    if (!host || players.length < 2) { if (host) host.replaceChildren(); return; }
+    host.replaceChildren(...players.map((p) => {
+        const done = mode === 'draft' ? p.pickedThisRound : p.finalized;
+        const label = mode === 'draft' ? (done ? 'Picked' : 'Picking…') : (done ? 'Deck done' : 'Building…');
+        return el('div', { class: `player-chip ${done ? 'done' : ''} ${p.isYou ? 'you' : ''}`, title: `${p.name}: ${label}` },
+            el('div', { class: 'avatar', style: { backgroundImage: `url("${p.commander?.artCrop || ''}")` } }),
+            el('div', { class: 'player-chip-text' }, el('span', { class: 'pname' }, p.isYou ? `${p.name} (you)` : p.name),
+                el('span', { class: 'pstatus' }, label)),
+            el('span', { class: 'check', 'aria-hidden': 'true' }, done ? '✓' : ''));
+    }));
 }
 
 // ======================================================================
@@ -168,6 +250,7 @@ function mountDraft() {
             el('div', { class: 'timer-fill', id: 'timer-fill' })),
         el('main', { class: 'stage' },
             el('div', { class: 'stage-banner', id: 'stage-banner' }),
+            el('div', { class: 'tip-banner', id: 'tip-banner', hidden: true, role: 'status' }),
             el('div', { class: 'offers', id: 'offers' }),
             el('div', { class: 'stage-foot', id: 'stage-foot' })),
         el('aside', { class: 'sidebar', id: 'sidebar' })));
@@ -185,14 +268,12 @@ function updateDraft(prev) {
         S.renderedRound = s.round;
         renderOffers(s.offers, s.round);
     } else if (s.round !== S.renderedRound && !started && S.renderedRound < 0) {
-        // Only before the first round; between rounds the last pick stays on screen.
-        renderUpcoming();
+        renderUpcoming();   // only before the first round; between rounds the last pick stays on screen
     }
     const pick = s.picks?.[s.round];
     if (pick && S.renderedRound === s.round) markPicked(pick.index, pick.auto);
 
-    const poolSize = currentPool().length;
-    if (!prev || poolSize !== $('#sidebar')?.dataset.count) renderSidebar();
+    if (!prev || String(currentPool().length) !== $('#sidebar')?.dataset.count) renderSidebar();
     renderStageFoot();
 }
 
@@ -208,58 +289,62 @@ function renderRoundInfo() {
         <div class="progress" aria-hidden="true"><div style="width:${(100 * s.round) / s.totalRounds}%"></div></div>`;
 }
 
-function renderPlayersStrip(host, players, mode) {
-    if (!host || players.length < 2) { if (host) host.replaceChildren(); return; }
-    host.replaceChildren(...players.map((p) => {
-        const done = mode === 'draft' ? p.pickedThisRound : p.finalized;
-        const label = mode === 'draft' ? (done ? 'Picked' : 'Picking…') : (done ? 'Deck done' : 'Building…');
-        return el('div', { class: `player-chip ${done ? 'done' : ''} ${p.isYou ? 'you' : ''}`, title: `${p.name}: ${label}` },
-            el('div', { class: 'avatar', style: { backgroundImage: `url("${p.commander?.artCrop || ''}")` } }),
-            el('div', { class: 'player-chip-text' }, el('span', { class: 'pname' }, p.isYou ? `${p.name} (you)` : p.name),
-                el('span', { class: 'pstatus' }, label)),
-            el('span', { class: 'check', 'aria-hidden': 'true' }, done ? '✓' : ''));
-    }));
-}
-
 function rarityClass(card) {
     return `rarity-${(card.rarity || 'common').toLowerCase()}`;
 }
 
-function cardBadges(card) {
-    const badges = [];
-    if ((card.synergy || 0) >= 0.2) badges.push(el('span', { class: 'badge synergy', title: 'EDHRec synergy with your commander' }, `+${Math.round(card.synergy * 100)}% synergy`));
-    else if ((card.inclusionRate || 0) >= 0.3) badges.push(el('span', { class: 'badge staple', title: 'Share of decks with this commander that play it' }, `In ${Math.round(card.inclusionRate * 100)}% of decks`));
+function cardBadges(card, chips) {
+    const badges = chips.map((chip) => el('span', {
+        class: `badge role role-${chip.key} ${chip.status}`,
+        title: chip.status === 'plenty' ? `You already have ${chip.have} (typical ~${chip.target})`
+            : chip.status === 'need' ? `You're short: ${chip.have} of ~${chip.target}` : `${chip.have} of ~${chip.target} so far`,
+    }, chip.label));
+    if ((card.synergy || 0) >= 0.2) badges.push(el('span', { class: 'badge synergy', title: 'EDHREC synergy with your commander' }, `+${Math.round(card.synergy * 100)}% synergy`));
+    else if ((card.inclusionRate || 0) >= 0.25) badges.push(el('span', { class: 'badge staple', title: 'Share of decks with this commander that play it' }, `In ${Math.round(card.inclusionRate * 100)}% of decks`));
     const price = formatPrice(card.price);
     if (price) badges.push(el('span', { class: `badge price ${Number(card.price) >= 10 ? 'pricey' : ''}` }, price));
-    if (card.source === 'scryfall') badges.push(el('span', { class: 'badge wild', title: 'Popular card in your colors (not on your commander\'s EDHRec page)' }, 'Wildcard'));
+    if (card.source === 'scryfall') badges.push(el('span', { class: 'badge wild', title: 'Popular card in your colors that isn\'t on your commander\'s EDHREC page' }, 'Wildcard'));
     return badges;
 }
 
 function renderOffers(offers, round) {
     hidePreview();
+    const s = S.server;
+    const pool = currentPool();
+    const progress = spellProgress();
+    const isLandRound = s.roundKind === 'land';
+    const tip = isLandRound ? null : pickTip({ pool, offers, targets: s.you.targets, round, spellRounds: s.settings.spellRounds });
     const host = $('#offers');
     host.classList.remove('waiting');
     host.dataset.autoNotified = '';
     host.replaceChildren(...offers.map((card, i) => {
+        const chips = isLandRound ? [] : offerChips(card, pool, s.you.targets, progress);
         const flip = card.imageBack ? el('button', {
             class: 'flip-btn', type: 'button', title: 'Show other face', 'aria-label': `Show other face of ${card.name}`,
             onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('.offer').classList.toggle('flipped'); },
         }, '⟲') : null;
-        const btn = el('button', {
-            class: `offer ${rarityClass(card)}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
-            'aria-label': `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})`,
+        return el('button', {
+            class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
+            'aria-label': `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? ', suggested' : ''}`,
             onclick: () => pickCard(i, round),
         },
+        tip?.index === i ? el('span', { class: 'suggest-ribbon' }, tip.kind === 'curve' ? 'Cheaper' : 'Suggested') : null,
         el('div', { class: 'offer-card' },
             el('img', { class: 'face front', src: card.image, alt: card.name, draggable: 'false' }),
             card.imageBack ? el('img', { class: 'face back', src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null),
-        el('div', { class: 'offer-meta' }, ...cardBadges(card)),
+        el('div', { class: 'offer-meta' }, ...cardBadges(card, chips)),
         el('span', { class: 'offer-key', 'aria-hidden': 'true' }, String(i + 1)), flip);
-        return btn;
     }));
-    const kind = S.server.roundKind === 'land' ? 'Choose a land for your mana base' : 'Choose a card for your deck';
-    $('#stage-banner').innerHTML = `<span>${kind}</span>`;
-    if (round === S.server.settings.spellRounds && S.server.settings.landRounds) {
+    $('#stage-banner').innerHTML = `<span>${isLandRound ? 'Choose a land for your mana base' : 'Choose a card for your deck'}</span>`;
+    const banner = $('#tip-banner');
+    if (tip) {
+        banner.hidden = false;
+        banner.className = `tip-banner tip-${tip.kind}`;
+        banner.replaceChildren(el('span', { class: 'tip-icon', 'aria-hidden': 'true' }, '💡'), el('span', {}, tip.text));
+    } else {
+        banner.hidden = true;
+    }
+    if (round === s.settings.spellRounds && s.settings.landRounds) {
         toast('Land rounds! Pick nonbasic lands for your mana base.', 'gold', 4000);
     }
 }
@@ -268,11 +353,8 @@ function renderUpcoming() {
     const s = S.server;
     const host = $('#offers');
     host.classList.add('waiting');
-    const k = s.settings.optionsPerRound;
-    host.replaceChildren(...Array.from({ length: k }, () => el('div', { class: 'offer placeholder' }, el('div', { class: 'card-back' }))));
-    if (s.round === 0) {
-        $('#stage-banner').innerHTML = '<span>The draft is about to begin</span>';
-    }
+    host.replaceChildren(...Array.from({ length: s.settings.optionsPerRound }, () => el('div', { class: 'offer placeholder' }, el('div', { class: 'card-back' }))));
+    if (s.round === 0) $('#stage-banner').innerHTML = '<span>The draft is about to begin</span>';
 }
 
 function markPicked(index, auto) {
@@ -282,9 +364,10 @@ function markPicked(index, auto) {
         o.classList.toggle('picked', i === index);
         o.classList.toggle('dismissed', i !== index);
     });
+    $('#tip-banner')?.setAttribute('hidden', '');
     if (auto && !$('#offers').dataset.autoNotified) {
         $('#offers').dataset.autoNotified = '1';
-        toast('Time ran out, so a card was picked for you.', 'warn');
+        toast('Time ran out, so the most-played card was picked for you.', 'warn');
     }
 }
 
@@ -301,8 +384,9 @@ async function pickCard(index, round) {
         renderSidebar(true);
         schedulePoll(nextPollDelay());
     } catch (e) {
+        // Network hiccup: the server is the source of truth, so re-sync instead of guessing.
         S.pickingRound = -1;
-        toast(e.message || 'Pick failed', 'error');
+        if (e.status !== 409) toast(e.message || 'Pick failed', 'error');
         poll();
     }
 }
@@ -327,20 +411,35 @@ function renderStageFoot() {
     else foot.textContent = `Click a card or press 1–${s.offers?.length || 3}`;
 }
 
+function countdownLineup() {
+    const s = S.server;
+    return el('div', { class: 'lineup' }, s.players.map((p) => el('div', { class: `lineup-player ${p.isYou ? 'you' : ''}` },
+        el('div', { class: 'lineup-art', style: { backgroundImage: `url("${p.commander?.artCrop || ''}")` } }),
+        el('div', { class: 'lineup-name' }, p.isYou ? 'You' : p.name),
+        el('div', { class: 'lineup-cmd muted' }, p.commander?.name || ''))));
+}
+
 function tickTimer() {
     if (S.view !== 'draft') return;
     const s = S.server;
-    const fill = $('#timer-fill');
     const now = serverNow();
-    // Countdown overlay before the first round.
     const startIn = s.roundStartedAt - now;
     let overlay = $('#countdown');
     if (s.round === 0 && startIn > 0) {
-        if (!overlay) overlay = $('.stage').appendChild(el('div', { id: 'countdown', class: 'countdown' }));
-        const n = Math.ceil(startIn);
-        if (overlay.dataset.n !== String(n)) {
-            overlay.dataset.n = String(n);
-            overlay.innerHTML = `<div class="countdown-label">Draft begins in</div><div class="countdown-num">${n}</div>`;
+        if (!overlay) {
+            overlay = $('.stage').appendChild(el('div', { id: 'countdown', class: 'countdown' },
+                el('div', { class: 'countdown-label' }, 'Draft begins in'),
+                el('div', { class: 'countdown-num', id: 'countdown-num' }),
+                countdownLineup(),
+                el('div', { class: 'countdown-hint muted' }, `${s.settings.spellRounds} card picks + ${s.settings.landRounds} land picks · ${s.settings.pickSeconds ? `${s.settings.pickSeconds}s per pick` : 'no timer'}`)));
+        }
+        const n = String(Math.ceil(startIn));
+        const num = $('#countdown-num');
+        if (num.textContent !== n) {
+            num.textContent = n;
+            num.style.animation = 'none';
+            void num.offsetWidth;
+            num.style.animation = '';
         }
     } else if (overlay) {
         overlay.remove();
@@ -352,13 +451,13 @@ function tickTimer() {
         renderOffers(s.offers, s.round);
         renderStageFoot();
     }
+    const fill = $('#timer-fill');
     if (fill && s.deadline) {
         const total = s.settings.pickSeconds;
         const left = Math.max(0, s.deadline - now);
-        const frac = startIn > 0 ? 1 : left / total;
-        fill.style.transform = `scaleX(${frac})`;
-        const warn = startIn <= 0 && left <= 10;
-        const danger = startIn <= 0 && left <= 5;
+        fill.style.transform = `scaleX(${startIn > 0 ? 1 : left / total})`;
+        const warn = startIn <= 0 && left <= Math.min(5, total / 2);
+        const danger = startIn <= 0 && left <= 3;
         for (const node of [$('#timer'), $('#timer-text')]) {
             node.classList.toggle('warn', warn);
             node.classList.toggle('danger', danger);
@@ -366,22 +465,13 @@ function tickTimer() {
         const text = startIn > 0 ? `${total}s` : `${Math.ceil(left)}s`;
         const tt = $('#timer-text');
         if (tt.textContent !== text) tt.textContent = text;
-        const waiting = !!s.picks?.[s.round];
-        const title = `${waiting ? '✓' : `⏳ ${text}`} · Pick ${s.round + 1}/${s.totalRounds} · Arena Draft`;
+        const title = `${s.picks?.[s.round] ? '✓' : `⏳ ${text}`} · Pick ${s.round + 1}/${s.totalRounds} · Arena Draft`;
         if (document.title !== title) document.title = title;
     }
     requestAnimationFrame(tickTimer);
 }
 
 // ---------- sidebar (current pool) ----------
-function commanderHeader(commander, extra = null) {
-    return el('div', { class: 'cmd-header', style: { backgroundImage: `linear-gradient(180deg, rgba(10,12,20,.15), rgba(10,12,20,.92)), url("${commander.artCrop || ''}")` } },
-        el('div', { class: 'cmd-label' }, 'Commander'),
-        el('div', { class: 'cmd-name' }, commander.name),
-        el('div', { class: 'cmd-meta', html: `${manaCostHtml(commander.manaCost, 16)}<span class="ci">${colorPipsHtml(commander.colorIdentity, 16)}</span>` }),
-        extra);
-}
-
 function renderSidebar(flashNewest = false) {
     const side = $('#sidebar');
     if (!side) return;
@@ -390,47 +480,50 @@ function renderSidebar(flashNewest = false) {
     side.dataset.count = String(pool.length);
     const spells = pool.filter((c) => !isLand(c));
     const lands = pool.filter(isLand);
-    const cmdEl = commanderHeader(s.you.commander);
-    attachPreview(cmdEl, s.you.commander);
     const newest = pool.reduce((m, c) => (c.round > (m?.round ?? -1) ? c : m), null);
+    const progress = spellProgress();
 
     side.replaceChildren(
-        cmdEl,
+        commanderHeader(s.you.commander),
         el('div', { class: 'side-stats' },
             stat('Spells', spells.length), stat('Lands', lands.length), stat('Avg MV', averageManaValue(spells).toFixed(2))),
-        curveChart(manaCurve(pool), { height: 44 }),
+        ...[essentialsPanel(pool, progress), curvePanel(pool, progress)].filter(Boolean),
         el('div', { class: 'side-list' }, groupByType(pool).map(([type, cards]) => el('section', { class: 'side-group' },
             el('h3', {}, `${type}`, el('span', { class: 'count' }, String(cards.length))),
             cards.map((c) => {
                 const row = el('div', { class: `side-row ${flashNewest && c === newest ? 'flash' : ''}` },
                     el('span', { class: 'row-name' }, c.name),
+                    ...(c.roles || []).filter((r) => r !== 'ramp' || !isLand(c)).slice(0, 2).map((r) => el('span', { class: `role-dot role-${r}`, title: r })),
                     c.autoPicked ? el('span', { class: 'auto-tag', title: 'Picked automatically when time ran out' }, 'auto') : null,
                     el('span', { class: 'row-cost', html: manaCostHtml(c.manaCost, 13) }));
                 attachPreview(row, c);
                 return row;
             })))),
-        ...(pool.length ? [] : [el('p', { class: 'muted side-empty' }, 'Your picks will appear here.')]));
-}
-
-function stat(label, value) {
-    return el('div', { class: 'stat' }, el('div', { class: 'stat-value' }, String(value)), el('div', { class: 'stat-label' }, label));
+        ...(pool.length ? [] : [el('p', { class: 'muted side-empty' }, 'Your picks will appear here.')]),
+        s.settings.adaptive !== false ? el('p', { class: 'attribution muted' }, 'Offers adapt to your picks using ',
+            el('a', { href: 'https://recommander.cards', target: '_blank', rel: 'noopener' }, 'Recommander'), ' and ',
+            el('a', { href: 'https://edhrec.com', target: '_blank', rel: 'noopener' }, 'EDHREC'), ' data.') : null);
 }
 
 // ======================================================================
-// BUILD VIEW
+// BUILD VIEW (timed)
 // ======================================================================
 function initBuildState() {
     const s = S.server;
     const pool = currentPool();
     const prev = s.deck;
-    const cut = new Set(prev ? prev.cut.map((c) => c.round) : []);
-    let basics;
-    if (prev) basics = { ...prev.basics };
-    else {
+    const saved = s.savedBuild;
+    if (prev) {
+        S.build = { cut: new Set(prev.cut.map((c) => c.round)), basics: { ...prev.basics } };
+    } else if (saved) {
+        // Restore an autosave (page reload, crash, switched device).
+        const keep = new Set(saved.keepRounds);
+        S.build = { cut: new Set(pool.filter((c) => !keep.has(c.round)).map((c) => c.round)), basics: { ...saved.basics } };
+    } else {
         const spells = pool.filter((c) => !isLand(c));
-        basics = recommendBasics({ commander: s.you.commander, spells, nonbasicLands: pool.filter(isLand), deckSize: s.settings.deckSize }).basics;
+        const basics = recommendBasics({ commander: s.you.commander, spells, nonbasicLands: pool.filter(isLand), deckSize: s.settings.deckSize }).basics;
+        S.build = { cut: new Set(), basics };
     }
-    S.build = { cut, basics };
 }
 
 function buildNumbers() {
@@ -451,6 +544,11 @@ function identityColors() {
     return ci.length ? ci : ['C'];
 }
 
+const buildLocked = () => {
+    const d = S.server?.buildDeadline;
+    return !!d && serverNow() > d;
+};
+
 function mountBuild() {
     S.view = 'build';
     document.title = 'Deck building · Arena Draft';
@@ -462,28 +560,75 @@ function mountBuild() {
             el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Deck building'),
                 el('span', { class: 'muted' }, ` Make it exactly ${s.settings.deckSize} cards`)),
+            el('div', { class: 'timer-text', id: 'build-timer-text', hidden: !s.buildDeadline, role: 'timer' }),
             el('div', { class: 'players-strip', id: 'players-strip' })),
+        el('div', { class: 'timer', id: 'build-timer', hidden: !s.buildDeadline }, el('div', { class: 'timer-fill', id: 'build-timer-fill' })),
         el('main', { class: 'build-main' },
             el('section', { class: 'build-pool' },
                 el('div', { class: 'build-toolbar' },
                     el('div', { class: 'build-help' }, el('strong', {}, 'Click a card to cut it.'),
-                        el('span', { class: 'muted' }, ' Cut cards go to your sideboard. Basic lands are set on the right.')),
+                        el('span', { class: 'muted' }, s.buildDeadline ? ' When time runs out, your deck is finished from whatever you have here.' : ' Cut cards go to your sideboard.')),
                     el('div', { class: 'toolbar-actions' },
-                        el('button', { class: 'btn', type: 'button', onclick: applySuggestedCuts, title: 'Cut the cards with the lowest EDHRec synergy and popularity' }, '✂ Suggest cuts'),
-                        el('button', { class: 'btn', type: 'button', onclick: () => { S.build.cut.clear(); renderBuild(); } }, 'Keep all'))),
+                        el('button', { class: 'btn', type: 'button', onclick: applySuggestedCuts, title: 'Cut the cards with the lowest EDHREC synergy and popularity' }, '✂ Suggest cuts'),
+                        el('button', { class: 'btn', type: 'button', onclick: () => { S.build.cut.clear(); changed(); } }, 'Keep all'))),
                 el('div', { id: 'build-groups' })),
             el('aside', { class: 'build-side', id: 'build-side' }))));
-    renderBuild();
+    changed();
     updateBuildPlayers();
+    requestAnimationFrame(tickBuildTimer);
 }
 
 function updateBuildPlayers() {
     if (S.view === 'build') renderPlayersStrip($('#players-strip'), S.server.players, 'build');
 }
 
-function renderBuild() {
+/** Re-render and autosave after every change to the build. */
+function changed() {
     renderBuildGroups();
     renderBuildSide();
+    clearTimeout(S.saveTimer);
+    S.saveTimer = setTimeout(saveBuild, 350);
+}
+
+async function saveBuild() {
+    if (S.view !== 'build' || buildLocked()) return;
+    const n = buildNumbers();
+    const payload = { keepRounds: n.kept.map((c) => c.round), basics: S.build.basics };
+    const key = JSON.stringify(payload);
+    if (key === S.lastSaved) return;
+    try {
+        await draftApi.saveBuild(S.draftId, S.playerId, payload.keepRounds, payload.basics);
+        S.lastSaved = key;
+    } catch {
+        S.saveTimer = setTimeout(saveBuild, 1500);   // retry quietly
+    }
+}
+
+function tickBuildTimer() {
+    if (S.view !== 'build') return;
+    const s = S.server;
+    if (s.buildDeadline) {
+        const total = s.settings.buildSeconds || 60;
+        const left = Math.max(0, s.buildDeadline - serverNow());
+        $('#build-timer-fill').style.transform = `scaleX(${left / total})`;
+        const secs = Math.ceil(left);
+        const text = left > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : 'Time!';
+        const tt = $('#build-timer-text');
+        if (tt.textContent !== text) tt.textContent = text;
+        for (const node of [$('#build-timer'), tt]) {
+            node.classList.toggle('warn', left <= 15);
+            node.classList.toggle('danger', left <= 5);
+        }
+        document.title = `⏳ ${text} · Deck building · Arena Draft`;
+        if (left <= 0 && !$('.build-layout').classList.contains('locked')) {
+            $('.build-layout').classList.add('locked');
+            clearTimeout(S.saveTimer);
+            toast('Time\'s up! Finishing your deck…', 'warn');
+        } else if (left <= 1.2 && left > 0) {
+            saveBuild();   // last-moment save so the server uses the latest edits
+        }
+    }
+    requestAnimationFrame(tickBuildTimer);
 }
 
 function renderBuildGroups() {
@@ -498,7 +643,7 @@ function renderBuildGroups() {
                 const tile = el('button', {
                     class: `pool-card ${cut ? 'is-cut' : ''}`, type: 'button', 'aria-pressed': String(cut),
                     'aria-label': `${cut ? 'Restore' : 'Cut'} ${c.name}`,
-                    onclick: () => { if (S.build.cut.has(c.round)) S.build.cut.delete(c.round); else S.build.cut.add(c.round); renderBuild(); },
+                    onclick: () => { if (buildLocked()) return; if (S.build.cut.has(c.round)) S.build.cut.delete(c.round); else S.build.cut.add(c.round); changed(); },
                 }, el('img', { src: c.image, alt: c.name, loading: 'lazy', draggable: 'false' }),
                 cut ? el('span', { class: 'cut-tag' }, '✂ Cut') : null,
                 c.autoPicked ? el('span', { class: 'auto-tag corner' }, 'auto') : null);
@@ -514,17 +659,16 @@ function renderBuildSide() {
     const deckSize = s.settings.deckSize;
     let statusText;
     let statusClass;
-    if (n.diff > 0) { statusText = `Cut ${n.diff} more card${n.diff === 1 ? '' : 's'} (or remove basics)`; statusClass = 'over'; }
+    if (n.diff > 0) { statusText = `Cut ${plural(n.diff, 'more card')} (or remove basics)`; statusClass = 'over'; }
     else if (n.diff < 0) { statusText = `Add ${-n.diff} more (restore cards or add basics)`; statusClass = 'under'; }
     else { statusText = 'Your deck is ready'; statusClass = 'ready'; }
 
     const colors = identityColors();
     const rec = recommendBasics({ commander: s.you.commander, spells: n.keptSpells, nonbasicLands: n.keptLands, deckSize });
-
     const basicsRows = colors.map((c) => el('div', { class: 'basic-row' },
         el('img', { class: 'mana', src: manaSymbolUrl(c), alt: '', width: 20, height: 20 }),
         el('span', { class: 'basic-name' }, BASIC_FOR_COLOR[c]),
-        stepper(S.build.basics[c] || 0, (v) => { S.build.basics[c] = v; renderBuildSide(); }, `${BASIC_FOR_COLOR[c]} count`)));
+        stepper(S.build.basics[c] || 0, (v) => { S.build.basics[c] = v; changed(); }, `${BASIC_FOR_COLOR[c]} count`)));
 
     const pipTotal = Object.values(rec.pips || {}).reduce((a, b) => a + b, 0) || 1;
     const sourceBars = colors.length > 1 ? el('div', { class: 'color-bars' }, el('div', { class: 'mini-title' }, 'Color needs vs. your lands'),
@@ -538,78 +682,79 @@ function renderBuildSide() {
                     el('div', { class: 'bar-have', style: { left: `${Math.min(100, Math.round(have * 100))}%` } })));
         })) : null;
 
-    const side = $('#build-side');
-    side.replaceChildren(
+    $('#build-side').replaceChildren(
         commanderHeader(s.you.commander),
         el('div', { class: `deck-counter ${statusClass}` },
             el('div', { class: 'counter-num' }, String(n.total), el('span', {}, ` / ${deckSize}`)),
             el('div', { class: 'counter-text' }, statusText),
             el('div', { class: 'counter-breakdown muted' },
                 `1 commander · ${plural(n.keptSpells.length, 'spell')} · ${plural(n.keptLands.length, 'nonbasic land')} · ${plural(n.basicsCount, 'basic')}`)),
+        ...[essentialsPanel(n.kept, 1)].filter(Boolean).map((p) => el('div', { class: 'panel' }, p)),
         el('div', { class: 'panel' },
             el('div', { class: 'panel-title' }, 'Mana base'),
             el('div', { class: 'land-target' },
                 el('div', {}, el('div', { class: 'big' }, String(n.landsTotal)), el('div', { class: 'muted small' }, 'total lands')),
                 el('div', { class: 'land-rec' },
-                    el('div', {}, `Recommended: `, el('strong', {}, String(n.rec.lands))),
+                    el('div', {}, 'Recommended: ', el('strong', {}, String(n.rec.lands))),
                     el('div', { class: 'muted small' }, `Avg mana value ${n.rec.avgManaValue.toFixed(2)} · ${n.rec.rampCount} ramp`)),
                 stepper(n.landsTotal, (v) => setLandTarget(v), 'Total lands', Math.max(n.keptLands.length, 0))),
             el('div', { class: 'basics' }, basicsRows),
             el('button', { class: 'btn btn-wide', type: 'button', onclick: () => setLandTarget(n.rec.lands) }, `Use recommended (${n.rec.lands} lands)`),
             sourceBars),
-        el('div', { class: 'panel' }, el('div', { class: 'panel-title' }, 'Mana curve'), curveChart(manaCurve(n.kept), { height: 50 }),
+        el('div', { class: 'panel' }, curvePanel(n.kept, 1),
             el('div', { class: 'type-line muted small' }, Object.entries(typeCounts(n.kept)).map(([t, c]) => `${c} ${t}`).join(' · '))),
         el('div', { class: 'finish-row' },
             el('button', { class: 'btn btn-quiet', type: 'button', onclick: autoFit, title: 'Use recommended lands and cut the weakest cards' }, 'Auto-build'),
             el('button', { class: 'btn btn-gold btn-big', type: 'button', disabled: n.diff !== 0, onclick: finishDeck }, n.diff === 0 ? 'Finish deck' : `${n.total} / ${deckSize}`)));
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 function stepper(value, onChange, label, min = 0) {
+    const guard = (v) => { if (!buildLocked()) onChange(v); };
     const input = el('input', { type: 'number', min, max: 99, value, 'aria-label': label, inputmode: 'numeric',
-        onchange: (e) => onChange(Math.max(min, Math.min(99, parseInt(e.target.value, 10) || 0))) });
+        onchange: (e) => guard(Math.max(min, Math.min(99, parseInt(e.target.value, 10) || 0))) });
     return el('div', { class: 'stepper' },
-        el('button', { type: 'button', 'aria-label': `Decrease ${label}`, onclick: () => onChange(Math.max(min, value - 1)) }, '−'),
+        el('button', { type: 'button', 'aria-label': `Decrease ${label}`, onclick: () => guard(Math.max(min, value - 1)) }, '−'),
         input,
-        el('button', { type: 'button', 'aria-label': `Increase ${label}`, onclick: () => onChange(Math.min(99, value + 1)) }, '+'));
+        el('button', { type: 'button', 'aria-label': `Increase ${label}`, onclick: () => guard(Math.min(99, value + 1)) }, '+'));
 }
 
 /** Set the total land count; basics get re-split by color. */
 function setLandTarget(totalLands) {
+    if (buildLocked()) return;
     const s = S.server;
     const n = buildNumbers();
-    const rec = recommendBasics({ commander: s.you.commander, spells: n.keptSpells, nonbasicLands: n.keptLands,
-        deckSize: s.settings.deckSize, targetLands: Math.max(n.keptLands.length, totalLands) });
-    S.build.basics = rec.basics;
-    renderBuildSide();
+    S.build.basics = recommendBasics({ commander: s.you.commander, spells: n.keptSpells, nonbasicLands: n.keptLands,
+        deckSize: s.settings.deckSize, targetLands: Math.max(n.keptLands.length, totalLands) }).basics;
+    changed();
 }
 
 function applySuggestedCuts() {
-    const s = S.server;
+    if (buildLocked()) return;
     const n = buildNumbers();
-    const spells = n.keptSpells;
-    const cuts = suggestCuts({ spells, nonbasicLands: n.keptLands, basicsCount: n.basicsCount, deckSize: s.settings.deckSize });
-    if (!cuts.length) { toast(n.diff < 0 ? 'You need more cards, not fewer.' : 'Nothing to cut — you are at the target size.'); return; }
+    const cuts = suggestCuts({ spells: n.keptSpells, nonbasicLands: n.keptLands, basicsCount: n.basicsCount, deckSize: S.server.settings.deckSize });
+    if (!cuts.length) { toast(n.diff < 0 ? 'You need more cards, not fewer.' : 'Nothing to cut: you are at the target size.'); return; }
     cuts.forEach((r) => S.build.cut.add(r));
-    toast(`Suggested ${cuts.length} cut${cuts.length === 1 ? '' : 's'} (lowest synergy). Click any card to swap.`);
-    renderBuild();
+    toast(`Suggested ${plural(cuts.length, 'cut')} (lowest synergy). Click any card to swap.`);
+    changed();
 }
 
 function autoFit() {
+    if (buildLocked()) return;
     const s = S.server;
     S.build.cut.clear();
     let n = buildNumbers();
-    setLandTarget(n.rec.lands);
+    S.build.basics = recommendBasics({ commander: s.you.commander, spells: n.keptSpells, nonbasicLands: n.keptLands,
+        deckSize: s.settings.deckSize, targetLands: Math.max(n.keptLands.length, n.rec.lands) }).basics;
     n = buildNumbers();
     if (n.diff > 0) {
         suggestCuts({ spells: n.keptSpells, nonbasicLands: n.keptLands, basicsCount: n.basicsCount, deckSize: s.settings.deckSize })
             .forEach((r) => S.build.cut.add(r));
     } else if (n.diff < 0) {
         // Not enough spells: fill the gap with basics in the same color ratio.
-        setLandTarget(n.landsTotal - n.diff);
+        S.build.basics = recommendBasics({ commander: s.you.commander, spells: n.keptSpells, nonbasicLands: n.keptLands,
+            deckSize: s.settings.deckSize, targetLands: n.landsTotal - n.diff }).basics;
     }
-    renderBuild();
+    changed();
 }
 
 async function finishDeck() {
@@ -623,7 +768,7 @@ async function finishDeck() {
         const deck = await draftApi.finalize(S.draftId, S.playerId, keep, S.build.basics);
         S.server.deck = deck;
         S.editing = false;
-        toast('Deck saved!', 'gold');
+        toast(deck.autoBuilt ? 'Time ran out: your deck was finished automatically.' : 'Deck saved!', deck.autoBuilt ? 'warn' : 'gold');
         mountDone();
         poll();
     } catch (e) {
@@ -638,24 +783,26 @@ async function finishDeck() {
 // ======================================================================
 function mountDone() {
     S.view = 'done';
-    document.title = `${S.server.you.commander.name} · Arena Draft`;
     hidePreview();
     const s = S.server;
     const deck = s.deck;
     if (!deck) { mountBuild(); return; }
+    document.title = `${s.you.commander.name} · Arena Draft`;
     const shareUrl = new URL('deck.html', location.href);
     shareUrl.search = `?code=${deck.code}`;
+    const canEdit = s.phase === 'building' && !deck.autoBuilt && !buildLocked();
     app.replaceChildren(el('div', { class: 'done-layout' },
         el('header', { class: 'topbar' },
             el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'Deck complete')),
             el('div', { class: 'players-strip', id: 'players-strip' }),
             el('a', { class: 'btn', href: 'draft.html' }, 'New draft')),
+        deck.autoBuilt ? el('div', { class: 'notice' }, 'Time ran out during deck building, so your deck was finished automatically from your last changes.') : null,
         el('div', { id: 'deck-view' }),
         el('section', { class: 'others', id: 'others' })));
     renderDeckView($('#deck-view'), deck, {
         shareUrl: shareUrl.toString(),
-        onEdit: s.phase === 'building' || s.phase === 'complete' ? () => { S.editing = true; S.build = null; initBuildState(); mountBuild(); } : null,
+        onEdit: canEdit ? () => { S.editing = true; S.build = null; initBuildState(); mountBuild(); } : null,
     });
     updateDonePlayers();
 }
@@ -675,6 +822,5 @@ function updateDonePlayers() {
     })));
 }
 
-// Expose for debugging in the console.
+// Expose for debugging and browser tests.
 window.__draft = S;
-export { deckListText, escapeHtml, copyText };

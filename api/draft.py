@@ -2,19 +2,24 @@
 Draft API (Vercel serverless function).
 
 Routes (all JSON):
-  POST /api/draft/start      {sessionCode, playerId, settings}            -> start a lobby draft (host only)
-  POST /api/draft/start      {solo: true, playerName, commander{name,url}, settings} -> solo draft
-  GET  /api/draft/state/{id}?player={pid}&pool=1                          -> synced state for a player
-  POST /api/draft/pick       {draftId, playerId, round, index}
-  POST /api/draft/finalize   {draftId, playerId, keepRounds[], basics{W..C}, name}
-  GET  /api/draft/deck/{code}                                             -> shared final deck
+  POST /api/draft/start        {sessionCode, playerId}                 start the lobby's draft (any player, idempotent)
+  POST /api/draft/start        {solo: true, playerName, commander{name,url}, settings}   solo draft
+  GET  /api/draft/state/{id}?player={pid}&pool=1                       synced state for a player
+  POST /api/draft/pick         {draftId, playerId, round, index}
+  POST /api/draft/save-build   {draftId, playerId, keepRounds[], basics{W..C}}   deck builder autosave
+  POST /api/draft/finalize     {draftId, playerId, keepRounds[], basics{W..C}, name}
+  GET  /api/draft/deck/{code}                                          shared final deck
+  GET  /api/draft/health                                               storage diagnostics
 """
 
 import json
 import random
 import re
 import string
+import time
 import traceback
+import unicodedata
+import uuid
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
@@ -23,6 +28,7 @@ from api.draft_engine import DraftEngine, DraftError
 from api.kvstore import get_store
 
 _ENGINE: Optional[DraftEngine] = None
+START_LOCK_SECONDS = 120
 
 
 def get_engine() -> DraftEngine:
@@ -43,13 +49,14 @@ def commander_slug(url_or_name: str) -> Optional[str]:
     m = re.search(r'/commanders/([a-z0-9\-]+)', url_or_name)
     if m:
         return m.group(1)
-    slug = re.sub(r'[^a-z0-9\s-]', '', url_or_name.lower().split(' // ')[0])
-    slug = re.sub(r'\s+', '-', slug.strip())
-    return slug or None
+    base = unicodedata.normalize('NFD', url_or_name.split(' // ')[0])
+    base = ''.join(ch for ch in base if unicodedata.category(ch) != 'Mn').lower()
+    base = re.sub(r'[^a-z0-9\s-]', '', base).strip()
+    return re.sub(r'[\s-]+', '-', base) or None
 
 
 def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
-    from api import sessions  # imported lazily: it connects to Redis at import time
+    from api import sessions
 
     code = (body.get('sessionCode') or '').upper()
     player_id = body.get('playerId') or ''
@@ -58,30 +65,43 @@ def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int,
         raise DraftError('Session not found', 404)
     if session.get('draftId'):
         return 200, {'draftId': session['draftId'], 'alreadyStarted': True}
-    if session.get('hostId') != player_id:
-        raise DraftError('Only the host can start the draft', 403)
-    active = [p for p in session.get('players', []) if not p.get('isKicked')]
-    not_locked = [p.get('name') or f"Player {p.get('number')}" for p in active if not p.get('commanderLocked')]
-    if not_locked:
-        raise DraftError(f'Waiting for commanders: {", ".join(not_locked)}', 409)
+    if not any(p['id'] == player_id for p in session.get('players', [])):
+        raise DraftError('You are not in this lobby', 403)
+    active = sessions.active_players(session)
+    waiting = [p.get('name') or f"Player {p.get('number')}" for p in active if not p.get('commanderLocked')]
+    if waiting:
+        raise DraftError(f'Waiting for commanders: {", ".join(waiting)}', 409)
 
-    players = []
-    for p in active:
-        cdata = p.get('commanderData') or {}
-        slug = commander_slug(p.get('commanderUrl') or cdata.get('name', ''))
-        players.append({
-            'id': p['id'], 'name': p.get('name'), 'number': p.get('number'),
-            'commanderSlug': slug, 'commanderName': cdata.get('name'),
-            'perks': [{'id': k.get('id'), 'name': k.get('name')} for k in p.get('perks', []) if isinstance(k, dict)],
-        })
-    meta = engine.create_draft(players, body.get('settings'), session_code=code)
-
-    # Re-read the session so we don't clobber concurrent updates, then mark it.
-    session = sessions.get_session(code) or session
-    session['draftId'] = meta['id']
-    session['state'] = 'drafting'
-    sessions.update_session(code, session)
-    return 200, {'draftId': meta['id']}
+    # Exactly one request builds the draft; everyone else is told it's on the way.
+    store = engine.store
+    start_key = f'session:{code}:draftstart'
+    token = uuid.uuid4().hex
+    if not store.set_nx(start_key, token, ex=START_LOCK_SECONDS):
+        return 202, {'starting': True}
+    try:
+        players = []
+        for p in active:
+            cdata = p.get('commanderData') or {}
+            players.append({
+                'id': p['id'], 'name': p.get('name'), 'number': p.get('number'),
+                'commanderSlug': commander_slug(p.get('commanderUrl') or cdata.get('edhrec_url') or cdata.get('name', '')),
+                'commanderName': cdata.get('name'),
+                'perks': [{'id': k.get('id'), 'name': k.get('name')} for k in p.get('perks', []) if isinstance(k, dict)],
+            })
+        settings = dict((session.get('settings') or {}).get('draft') or {})
+        meta = engine.create_draft(players, settings, session_code=code)
+        with sessions.session_mutex(code):
+            session = sessions.get_session(code) or session
+            if not session.get('draftId'):
+                session['draftId'] = meta['id']
+                session['state'] = 'drafting'
+                sessions.save_session(session)
+            draft_id = session['draftId']
+        return 200, {'draftId': draft_id}
+    except Exception:
+        if store.get(start_key) == token:
+            store.delete(start_key)   # let the next request retry
+        raise
 
 
 def _start_solo(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
@@ -112,23 +132,25 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
         if method == 'POST' and parts == ['pick']:
             return 200, engine.submit_pick(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
                                            int(body.get('round', -1)), int(body.get('index', -1)))
+        if method == 'POST' and parts == ['save-build']:
+            return 200, engine.save_build(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
+                                          body.get('keepRounds') or [], body.get('basics') or {})
         if method == 'POST' and parts == ['finalize']:
             return 200, engine.finalize(str(body.get('draftId', '')).upper(), body.get('playerId', ''),
                                         body.get('keepRounds') or [], body.get('basics') or {}, body.get('name'))
         if method == 'GET' and len(parts) == 2 and parts[0] == 'deck':
             return 200, engine.get_shared_deck(parts[1])
         if method == 'GET' and parts == ['health']:
-            # Shows which storage backend is live (MemoryStore in production would break multiplayer).
             from api import sessions
-            return 200, {'ok': True, 'store': type(engine.store).__name__,
-                         'sessionsPersistent': bool(sessions.KV_ENABLED),
-                         'sessionsStore': type(sessions.kv_client).__name__ if sessions.kv_client else 'memory'}
+            persistent = sessions.is_persistent()
+            return 200, {'ok': True, 'store': type(engine.store).__name__, 'sessionsPersistent': persistent,
+                         'multiplayerReady': persistent, 'serverTime': time.time()}
         return 404, {'error': True, 'message': f'Unknown draft endpoint: {method} {path}'}
     except DraftError as e:
         return e.status, {'error': True, 'message': str(e)}
     except (TypeError, ValueError) as e:
         return 400, {'error': True, 'message': f'Bad request: {e}'}
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         return 500, {'error': True, 'message': f'Server error: {e}'}
 
