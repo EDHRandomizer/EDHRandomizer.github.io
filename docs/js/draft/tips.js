@@ -127,7 +127,8 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
     const cs = curveStatus(pool, targets, progress);
     if (cs.spells >= 4) {
         const crowded = (b) => cs.counts[b] >= cs.expected[b] + CROWD_SLACK(late);
-        const underfilled = (b) => cs.counts[b] < cs.expected[b] - 0.5;
+        // Only really thin spots count: under half of what's typical by now and 3+ short.
+        const underfilled = (b) => cs.counts[b] <= cs.expected[b] * 0.5 && cs.expected[b] - cs.counts[b] >= 3;
         const offerBuckets = offers.map((c) => (onCurve(c) ? bucket(c) : -1));
         const alternative = (skip) => {
             const options = offers.map((c, i) => i).filter((i) => offerBuckets[i] >= 0 && !skip(offerBuckets[i]));
@@ -241,7 +242,7 @@ export function offerChips(card, pool, targets, progress) {
                 chips.push({ key: 'curve', label: `Lots of ${mv}-drops`, status: 'warn', tone: way ? 'bad' : 'caution',
                     have: cs.counts[b], target: Math.round(cs.expected[b]),
                     tip: `You already have ${cs.counts[b]} cards at ${mv} mana (about ${Math.round(cs.expected[b])} is typical by now).` });
-            } else if (progress >= 0.3 && cs.counts[b] < cs.expected[b] - 1.5) {
+            } else if (progress >= 0.4 && cs.counts[b] <= cs.expected[b] * 0.5 && cs.expected[b] - cs.counts[b] >= 3) {
                 chips.push({ key: 'curve', label: `Low ${mv}-drop count`, status: 'fill', tone: 'good',
                     have: cs.counts[b], target: Math.round(cs.expected[b]),
                     tip: `You only have ${cs.counts[b]} cards at ${mv} mana (about ${Math.round(cs.expected[b])} is typical by now).` });

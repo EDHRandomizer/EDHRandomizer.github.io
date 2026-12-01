@@ -3,6 +3,7 @@
 import { draftApi } from './api.js';
 import { sessionApi } from './sessionApi.js';
 import { $, colorPipsHtml, copyText, el, manaSymbolUrl, toast } from './ui.js';
+import { deckHistory, forgetDeck } from './history.js';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -12,10 +13,10 @@ const COLOR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const NAME_KEY = 'edh_draft_name';
 const LAST_GAME_KEY = 'edh_last_game';
 
-const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 45, landRounds: 10, pickSeconds: 15, buildSeconds: 60, bracket: 2,
+const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 15, landSeconds: 10, buildSeconds: 60, bracket: 2,
     includeGameChangers: false, adaptive: true, specialRounds: true };
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
-const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 10;   // special rounds count as picks
+const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;    // 40 at 60 cards
 const PERIODS = [['week', 'This week'], ['month', 'This month'], ['2year', 'Last 2 years']];
 
 const L = {
@@ -147,8 +148,29 @@ function renderHome(error = '') {
                 howStep('🎲', 'Perks', 'Everyone rolls perks that bend the rules for them.'),
                 howStep('👑', 'Commander', 'Pick one of a few random commanders.'),
                 howStep('🃏', 'Draft', 'Take one of three cards every round, in sync with the table.'),
-                howStep('🛠', 'Build', 'Cut to size, add basics, share your deck.')))));
+                howStep('🛠', 'Build', 'Cut to size, add basics, share your deck.')),
+            pastDecks())));
     (nameValue() ? createBtn : $('#home-name')).focus();
+}
+
+/** A small strip of the decks you've finished in this browser. */
+function pastDecks() {
+    const decks = deckHistory();
+    if (!decks.length) return null;
+    const when = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const section = el('section', { class: 'past-decks' },
+        el('div', { class: 'past-head' }, el('h2', {}, 'Your past decks'),
+            el('span', { class: 'muted small' }, 'Saved in this browser · deck links last 90 days')),
+        el('div', { class: 'past-row' }, decks.map((d, i) => el('a', {
+            class: 'past-deck', href: `deck.html?code=${encodeURIComponent(d.code)}`, style: { animationDelay: `${i * 40}ms` },
+            title: `${d.commander} · ${d.cards} cards · code ${d.code}` },
+        el('span', { class: 'past-art', style: { backgroundImage: `url("${d.art}")` } }),
+        el('span', { class: 'past-text' },
+            el('strong', {}, d.commander.split(',')[0]),
+            el('span', { class: 'muted small' }, `${when(d.at)} · ${d.code}`)),
+        el('button', { class: 'past-forget', type: 'button', title: 'Remove from this list', 'aria-label': `Remove ${d.commander} from your past decks`,
+            onclick: (e) => { e.preventDefault(); forgetDeck(d.code); e.currentTarget.closest('.past-deck').remove(); } }, '✕')))));
+    return section;
 }
 
 function howStep(icon, title, text) {
@@ -456,6 +478,7 @@ function renderSettings() {
         field('Pick timer', select('set-pick', [[10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']], draft.pickSeconds, ro)),
         field('Card picks', el('input', { id: 'set-spells', type: 'number', min: 1, max: 99, value: draft.spellRounds, disabled: ro })),
         field('Land picks', el('input', { id: 'set-lands', type: 'number', min: 0, max: 15, value: draft.landRounds, disabled: ro })),
+        field('Land pick timer', select('set-land-time', [[5, '5 seconds'], [10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [0, 'No timer']], draft.landSeconds ?? 10, ro)),
         field('Deck building', select('set-build', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], draft.buildSeconds, ro)),
         el('div', { class: 'toggles' },
             toggle('set-adaptive', 'Offers adapt to your picks', draft.adaptive !== false, ro, 'Uses Recommander to lean later offers toward what you\'ve drafted'),
@@ -476,8 +499,8 @@ function readSettings() {
         commanderPeriod: $('#set-period').value,
         commanderSeconds: num('#set-cmd-time', 90),
         draft: {
-            deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 45), landRounds: num('#set-lands', 10),
-            pickSeconds: num('#set-pick', 15), buildSeconds: num('#set-build', 60),
+            deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 40), landRounds: num('#set-lands', 10),
+            pickSeconds: num('#set-pick', 15), landSeconds: num('#set-land-time', 10), buildSeconds: num('#set-build', 60),
             bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw),
             adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked, specialRounds: $('#set-special').checked,
         },
@@ -558,6 +581,7 @@ function mountPerks() {
         el('main', { class: 'perks-main' },
             el('header', { class: 'flow-head' },
                 el('h1', {}, perks.length === 1 ? 'Your perk' : 'Your perks'),
+                el('div', { class: 'cmd-timer', id: 'cmd-timer', hidden: true, role: 'timer' }),
                 el('p', { class: 'muted' }, 'Commander perks change which commanders you\'re offered. Draft perks kick in once the picks start.')),
             el('div', { class: 'perk-hand' }, perks.map((p, i) => perkCard(p, i))),
             el('button', { class: 'btn btn-gold btn-big', id: 'perks-continue', type: 'button', onclick: perksSeen,
@@ -566,6 +590,7 @@ function mountPerks() {
 }
 
 function updatePerks() {
+    startCommanderTimer();
     const others = activePlayers().filter((p) => p.id !== L.playerId && (p.perks || []).length);
     const host = $('#table-perks');
     if (!host) return;
@@ -624,10 +649,18 @@ function mountCommander() {
     $('#my-perks').replaceChildren(perks.length ? perkChips(perks) : el('p', { class: 'muted' }, 'Pick the commander you want to draft around.'));
 }
 
+/** The commander timer runs from the moment the host starts: show it on the perks screen too. */
+function startCommanderTimer() {
+    if (L.session?.commanderDeadline && !L.timerRunning) {
+        L.timerRunning = true;
+        requestAnimationFrame(() => { L.timerRunning = false; tickCommanderTimer(); });
+    }
+}
+
 function tickCommanderTimer() {
     const node = $('#cmd-timer');
     const deadline = L.session?.commanderDeadline;
-    if (!node || !deadline || L.view !== 'commander') return;
+    if (!node || !deadline || !['perks', 'commander'].includes(L.view)) return;
     const left = Math.max(0, deadline - Date.now() / 1000);
     const secs = Math.ceil(left);
     node.hidden = false;
@@ -635,7 +668,7 @@ function tickCommanderTimer() {
     node.classList.toggle('warn', left <= 20);
     node.classList.toggle('danger', left <= 5);
     // At zero, lock in whatever you selected (the server picks for you a few seconds later otherwise).
-    if (left <= 0.3 && L.selected !== null && !me()?.commanderLocked && !L.autoLocked) {
+    if (L.view === 'commander' && left <= 0.3 && L.selected !== null && !me()?.commanderLocked && !L.autoLocked) {
         L.autoLocked = true;
         lockIn();
     }
@@ -644,7 +677,7 @@ function tickCommanderTimer() {
 
 function updateCommander() {
     const mine = me();
-    if (L.session?.commanderDeadline && !L.timerRunning) { L.timerRunning = true; requestAnimationFrame(() => { L.timerRunning = false; tickCommanderTimer(); }); }
+    startCommanderTimer();
     renderCommanderTable();
     const stage = $('#cmd-stage');
     if (mine.commanderLocked) {

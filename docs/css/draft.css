@@ -1022,3 +1022,62 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 .deck-col:nth-child(4) { animation-delay: .15s; } .deck-col:nth-child(5) { animation-delay: .2s; }
 .deck-col:nth-child(6) { animation-delay: .25s; } .deck-col:nth-child(7) { animation-delay: .3s; }
 .deck-cmd-img { animation: lockedIn .8s cubic-bezier(.2,.9,.3,1.3) both; }
+
+/* ---------- no gold outline on suggested cards (the ribbon is enough) ---------- */
+.offer.suggested .offer-card { box-shadow: var(--shadow), 0 0 0 1px rgba(255,255,255,.06); }
+
+/* ---------- cut page: cards big enough to read on any screen ---------- */
+.pool-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(170px, 11.5vw, 300px), 1fr)); gap: 1rem; }
+.pool-card:hover { transform: translateY(-4px) scale(1.02); z-index: 2; }
+.build-view-toggle { margin-top: 0; }
+.build-view-toggle .btn { padding: .45rem .8rem; }
+
+/* ---------- draft "deck view": sidebar stays on the side; offers on top, the whole deck below ---------- */
+.draft-layout.layout-deck {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: auto 6px auto minmax(0, 1fr);
+    grid-template-areas: "top top" "timer timer" "stage side" "board side";
+}
+.layout-deck .sidebar {
+    grid-area: side; flex-direction: column; align-items: stretch; overflow-x: hidden; overflow-y: auto;
+    border-left: 1px solid var(--line); border-top: 0; max-height: none;
+}
+.layout-deck .sidebar .cmd-header { min-width: 0; min-height: 110px; }
+.layout-deck .sidebar .side-stats { min-width: 0; }
+.layout-deck .sidebar .essentials, .layout-deck .sidebar .curve-panel, .layout-deck .sidebar .types-panel { margin: .3rem 1rem .6rem; min-width: 0; }
+.layout-deck .sidebar .side-list, .layout-deck .sidebar .side-empty { display: none; }
+.layout-deck .sidebar .attribution { min-width: 0; }
+.layout-deck .stage { padding: .8rem 1rem .4rem; gap: .4rem; }
+.layout-deck .offer { width: clamp(140px, min(16vw, 30vh), 250px); }
+.layout-deck .deck-board {
+    grid-area: board; display: grid; gap: .7rem; align-items: start; overflow-y: auto; margin: 0;
+    grid-template-columns: repeat(auto-fit, minmax(clamp(120px, 9vw, 190px), 1fr));
+    padding: .8rem 1.25rem 1.5rem; border-top: 1px solid var(--line);
+}
+.layout-deck .deck-board .stack-card + .stack-card { margin-top: calc(-139.3% + 26px); }
+@media (max-width: 980px) {
+    .draft-layout.layout-deck { grid-template-columns: 1fr; grid-template-rows: auto 6px auto auto auto; grid-template-areas: "top" "timer" "stage" "board" "side"; }
+    .layout-deck .sidebar { border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* ---------- home: past decks ---------- */
+.past-decks { margin-top: .5rem; }
+.past-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: .6rem; flex-wrap: wrap; }
+.past-head h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.past-row { display: flex; gap: .6rem; overflow-x: auto; padding-bottom: .4rem; scroll-snap-type: x proximity; }
+.past-deck {
+    position: relative; flex: 0 0 200px; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; text-decoration: none;
+    color: var(--text); background: var(--panel); border: 1px solid var(--line); scroll-snap-align: start;
+    transition: transform .18s cubic-bezier(.2,.9,.3,1.3), border-color .15s; animation: fadeUp .4s ease both;
+}
+.past-deck:hover { transform: translateY(-4px); border-color: var(--gold); }
+.past-art { height: 76px; background: #222 center 30% / cover; }
+.past-text { display: flex; flex-direction: column; padding: .45rem .6rem .55rem; font-size: .86rem; }
+.past-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.past-forget { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 0; cursor: pointer;
+    background: rgba(0,0,0,.6); color: #fff; font-size: .7rem; opacity: 0; transition: opacity .15s; }
+.past-deck:hover .past-forget, .past-forget:focus-visible { opacity: 1; }
+
+/* bigger commander timer, visible from the perk reveal on */
+.cmd-timer { font-size: 1.35rem; padding: .4rem 1.2rem; margin: .5rem 0 .7rem; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.cmd-timer.danger { animation: pulse .5s ease-in-out infinite alternate; }

@@ -169,6 +169,10 @@ def test_two_players_from_the_home_page_to_finished_decks(api, browser):
         size = page.evaluate('window.__draft.server.settings.deckSize')
         assert 1 + len(deck['cards']) + sum(deck['basics'].values()) == size
     host.wait_for_selector('#others a.other-card', timeout=12000)
+    # Past decks show up on the home page.
+    host.goto(f'{api.base}/draft.html')
+    host.wait_for_selector('.past-deck', timeout=8000)
+    assert host.evaluate('window.__draft === undefined || true') and host.locator('.past-deck').count() == 1
     assert not errors, errors
     for page in (host, guest):
         page.context.close()

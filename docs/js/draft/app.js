@@ -8,12 +8,13 @@ import {
 } from './deckMath.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
-    $, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
+    $, $$, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     scaledCurve, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
 import { gameLink, perkChips, startLobby } from './lobby.js';
 import { closeDrawer, latestPickThumb, openDrawer, startTable } from './table.js';
+import { rememberDeck } from './history.js';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -152,6 +153,7 @@ function applyState(s) {
         return;
     }
     if (s.offers) S.offers.set(s.round, s.offers);
+    if (s.deck) rememberDeck(s.deck);           // past decks list on the home page
     if (s.pool) {
         S.poolCards.clear();
         for (const c of s.pool) S.poolCards.set(c.round, c);
@@ -345,14 +347,14 @@ function mountDraft() {
     const s = S.server;
     app.replaceChildren(el('div', { class: `draft-layout ${draftLayout() === 'deck' ? 'layout-deck' : ''}` },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info', id: 'round-info' }),
-            el('div', { class: 'timer-text', id: 'timer-text', hidden: !s.settings.pickSeconds, role: 'timer', 'aria-live': 'off' }),
+            el('div', { class: 'timer-text', id: 'timer-text', hidden: !(s.settings.pickSeconds || s.settings.landSeconds), role: 'timer', 'aria-live': 'off' }),
             el('button', { class: 'btn layout-toggle', id: 'layout-toggle', type: 'button', 'aria-pressed': String(draftLayout() === 'deck'),
                 title: 'Switch between big cards and seeing your deck as a mana curve',
                 onclick: () => setDraftLayout(draftLayout() === 'deck' ? 'cards' : 'deck') }, draftLayout() === 'deck' ? 'Card view' : 'Deck view'),
             el('div', { class: 'players-strip', id: 'players-strip' })),
-        el('div', { class: 'timer', id: 'timer', hidden: !s.settings.pickSeconds },
+        el('div', { class: 'timer', id: 'timer', hidden: !(s.settings.pickSeconds || s.settings.landSeconds) },
             el('div', { class: 'timer-fill', id: 'timer-fill' })),
         el('main', { class: 'stage' },
             el('div', { class: 'stage-banner', id: 'stage-banner' }),
@@ -662,7 +664,6 @@ function renderOffers(offers, round, mulliganed = false) {
                 el('span', { class: 'blind-mv' }, String(Math.floor(card.cmc || 0))), el('span', { class: 'blind-mv-label' }, 'mana value')) : null),
         el('div', { class: 'offer-meta' }, ...(blind ? [] : cardBadges(card, chips))),
         flip);
-        if (draftLayout() === 'deck' && !blind) attachPreview(offerBtn, card);
         attachTilt(offerBtn);
         return offerBtn;
     }));
@@ -874,7 +875,7 @@ function mountPrep() {
     document.title = 'Choose an archetype · Arena Draft';
     app.replaceChildren(el('div', { class: 'prep-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Before the draft')),
             el('div', { class: 'timer-text', id: 'prep-timer-text', role: 'timer' }),
             el('div', { class: 'players-strip', id: 'players-strip' })),
@@ -1103,7 +1104,7 @@ function mountBuild() {
     const s = S.server;
     app.replaceChildren(el('div', { class: 'build-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Deck building'),
                 el('span', { class: 'muted' }, ` Aim for ${s.settings.deckSize} cards`)),
             el('div', { class: 'timer-text', id: 'build-timer-text', hidden: !s.buildDeadline, role: 'timer' }),
@@ -1115,6 +1116,9 @@ function mountBuild() {
                     el('div', { class: 'build-help' }, el('strong', {}, 'Click a card to cut it.'),
                         el('span', { class: 'muted' }, s.buildDeadline ? ' When time runs out, your deck is finished from whatever you have here.' : ' Cut cards go to your sideboard.')),
                     el('div', { class: 'toolbar-actions' },
+                        el('div', { class: 'view-toggle build-view-toggle', role: 'group', 'aria-label': 'Sort cards by' },
+                            el('button', { class: 'btn', type: 'button', 'data-view': 'curve', onclick: () => { localStorage.setItem(BUILD_VIEW_KEY, 'curve'); renderBuildGroups(); } }, 'By mana value'),
+                            el('button', { class: 'btn', type: 'button', 'data-view': 'type', onclick: () => { localStorage.setItem(BUILD_VIEW_KEY, 'type'); renderBuildGroups(); } }, 'By type')),
                         el('button', { class: 'btn', type: 'button', onclick: applySuggestedCuts, title: 'Cut the cards with the lowest EDHREC synergy and popularity' }, '✂ Suggest cuts'),
                         el('button', { class: 'btn', type: 'button', onclick: () => { S.build.cut.clear(); changed(); } }, 'Keep all'))),
                 el('div', { id: 'build-groups' })),
@@ -1177,10 +1181,30 @@ function tickBuildTimer() {
     requestAnimationFrame(tickBuildTimer);
 }
 
+const BUILD_VIEW_KEY = 'edh_build_view';    // 'curve' (default) or 'type'
+const buildView = () => (localStorage.getItem(BUILD_VIEW_KEY) === 'type' ? 'type' : 'curve');
+
+function groupByManaValue(cards) {
+    const spells = cards.filter((c) => !isLand(c));
+    const buckets = new Map();
+    for (const c of spells.sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name))) {
+        const key = /\{X\}/i.test(c.manaCost || '') ? 'X spells' : `${Math.min(7, Math.floor(c.cmc || 0)) === 7 ? '7+' : Math.floor(c.cmc || 0)} mana`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(c);
+    }
+    const order = [...buckets.keys()].sort((a, b) => (a === 'X spells') - (b === 'X spells') || parseInt(a, 10) - parseInt(b, 10));
+    const groups = order.map((k) => [k, buckets.get(k)]);
+    const lands = cards.filter(isLand);
+    if (lands.length) groups.push(['Lands', lands]);
+    return groups;
+}
+
 function renderBuildGroups() {
     const host = $('#build-groups');
     const pool = currentPool();
-    const groups = groupByType(pool.filter((c) => !isConspiracy(c)));
+    const deckCards = pool.filter((c) => !isConspiracy(c));
+    const groups = buildView() === 'type' ? groupByType(deckCards) : groupByManaValue(deckCards);
+    $$('.build-view-toggle .btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === buildView())));
     const zone = pool.filter(isConspiracy);
     if (zone.length) groups.push(['Command zone · not counted', zone]);
     host.replaceChildren(...groups.map(([type, cards]) => {
@@ -1372,7 +1396,7 @@ function mountDone() {
     const canEdit = s.phase === 'building' && !deck.autoBuilt && !buildLocked();
     app.replaceChildren(el('div', { class: 'done-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: 'index.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'Deck complete')),
             el('div', { class: 'players-strip', id: 'players-strip' }),
             el('a', { class: 'btn', href: 'draft.html' }, 'New game')),

@@ -17,7 +17,7 @@ import random
 from typing import Any, Dict, List, Optional
 
 RARITY_WEIGHTS = {'common': 44, 'uncommon': 29, 'rare': 17, 'mythic': 8}
-SPECIAL_CHANCE = 0.18       # chance that an eligible card pick becomes a special round
+SPECIAL_CHANCE = 0.45       # chance that an eligible card pick becomes a special round (~13 per 45-pick draft)
 FIRST_SPECIAL_PICK = 2      # the first couple of picks are always normal
 SPEED_SECONDS = 5
 EXPENSIVE_MIN_PRICE = 10.0  # $$$ Round
@@ -52,7 +52,7 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
     'silver_border': {'rarity': 'uncommon', 'icon': '🤡', 'name': 'Silver-Border',
                       'description': 'Un-cards! Silly, silver-bordered and not tournament legal. Double time to read them.',
                       'list': 'silver_border', 'time': 2},
-    'speed': {'rarity': 'rare', 'icon': '⚡', 'name': 'Speed Round',
+    'speed': {'rarity': 'rare', 'icon': '⚡', 'name': 'Speed Round', 'disabled': True,
               'description': f'{SPEED_SECONDS} cards, {SPEED_SECONDS} seconds.'},
     'test_cards': {'rarity': 'rare', 'icon': '🧾', 'name': 'Playtest Cards',
                    'description': 'Cards from the playtest list.', 'list': 'test_cards'},
@@ -87,7 +87,7 @@ def special_lists() -> Dict[str, List[Dict[str, Any]]]:
 
 
 def rollable(exclude: set) -> List[str]:
-    return [k for k, v in SPECIAL_ROUNDS.items() if not v.get('scheduled') and k not in exclude]
+    return [k for k, v in SPECIAL_ROUNDS.items() if not v.get('scheduled') and not v.get('disabled') and k not in exclude]
 
 
 def _choose_type(rng: random.Random, exclude: set) -> str:

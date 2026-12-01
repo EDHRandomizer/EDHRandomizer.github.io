@@ -66,17 +66,17 @@ def test_special_rounds_count_as_picks_end_with_the_final_round_and_conspiracy_h
         n = sum(1 for e in sched if e.get('special') == 'conspiracy')
         assert n <= 1
         conspiracy_drafts += n
-    assert 0.12 < conspiracy_drafts / 400 < 0.3                       # the cap doesn't make it rarer
+    assert 0.2 < conspiracy_drafts / 400 < 0.6                        # the cap doesn't make it rarer
 
 
 def test_rarity_sets_how_often_each_special_round_appears():
     settings = normalize_settings(dict(SPECIAL, spellRounds=40, landRounds=0))
     counts = Counter(e['special'] for seed in range(400) for e in sr.build_schedule(settings, random.Random(seed)) if e.get('special'))
-    assert counts['essentials'] > counts['expensive'] > counts['speed']       # common > uncommon > rare
-    assert 'budget' not in counts
+    assert counts['essentials'] > counts['expensive'] > counts['conspiracy'] > counts['banned']   # common > uncommon > rare > mythic
+    assert 'budget' not in counts and 'speed' not in counts                   # Speed Round is disabled
     assert counts['high_synergy'] > counts['scangtech'] > counts['test_cards'] > counts['gamechangers']
     per_draft = sum(counts.values()) / 400
-    assert 4 <= per_draft <= 12
+    assert 9 <= per_draft <= 16
 
 
 def test_special_rounds_can_be_turned_off_and_skip_speed_when_untimed():
@@ -271,3 +271,12 @@ def test_command_tower_is_never_offered_even_when_edhrec_lists_it():
     pool = build_player_pool(TowerSource(), 'x', 'Test Commander', normalize_settings({}), random.Random(1))
     assert COMMAND_TOWER not in {c['name'] for c in pool['spells'] + pool['lands']}
     assert pool['commandTower']['name'] == COMMAND_TOWER          # it's added in deck building instead
+
+
+def test_land_picks_use_their_own_timer(eng):
+    engine, clock = eng
+    d = engine.create_draft(players(1), dict(SMALL, landSeconds=7))['id']
+    force_schedule(engine, d, [{'kind': 'land'}, {'kind': 'land'}])
+    clock.advance(5)
+    s = engine.get_state(d, 'p0')
+    assert s['roundSeconds'] == 7 and s['deadline'] == s['roundStartedAt'] + 7

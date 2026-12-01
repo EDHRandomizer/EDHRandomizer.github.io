@@ -65,10 +65,11 @@ BONUS_ROUND = 1000                # extra cards from one offer (Double Pick, Gre
 
 DEFAULT_SETTINGS = {
     'deckSize': 60,
-    'spellRounds': 45,         # special rounds count toward these
+    'spellRounds': 40,         # special rounds count toward these
     'landRounds': 10,
     'optionsPerRound': 3,
     'pickSeconds': 15,         # 0 = untimed
+    'landSeconds': 10,         # land picks (0 = untimed)
     'buildSeconds': 60,        # 0 = untimed
     'startDelaySeconds': 5,
     'bracket': 2,
@@ -83,6 +84,7 @@ SETTING_LIMITS = {
     'landRounds': (0, 15),
     'optionsPerRound': (2, 5),
     'pickSeconds': (0, 300),
+    'landSeconds': (0, 300),
     'buildSeconds': (0, 900),
     'startDelaySeconds': (0, 30),
 }
@@ -177,8 +179,8 @@ def draft_effects(perks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
 
 
 def recommended_spell_rounds(deck_size: int) -> int:
-    """Spell picks so that a ~40% land deck has ~10 cards to cut (special rounds count as picks)."""
-    return int(round((deck_size - 1) * 0.6)) + 10
+    """Spell picks so that a ~40% land deck has ~5 cards to cut (40 at 60 cards)."""
+    return int(round((deck_size - 1) * 0.6)) + 5
 
 
 # ==========================================
@@ -1157,8 +1159,10 @@ class DraftEngine:
         return info
 
     def round_seconds(self, meta: Dict[str, Any], r: int) -> int:
-        secs = meta['settings']['pickSeconds']
         entry = self._entry(meta, r)
+        if entry['kind'] == 'land':
+            return meta['settings'].get('landSeconds', meta['settings']['pickSeconds'])
+        secs = meta['settings']['pickSeconds']
         if secs and entry.get('special') == 'speed':
             return special_rounds.SPEED_SECONDS
         return int(round(secs * special_rounds.time_factor(entry))) if secs else secs
