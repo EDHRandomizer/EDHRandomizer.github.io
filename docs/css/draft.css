@@ -1027,7 +1027,7 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 .offer.suggested .offer-card { box-shadow: var(--shadow), 0 0 0 1px rgba(255,255,255,.06); }
 
 /* ---------- cut page: cards big enough to read on any screen ---------- */
-.pool-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(170px, 11.5vw, 300px), 1fr)); gap: 1rem; }
+.pool-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(130px, 8vw, 210px), 1fr)); gap: .8rem; }
 .pool-card:hover { transform: translateY(-4px) scale(1.02); z-index: 2; }
 .build-view-toggle { margin-top: 0; }
 .build-view-toggle .btn { padding: .45rem .8rem; }

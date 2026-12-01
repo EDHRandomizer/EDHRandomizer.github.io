@@ -1398,7 +1398,10 @@ class DraftEngine:
                 return meta
             deadline = self._deadline(meta)
             timed_out = deadline is not None and now > deadline + PICK_GRACE_SECONDS
-            if not (all(flags) or timed_out):
+            # Timed multiplayer rounds always run to the timer (players keep switching their
+            # selection until then). Solo and untimed rounds move on once everyone has picked.
+            waits_for_timer = deadline is not None and len(meta['players']) > 1
+            if not (timed_out or (all(flags) and not waits_for_timer)):
                 return meta
             if not self.store.set_nx(self._k_adv(meta['id'], r), '1', ex=DRAFT_TTL):
                 time.sleep(0.05)   # someone else is advancing this round; read their result

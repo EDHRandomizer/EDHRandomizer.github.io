@@ -95,6 +95,9 @@ def draft_to_building(engine, clock, d, n=1, rounds=7):
     for r in range(rounds):
         for i in range(n):
             engine.submit_pick(d, f'p{i}', r, r % 3)
+        if n > 1:       # timed multiplayer rounds run to the timer
+            clock.advance(engine.get_state(d, 'p0')['roundSeconds'] + PICK_GRACE_SECONDS + 0.1)
+            engine.get_state(d, 'p0')
         clock.advance(1.5)
     return engine.get_state(d, 'p0')
 
@@ -128,13 +131,24 @@ def test_countdown_hides_offers_and_rejects_picks(setup):
         engine.submit_pick(meta['id'], 'p0', 0, 0)
 
 
-def test_round_waits_for_all_players_then_advances(setup):
+def test_timed_multiplayer_rounds_run_to_the_timer_even_when_everyone_picked(setup):
     engine, clock, _ = setup
     d = start(engine, clock, n=2)
     s = engine.submit_pick(d, 'p0', 0, 1)
     assert s['pickAccepted'] and s['round'] == 0
     assert [p['pickedThisRound'] for p in s['players']] == [True, False]
+    assert engine.submit_pick(d, 'p1', 0, 2)['round'] == 0           # everyone picked: still waits
+    clock.advance(SMALL['pickSeconds'] + PICK_GRACE_SECONDS + 0.1)
+    assert engine.get_state(d, 'p0')['round'] == 1
+
+
+def test_untimed_multiplayer_and_solo_rounds_end_when_everyone_picked(setup):
+    engine, clock, _ = setup
+    d = start(engine, clock, n=2, settings=dict(SMALL, pickSeconds=0, landSeconds=0))
+    engine.submit_pick(d, 'p0', 0, 1)
     assert engine.submit_pick(d, 'p1', 0, 2)['round'] == 1
+    solo = start(engine, clock, n=1)
+    assert engine.submit_pick(solo, 'p0', 0, 0)['round'] == 1
 
 
 def test_cannot_pick_twice_or_out_of_range(setup):
@@ -587,7 +601,7 @@ def test_build_player_pool_tops_up_small_pools_from_scryfall():
 def test_round_ends_when_everyone_picked_even_slightly_before_official_start(setup):
     """Regression: early (clock-jitter) picks by everyone left the round stuck until the next poll."""
     engine, clock, _ = setup
-    meta = engine.create_draft(players(2), SMALL)
+    meta = engine.create_draft(players(2), dict(SMALL, pickSeconds=0, landSeconds=0))
     clock.advance(SMALL['startDelaySeconds'] - 0.2)      # 0.2s before the official start
     engine.submit_pick(meta['id'], 'p0', 0, 0)
     s = engine.submit_pick(meta['id'], 'p1', 0, 1)

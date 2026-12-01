@@ -14,7 +14,7 @@ import pytest
 
 from api import draft_engine
 
-FAST = {'spellRounds': 6, 'landRounds': 2, 'pickSeconds': 0, 'buildSeconds': 0, 'startDelaySeconds': 0, 'deckSize': 40,
+FAST = {'spellRounds': 6, 'landRounds': 2, 'pickSeconds': 0, 'landSeconds': 0, 'buildSeconds': 0, 'startDelaySeconds': 0, 'deckSize': 40,
         'specialRounds': False}
 
 
