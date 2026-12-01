@@ -467,14 +467,14 @@ _FETCH = re.compile(r'search your library for (?:an?|up to \w+) ((?:plains|islan
 
 
 def off_color_fetch(card: Dict[str, Any], colors: List[str]) -> bool:
-    """A fetch land that can only find basic land types outside the deck's colors
-    (e.g. Windswept Heath in an Izzet deck). Fetches that find any basic land (Fabled Passage)
-    or at least one on-color type (Wooded Foothills in mono-green) are fine."""
+    """A fetch land that names any basic land type outside the deck's colors
+    (e.g. Verdant Catacombs in a Gruul deck, Wooded Foothills in mono-green).
+    Fetches that find any basic land (Fabled Passage, Evolving Wilds) are fine."""
     m = _FETCH.search(card.get('oracleText') or '')
     if not m:
         return False
     found = {_BASIC_TYPE_COLOR[t.lower()] for t in re.findall(r'plains|island|swamp|mountain|forest', m.group(1), re.I)}
-    return not (found & set(colors))
+    return not found <= set(colors)
 
 
 def archetypes_from_taglinks(taglinks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

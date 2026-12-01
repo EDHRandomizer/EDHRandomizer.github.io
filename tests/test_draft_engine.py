@@ -988,7 +988,8 @@ def test_off_color_fetches_are_not_in_the_land_pool():
     from api.draft_engine import off_color_fetch
     heath = {'oracleText': 'Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.'}
     passage = {'oracleText': 'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'}
-    assert off_color_fetch(heath, ['U', 'R']) and not off_color_fetch(heath, ['G']) and not off_color_fetch(heath, ['W', 'B'])
+    assert off_color_fetch(heath, ['U', 'R']) and off_color_fetch(heath, ['G']) and off_color_fetch(heath, ['R', 'G'])
+    assert not off_color_fetch(heath, ['G', 'W']) and not off_color_fetch(heath, ['W', 'U', 'G'])
     assert not off_color_fetch(passage, ['U']) and off_color_fetch(heath, [])
 
 
