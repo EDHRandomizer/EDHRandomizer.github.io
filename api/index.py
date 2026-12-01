@@ -15,6 +15,23 @@ from http.server import BaseHTTPRequestHandler
 
 
 # ==========================================
+# OUTBOUND HTTP
+# ==========================================
+
+# Scryfall rejects requests (HTTP 400) that lack a User-Agent and Accept header,
+# or that use an HTTP library's default User-Agent such as "Python-urllib/3.x".
+HTTP_HEADERS = {
+    "User-Agent": "EDHRandomizerAPI/1.0 (+https://edhrandomizer.github.io)",
+    "Accept": "application/json",
+}
+
+
+def make_request(url: str) -> urllib.request.Request:
+    """Build a GET request with headers that third-party APIs require."""
+    return urllib.request.Request(url, headers=HTTP_HEADERS)
+
+
+# ==========================================
 # COLOR IDENTITY MAPPING
 # ==========================================
 
@@ -217,7 +234,7 @@ def fetch_scryfall_cards(query_or_url: str) -> List[str]:
     
     while url:
         try:
-            with urllib.request.urlopen(url, timeout=5) as response:
+            with urllib.request.urlopen(make_request(url), timeout=5) as response:
                 data = json.loads(response.read().decode('utf-8'))
             
             # Extract card names
@@ -336,7 +353,7 @@ def fetch_scryfall_cards_with_colors(query_or_url: str) -> List[Dict[str, Any]]:
     
     while url:
         try:
-            with urllib.request.urlopen(url, timeout=5) as response:
+            with urllib.request.urlopen(make_request(url), timeout=5) as response:
                 data = json.loads(response.read().decode('utf-8'))
             
             # Extract card names and color identity
@@ -447,7 +464,7 @@ def fetch_moxfield_deck_name(deck_url_or_id: str) -> Optional[str]:
     url = f"https://api2.moxfield.com/v3/decks/all/{deck_id}/"
     
     try:
-        with urllib.request.urlopen(url, timeout=5) as response:
+        with urllib.request.urlopen(make_request(url), timeout=5) as response:
             data = json.loads(response.read().decode('utf-8'))
         
         return data.get('name')
@@ -490,7 +507,7 @@ def fetch_moxfield_cards(deck_url_or_id: str, commander_colors: Optional[List[st
         print(f"[Moxfield] Filtering by commander colors: {commander_colors}")
     
     try:
-        with urllib.request.urlopen(url, timeout=5) as response:
+        with urllib.request.urlopen(make_request(url), timeout=5) as response:
             data = json.loads(response.read().decode('utf-8'))
         
         print(f"[Moxfield] Successfully fetched deck data")
@@ -573,7 +590,7 @@ def fetch_moxfield_cards_with_colors(deck_url_or_id: str, commander_colors: Opti
     url = f"https://api2.moxfield.com/v3/decks/all/{deck_id}/"
     
     try:
-        with urllib.request.urlopen(url, timeout=5) as response:
+        with urllib.request.urlopen(make_request(url), timeout=5) as response:
             data = json.loads(response.read().decode('utf-8'))
         
         cards = []
@@ -655,7 +672,7 @@ def fetch_edhrec_data(commander_slug: str, bracket: int, budget: str) -> Optiona
     url = f"https://json.edhrec.com/pages/commanders/{commander_slug}{bracket_path}{budget_suffix}.json"
     
     try:
-        with urllib.request.urlopen(url, timeout=10) as response:
+        with urllib.request.urlopen(make_request(url), timeout=10) as response:
             data = json.loads(response.read().decode('utf-8'))
             
             if 'container' in data and 'json_dict' in data['container']:
@@ -689,15 +706,17 @@ def fetch_average_deck(commander_slug: str, bracket: int) -> Optional[Dict[str, 
     """Fetch average deck type distribution for weighted selection"""
     bracket_path = BRACKET_PATHS.get(bracket, "")
     
-    url = f"https://edhrec.com/_next/data/hPTdkgKVPwypO51RvBDXB/average-decks/{commander_slug}{bracket_path}.json?commander={commander_slug}"
-    
+    # EDHREC removed the /_next/data/{buildId}/ endpoints in Oct 2026; the
+    # json.edhrec.com page has the same type counts at the top level.
+    url = f"https://json.edhrec.com/pages/average-decks/{commander_slug}{bracket_path}.json"
+
     try:
-        with urllib.request.urlopen(url, timeout=10) as response:
+        with urllib.request.urlopen(make_request(url), timeout=10) as response:
             data = json.loads(response.read().decode('utf-8'))
-            
-            if 'pageProps' in data and 'data' in data['pageProps']:
-                deck_data = data['pageProps']['data']
-                
+
+            deck_data = data.get('pageProps', {}).get('data', data)
+            if isinstance(deck_data, dict):
+
                 creature = deck_data.get('creature', 0)
                 instant = deck_data.get('instant', 0)
                 sorcery = deck_data.get('sorcery', 0)
@@ -1233,7 +1252,7 @@ def extract_commander_slug(url: str) -> Optional[str]:
 def load_config(config_url: str) -> Dict[str, Any]:
     """Load pack configuration from URL"""
     try:
-        with urllib.request.urlopen(config_url) as response:
+        with urllib.request.urlopen(make_request(config_url)) as response:
             return json.loads(response.read().decode('utf-8'))
     except Exception as e:
         raise Exception(f"Failed to load config from {config_url}: {str(e)}")

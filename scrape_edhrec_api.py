@@ -7,7 +7,6 @@ Replaces complex Playwright-based scraping with simple HTTP requests
 import argparse
 import csv
 import json
-import re
 import sys
 import time
 from pathlib import Path
@@ -16,59 +15,24 @@ from urllib.request import urlopen, Request
 from urllib.error import HTTPError, URLError
 
 
-# Next.js build ID will be fetched dynamically
-NEXTJS_BUILD_ID = None
-
-
-def get_nextjs_build_id() -> str:
-    """
-    Fetch the current Next.js build ID from EDHREC's HTML.
-    The build ID is embedded in the HTML as buildId in a JSON script tag.
-    """
-    global NEXTJS_BUILD_ID
-    
-    if NEXTJS_BUILD_ID is not None:
-        return NEXTJS_BUILD_ID
-    
-    try:
-        print("Fetching current Next.js build ID from EDHREC...", flush=True)
-        req = Request("https://edhrec.com/commanders", headers={'User-Agent': 'EDHRecScraper/1.0'})
-        with urlopen(req, timeout=30) as response:
-            html = response.read().decode('utf-8')
-        
-        # Look for the buildId in the __NEXT_DATA__ script tag
-        # Pattern: <script id="__NEXT_DATA__" type="application/json">{"props":...,"buildId":"xxx",...}</script>
-        match = re.search(r'"buildId":"([^"]+)"', html)
-        
-        if match:
-            build_id = match.group(1)
-            NEXTJS_BUILD_ID = build_id
-            print(f"  Found build ID: {build_id}")
-            return build_id
-        else:
-            raise RuntimeError("Could not find Next.js build ID in HTML")
-    
-    except Exception as e:
-        raise RuntimeError(f"Failed to fetch Next.js build ID: {e}")
-
-
 # API URL patterns for different timeframes
-# First page (ranks 1-100): Next.js server-side data endpoints
-# Subsequent pages (ranks 101+): json.edhrec.com pagination API
+# First page (ranks 1-100): json.edhrec.com page JSON (container.json_dict.cardlists)
+# Subsequent pages (ranks 101+): json.edhrec.com pagination API (top-level cardviews)
+# Note: EDHREC moved to the Next.js App Router in Oct 2026, which removed the
+# old /_next/data/{buildId}/ endpoints this scraper used for the first page.
 def get_api_patterns():
-    """Get API patterns with current build ID."""
-    build_id = get_nextjs_build_id()
+    """Get API URL patterns for each timeframe."""
     return {
         "2year": {
-            "first": f"https://edhrec.com/_next/data/{build_id}/commanders.json",
+            "first": "https://json.edhrec.com/pages/commanders/year.json",
             "paged": "https://json.edhrec.com/pages/commanders/year-past2years-{page}.json"
         },
         "month": {
-            "first": f"https://edhrec.com/_next/data/{build_id}/commanders/month.json?slug=month",
+            "first": "https://json.edhrec.com/pages/commanders/month.json",
             "paged": "https://json.edhrec.com/pages/commanders/month-pastmonth-{page}.json"
         },
         "week": {
-            "first": f"https://edhrec.com/_next/data/{build_id}/commanders/week.json?slug=week",
+            "first": "https://json.edhrec.com/pages/commanders/week.json",
             "paged": "https://json.edhrec.com/pages/commanders/week-pastweek-{page}.json"
         }
     }
@@ -111,8 +75,8 @@ def fetch_scryfall_set_info(card_name: str) -> tuple[str, str]:
         # Use fuzzy search to be more forgiving of name variations
         url = f"https://api.scryfall.com/cards/named?fuzzy={encoded_name}"
         
-        req = Request(url, headers={'User-Agent': 'EDHRecScraper/1.0'})
-        
+        req = Request(url, headers={'User-Agent': 'EDHRecScraper/1.0', 'Accept': 'application/json'})
+
         # Scryfall recommends 50-100ms between requests
         time.sleep(0.075)
         
@@ -295,11 +259,11 @@ def fetch_all_commanders(timeframe: str, max_pages: int = 100) -> List[Dict[str,
             break
         
         # Extract cardviews from the response
-        # Next.js endpoints wrap data differently: pageProps.data.container.json_dict.cardlists
+        # First page wraps data: container.json_dict.cardlists
         # Pagination API has direct: cardviews array
         if is_nextjs:
             try:
-                cardlists = data["pageProps"]["data"]["container"]["json_dict"]["cardlists"]
+                cardlists = data["container"]["json_dict"]["cardlists"]
                 cardviews = cardlists[0].get("cardviews", [])
             except (KeyError, IndexError, TypeError):
                 print(f"Invalid Next.js response structure")
