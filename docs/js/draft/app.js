@@ -78,7 +78,8 @@ async function poll() {
         applyState(state);
     } catch (e) {
         S.failures += 1;
-        if (e.status === 404) {
+        // A single 404 can be a cold serverless instance; only give up when it persists.
+        if (e.status === 404 && S.failures >= (S.server ? 4 : 3)) {
             showError('Draft not found', 'This draft has expired or the link is wrong.');
             return;
         }
