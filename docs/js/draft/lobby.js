@@ -15,7 +15,18 @@ const NAME_KEY = 'edh_draft_name';
 const LAST_GAME_KEY = 'edh_last_game';
 
 const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 16, landSeconds: 10, buildSeconds: 60, bracket: 2,
-    includeGameChangers: false, adaptive: false, specialRounds: true, balance: 'light', noExtraTurns: true };
+    includeGameChangers: false, adaptive: false, specialRounds: true, balance: 'light', noExtraTurns: true,
+    // Advanced (mirrors api/draft_engine.py DEFAULT_SETTINGS: every default is how the draft has always played)
+    optionsPerRound: 3, solRingGameChanger: true, weightInclusion: true, weightSynergy: true, weightPrice: true,
+    typeBalance: true, rampCurve: true, roundVariety: true, offColorFetchFilter: true, specialFrequency: 'normal',
+    disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true };
+// Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
+const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommendations'], ['essentials', 'Essentials Round'],
+    ['mana_value', 'X-Drop Round'], ['commander_staples', 'Commander Staples'], ['high_synergy', 'High Synergy'],
+    ['premium_lands', 'Premium Lands'], ['mdfc_lands', 'MDFC Lands'], ['expensive', '$$$ Round'], ['blind', 'Blind Pick'],
+    ['scangtech', 'ScangTech'], ['jptech', 'JpTech'], ['silver_border', 'Silver-Border'], ['test_cards', 'Playtest Cards'],
+    ['conspiracy', 'Conspiracy'], ['gamechangers', 'Game Changer'], ['banned', 'Banned!'], ['final', 'Final Round (last pick)']];
+const FREQUENCY = [['low', 'Fewer (30% per pick)'], ['normal', 'Normal (55% per pick)'], ['high', 'More (75% per pick)']];
 const BALANCE = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']];
 const BALANCE_STRENGTH = { off: 0, light: 0.5, full: 1 };      // mirrors api/commander_power.py
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
@@ -25,7 +36,7 @@ const PERIODS = [['week', 'This week'], ['month', 'This month'], ['2year', 'Last
 const L = {
     app: null, code: '', playerId: '', session: null, view: null, pollTimer: null, failures: 0,
     onDraft: null, busy: false, selected: null, colors: new Set(), generating: false, genError: false, launching: false,
-    settingsTimer: null, spellsTouched: false, healthChecked: false, heartbeatTimer: null,
+    settingsTimer: null, spellsTouched: false, healthChecked: false, heartbeatTimer: null, advancedOpen: false,
 };
 
 function startHeartbeat() {
@@ -467,32 +478,131 @@ function toggle(id, label, checked, disabled, hint) {
         el('input', { id, type: 'checkbox', checked, disabled }), el('span', { class: 'toggle-ui', 'aria-hidden': 'true' }), el('span', {}, label));
 }
 
+/** One advanced option: its control, then a plain explanation of exactly what the system behind it does. */
+function option(control, ...paragraphs) {
+    return el('div', { class: 'adv-option' }, control, el('div', { class: 'adv-desc' }, ...paragraphs.map((t) => el('p', {}, t))));
+}
+
+function advToggle(id, label, checked, ro, ...paragraphs) {
+    return option(toggle(id, label, checked, ro), ...paragraphs);
+}
+
+function advGroup(title, ...options) {
+    return el('section', { class: 'adv-group' }, el('h3', {}, title), ...options);
+}
+
+// Advanced settings: key -> how to read it from the form. Anything not listed here is a basic setting.
+const ADVANCED_FIELDS = {
+    spellRounds: ['#set-spells', 'num'], landRounds: ['#set-lands', 'num'], landSeconds: ['#set-land-time', 'num'],
+    buildSeconds: ['#set-build', 'num'], optionsPerRound: ['#set-options', 'num'], balance: ['#set-balance', 'value'],
+    includeGameChangers: ['#set-gc', 'check'], solRingGameChanger: ['#set-solring', 'check'], noExtraTurns: ['#set-noturns', 'check'],
+    offColorFetchFilter: ['#set-fetch', 'check'], weightInclusion: ['#set-w-inclusion', 'check'], weightSynergy: ['#set-w-synergy', 'check'],
+    weightPrice: ['#set-w-price', 'check'], typeBalance: ['#set-w-types', 'check'], rampCurve: ['#set-w-ramp', 'check'],
+    roundVariety: ['#set-w-variety', 'check'], adaptive: ['#set-adaptive', 'check'], commanderFit: ['#set-cmd-fit', 'check'],
+    popularityCurve: ['#set-cmd-curve', 'check'], specialRounds: ['#set-special', 'check'], specialFrequency: ['#set-special-freq', 'value'],
+    specialExtraTime: ['#set-special-time', 'check'], hints: ['#set-hints', 'check'],
+};
+
+function changedAdvanced(draft) {
+    // Card picks follow the deck size, so they only count as changed when they differ from that.
+    const base = { ...DRAFT_DEFAULTS, spellRounds: recommendedSpells(draft.deckSize) };
+    return Object.keys(ADVANCED_FIELDS).filter((k) => String(draft[k]) !== String(base[k])).length + (draft.disabledSpecials || []).length;
+}
+
 function renderSettings() {
     const grid = $('#settings-grid');
     if (!grid) return;
     const host = isHost();
     const { perksCount, draft, commanderPeriod, commanderSeconds } = currentSettings();
     const ro = !host;
+    const off = new Set(draft.disabledSpecials || []);
     $('#settings-owner').textContent = host ? 'You\'re the host' : 'Set by the host';
     grid.dataset.host = String(host);
+    const changed = changedAdvanced(draft);
+    const advanced = el('details', { class: 'advanced-settings', id: 'advanced-settings', open: L.advancedOpen || null,
+        ontoggle: (e) => { L.advancedOpen = e.target.open; } },
+        el('summary', {}, 'Advanced settings',
+            el('span', { class: 'muted small adv-count', id: 'adv-count' }, changed ? `${changed} changed from default` : 'All defaults')),
+        el('p', { class: 'muted small adv-intro' }, 'Every rule that shapes the draft, each with what it does. The defaults are how the draft normally plays; turn things off for a plainer, more random draft.'),
+        host ? el('button', { class: 'btn btn-quiet adv-reset', type: 'button', onclick: resetAdvanced }, 'Reset advanced to defaults') : null,
+
+        advGroup('Draft length and timers',
+            option(field('Card picks', el('input', { id: 'set-spells', type: 'number', min: 1, max: 99, value: draft.spellRounds, disabled: ro })),
+                'How many non-land picks the draft has. Special rounds count toward this number. It follows the deck size (40 picks for 60 cards, 64 for 100) until you change it yourself. You draft more cards than the deck needs and cut the weakest at the end.'),
+            option(field('Land picks', el('input', { id: 'set-lands', type: 'number', min: 0, max: 15, value: draft.landRounds, disabled: ro })),
+                'Picks after the card picks where every offer is a nonbasic land in your colors (duals, utility lands, fetches). Basic lands are added for free during deck building to fill the rest of your mana base.'),
+            option(field('Cards per offer', select('set-options', [[2, '2 cards'], [3, '3 cards'], [4, '4 cards'], [5, '5 cards']], draft.optionsPerRound ?? 3, ro)),
+                'How many cards you choose between each pick. Perks that add extra options stack on top of this.'),
+            option(field('Land pick timer', select('set-land-time', [[5, '5 seconds'], [10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [0, 'No timer']], draft.landSeconds ?? 10, ro)),
+                'Seconds per land pick. When it runs out you get the offered land the most decks with your commander play.'),
+            option(field('Deck building', select('set-build', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], draft.buildSeconds, ro)),
+                'Time at the end to cut cards and settle your basics. If it runs out, your deck is finished for you automatically.')),
+
+        advGroup('Card pool: what can show up',
+            advToggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro,
+                'Off (default): cards on the official Commander Game Changers list (Rhystic Study, Cyclonic Rift, Demonic Tutor…) are removed from every normal offer. The "Game Changer" special round still shows them on purpose.',
+                'On: they are offered like any other card.'),
+            advToggle('set-solring', 'Treat Sol Ring as a Game Changer', draft.solRingGameChanger !== false, ro,
+                'Sol Ring is not on the official list, but it is the strongest mana rock in the format and lands in nearly every deck, so by default the draft treats it as one: when Game Changers are off, Sol Ring is never offered.',
+                'Turn this off to let Sol Ring show up even with Game Changers off. Has no effect when Game Changers are allowed.'),
+            advToggle('set-noturns', 'Ban extra-turn cards', draft.noExtraTurns !== false, ro,
+                'Removes every card that takes an extra turn (Time Warp, Nexus of Fate, Expropriate… about 50 cards) from every offer, including special rounds. The list is rebuilt weekly from Scryfall, so new extra-turn cards are caught automatically.'),
+            advToggle('set-fetch', 'Hide off-color fetch lands', draft.offColorFetchFilter !== false, ro,
+                'A fetch land that searches for basic land types outside your colors (Verdant Catacombs in a red-green deck, which can only find a Forest) is mostly a worse land for you, so it is filtered out. Fetches that find any basic (Evolving Wilds, Fabled Passage) are always allowed.')),
+
+        advGroup('How offers are chosen',
+            el('p', { class: 'muted small adv-intro' }, 'Each pick, every eligible card for your commander gets a weight, and the offer is a weighted random draw. These rules each multiply that weight. With all of them off, every card on your commander\'s EDHREC page is equally likely.'),
+            advToggle('set-w-inclusion', 'Favor cards your commander\'s decks actually play', draft.weightInclusion !== false, ro,
+                'Uses the inclusion rate on your commander\'s EDHREC page (the share of its decks that run the card). Cards in at least 15% of decks get full weight. Below that, weight drops toward 0.2x for cards almost nobody plays with this commander. Very common staples (over 60%) are damped slightly, down to 0.75x at 100%, so the same few cards don\'t dominate.'),
+            advToggle('set-w-synergy', 'Favor high-synergy cards', draft.weightSynergy !== false, ro,
+                'EDHREC synergy measures how much more often a card is played with this commander than in other decks of its colors. Positive synergy raises the weight by up to 1.75x (at +50% synergy). Negative synergy, meaning generic cards this commander plays less than usual, lowers it down to 0.5x.'),
+            advToggle('set-w-price', 'Make pricey cards rarer', draft.weightPrice !== false, ro,
+                'Cards up to $6 are unaffected. Above that, weight is $6 divided by the price: $10 is 0.6x, $15 is 0.4x, $30 is 0.2x, $60 is 0.1x. This keeps the pool closer to what a typical deck can afford. Most special rounds ($$$, Blind Pick, New Cards…) draw their cards evenly and ignore these weights.'),
+            advToggle('set-w-types', 'Balance card types', draft.typeBalance !== false, ro,
+                'Your commander\'s EDHREC average deck has a typical type mix (for example 30% creatures, 15% instants). As offers go out, the draft tracks which types you\'ve been shown and boosts under-shown types and damps over-shown ones, from 0.5x up to 2x, so the stream of offers matches that mix.'),
+            advToggle('set-w-ramp', 'Boost ramp that curves into your commander', draft.rampCurve !== false, ro,
+                'If your commander costs 3 to 5 mana, ramp at the mana value that lets you cast it a turn early is 1.35x as likely: 2-mana ramp for 4-drops, 1- or 3-mana ramp for 3- and 5-drops.'),
+            advToggle('set-w-variety', 'Mix card types within an offer', draft.roundVariety !== false, ro,
+                'After the weighted draw, the draft prefers an offer of different card types (say a creature, an instant and an artifact) over three of the same type, whenever enough types were drawn. Off: the top draws are offered as they come.'),
+            advToggle('set-adaptive', 'Adapt offers to your picks (Recommander)', draft.adaptive === true, ro,
+                'Off by default. When on, after each pick your drafted cards are sent to Recommander, which scores the remaining pool for your deck. Cards it recommends get boosted and cards it doesn\'t list slowly fade (down to 0.5x). The effect grows over the first 15 picks and is weakened when Recommander knows few of the cards in your pool.',
+                'It tends to help players who already drafted well, which widened skill gaps, so it starts off.'),
+            option(field('Commander balancing', select('set-balance', BALANCE, draft.balance || 'light', ro)),
+                'Each commander has a power score (from EDHREC bracket data, salt, card quality, mana values, tutors and engine text, rebuilt weekly). Compared with the other commanders at the table, a weaker commander\'s offers lean toward its most-played and pricier cards; a stronger one\'s lean toward its less-played, cheaper cards. It never adds generic staples or changes perks.',
+                'Light is half strength (default), Full is full strength: at full, a weak commander\'s top cards come up about 2.7x as often. Off: no balancing. Solo drafts are never balanced. Hover the small dot on each commander on the locked-in screen to see its power.')),
+
+        advGroup('Commander choices',
+            advToggle('set-cmd-curve', 'Center commander choices on mid-popularity', draft.popularityCurve !== false, ro,
+                'Random commanders come from the top 1,400 on EDHREC (in the "Commanders from" period). By default the pick is weighted on a bell curve centered on rank 600, so you mostly see solid, playable commanders rather than the same top 50 or obscure ones. Perks can shift the center.',
+                'Off: every commander in the top 1,400 is equally likely.'),
+            advToggle('set-cmd-fit', 'Show draft-unfriendly commanders less', draft.commanderFit !== false, ro,
+                'Commanders that need a specific deck to work, counterspell control and combo, play badly in a draft. Each one gets points from its EDHREC average deck (counterspells beyond 5, known combo pieces beyond 2) and how often EDHREC tags its decks control or combo. About 10% of the top 1,400 are flagged. Their chance drops in proportion: weight 1 / (1 + points/3), never below 0.15x.',
+                'Off: they come up as often as their popularity says.')),
+
+        advGroup('Special rounds',
+            advToggle('set-special', 'Special rounds', draft.specialRounds !== false, ro,
+                'Surprise rounds for the whole table at once ($$$ Round, Blind Pick, New Cards…). They replace normal card picks and count toward the pick total. From the third pick on, each pick has a chance to become one (never two in a row more than a third of the time). The last pick is always the Final Round.'),
+            option(field('How often', select('set-special-freq', FREQUENCY, draft.specialFrequency || 'normal', ro)),
+                'The chance each eligible pick becomes a special round. Normal gives about 16 special rounds in a 40-pick draft.'),
+            advToggle('set-special-time', 'Extra reading time for unusual rounds', draft.specialExtraTime !== false, ro,
+                'Silver-Border, Playtest, Conspiracy, Game Changer and Banned! rounds show cards most players haven\'t seen, so their pick timer is doubled. Off: every round uses the normal pick timer.'),
+            option(el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Round types'),
+                el('div', { class: 'special-types' }, SPECIAL_TYPES.map(([key, name]) => el('label', { class: 'check' },
+                    el('input', { type: 'checkbox', 'data-special': key, checked: !off.has(key), disabled: ro }), el('span', {}, name))))),
+                'Untick a type to never roll it; the others share its chances. Unticking every type leaves only the Final Round (if kept).')),
+
+        advGroup('Helpers',
+            advToggle('set-hints', 'Show drafting hints', draft.hints !== false, ro,
+                'The tags on offered cards (Ramp, Fills a gap, Too many…) and the side panels that track your essentials, mana curve and card types against your commander\'s average deck. Off: just the cards and your pool, for a purist draft.')));
+
     grid.replaceChildren(
         field('Perks per player', select('set-perks', [[0, 'No perks'], ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n} perk${n > 1 ? 's' : ''}`])], perksCount, ro)),
         field('Commanders from', select('set-period', PERIODS, commanderPeriod, ro), 'Which EDHREC popularity ranking random commanders come from'),
         field('Commander timer', select('set-cmd-time', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], commanderSeconds, ro)),
         field('Deck size', select('set-deck', [[60, '60 cards'], [80, '80 cards'], [100, '100 cards']], draft.deckSize, ro)),
         field('Power level', select('set-bracket', BRACKETS, draft.bracket, ro), 'Which EDHREC decks the cards come from'),
-        field('Commander balancing', select('set-balance', BALANCE, draft.balance || 'light', ro),
-            'Evens out strong and weak commanders through the cards each player is offered'),
         field('Pick timer', select('set-pick', [[10, '10 seconds'], [16, '16 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']], draft.pickSeconds, ro)),
-        field('Card picks', el('input', { id: 'set-spells', type: 'number', min: 1, max: 99, value: draft.spellRounds, disabled: ro })),
-        field('Land picks', el('input', { id: 'set-lands', type: 'number', min: 0, max: 15, value: draft.landRounds, disabled: ro })),
-        field('Land pick timer', select('set-land-time', [[5, '5 seconds'], [10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [0, 'No timer']], draft.landSeconds ?? 10, ro)),
-        field('Deck building', select('set-build', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], draft.buildSeconds, ro)),
-        el('div', { class: 'toggles' },
-            toggle('set-adaptive', 'Offers adapt to your picks', draft.adaptive === true, ro, 'Uses Recommander to lean later offers toward what you\'ve drafted'),
-            toggle('set-special', 'Special rounds', draft.specialRounds !== false, ro, 'Surprise rounds ($$$, Blind Pick, New Cards…) for the whole table at once. They count as card picks; the last pick is always the Final Round.'),
-            toggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro, 'Includes the official Game Changers list (and Sol Ring)'),
-            toggle('set-noturns', 'Ban extra-turn cards', draft.noExtraTurns !== false, ro, 'Cards that take extra turns (Time Warp, Nexus of Fate…) never show up')));
+        advanced);
     if (host) {
         grid.querySelectorAll('select, input').forEach((node) => node.addEventListener('change', onSettingChange));
         $('#set-spells').addEventListener('input', () => { L.spellsTouched = true; });
@@ -500,27 +610,38 @@ function renderSettings() {
     updateSummary(draft);
 }
 
+function resetAdvanced() {
+    const deck = Number($('#set-deck').value) || 60;
+    for (const [key, [sel, kind]] of Object.entries(ADVANCED_FIELDS)) {
+        const node = $(sel);
+        const value = key === 'spellRounds' ? recommendedSpells(deck) : DRAFT_DEFAULTS[key];
+        if (kind === 'check') node.checked = !!value; else node.value = String(value);
+    }
+    document.querySelectorAll('[data-special]').forEach((box) => { box.checked = true; });
+    L.spellsTouched = false;
+    onSettingChange({ target: {} });
+}
+
 function readSettings() {
     const num = (id, fallback) => { const v = parseInt($(id).value, 10); return Number.isFinite(v) ? v : fallback; };
     const bracketRaw = $('#set-bracket').value;
-    return {
-        perksCount: num('#set-perks', 3),
-        commanderPeriod: $('#set-period').value,
-        commanderSeconds: num('#set-cmd-time', 90),
-        draft: {
-            deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 40), landRounds: num('#set-lands', 10),
-            pickSeconds: num('#set-pick', 16), landSeconds: num('#set-land-time', 10), buildSeconds: num('#set-build', 60),
-            bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw), balance: $('#set-balance').value,
-            adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked, specialRounds: $('#set-special').checked,
-            noExtraTurns: $('#set-noturns').checked,
-        },
+    const draft = {
+        deckSize: num('#set-deck', 60), pickSeconds: num('#set-pick', 16),
+        bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw),
+        disabledSpecials: [...document.querySelectorAll('[data-special]')].filter((box) => !box.checked).map((box) => box.dataset.special),
     };
+    for (const [key, [sel, kind]] of Object.entries(ADVANCED_FIELDS)) {
+        draft[key] = kind === 'check' ? $(sel).checked : kind === 'num' ? num(sel, DRAFT_DEFAULTS[key]) : $(sel).value;
+    }
+    return { perksCount: num('#set-perks', 3), commanderPeriod: $('#set-period').value, commanderSeconds: num('#set-cmd-time', 90), draft };
 }
 
 function onSettingChange(e) {
     if (e.target.id === 'set-deck' && !L.spellsTouched) $('#set-spells').value = recommendedSpells(Number(e.target.value));
     const patch = readSettings();
     updateSummary(patch.draft);
+    const count = $('#adv-count');
+    if (count) { const n = changedAdvanced(patch.draft); count.textContent = n ? `${n} changed from default` : 'All defaults'; }
     clearTimeout(L.settingsTimer);
     L.settingsTimer = setTimeout(flushSettings, 250);
 }
@@ -540,7 +661,7 @@ async function flushSettings() {
 function updateSummary(d) {
     const node = $('#settings-summary');
     if (!node) return;
-    const lands = Math.round((39 * (d.deckSize - 1)) / 99);
+    const lands = Math.floor(24 + (d.deckSize - 60) * 15 / 40 + 0.5);      // recommendedLandCount: 24 at 60, 39 at 100
     const cuts = Math.max(0, d.spellRounds + Math.min(d.landRounds, lands) - (d.deckSize - 1 - Math.max(0, lands - d.landRounds)));
     node.textContent = `${d.spellRounds} card picks + ${d.landRounds} land picks, then basics. With ~${lands} lands you'll cut about ${cuts} card${cuts === 1 ? '' : 's'} to reach ${d.deckSize}.`;
 }

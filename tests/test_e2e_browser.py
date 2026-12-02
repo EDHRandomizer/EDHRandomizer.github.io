@@ -110,6 +110,7 @@ def test_two_players_from_the_home_page_to_finished_decks(api, browser, monkeypa
 
     # Host sets the rules in the lobby; the guest sees them.
     host.select_option('#set-perks', '0')
+    host.click('#advanced-settings > summary')      # picks and timers live under Advanced
     host.fill('#set-spells', str(SETTINGS['spellRounds']))
     host.dispatch_event('#set-spells', 'change')
     host.fill('#set-lands', str(SETTINGS['landRounds']))

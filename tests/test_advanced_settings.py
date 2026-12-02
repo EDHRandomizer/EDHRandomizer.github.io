@@ -1,0 +1,123 @@
+"""Advanced draft settings: every rule can be switched off, and the defaults keep today's behavior."""
+import random
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from api import special_rounds  # noqa: E402
+from api.draft_engine import (DEFAULT_SETTINGS, base_weight, card_allowed, generate_offer,  # noqa: E402
+                              normalize_settings)
+
+
+def _card(name, **kw):
+    c = {'name': name, 'type': 'Creature', 'cmc': 3, 'inclusionRate': 0.3, 'synergy': 0, 'price': '1',
+         'legal': True, 'gameChanger': False, 'colorIdentity': []}
+    c.update(kw)
+    return c
+
+
+def test_defaults_match_the_old_behavior():
+    s = normalize_settings({})
+    for key in ('solRingGameChanger', 'weightInclusion', 'weightSynergy', 'weightPrice', 'typeBalance', 'rampCurve',
+                'roundVariety', 'offColorFetchFilter', 'specialExtraTime', 'commanderFit', 'popularityCurve', 'hints',
+                'noExtraTurns', 'specialRounds'):
+        assert s[key] is True, key
+    assert s['adaptive'] is False and s['includeGameChangers'] is False
+    assert s['specialFrequency'] == 'normal' and s['disabledSpecials'] == []
+    assert s['optionsPerRound'] == 3
+
+
+def test_normalize_rejects_unknown_values():
+    s = normalize_settings({'specialFrequency': 'always', 'disabledSpecials': ['blind', 'nope', 'final'],
+                            'weightPrice': 0})
+    assert s['specialFrequency'] == 'normal'
+    assert s['disabledSpecials'] == ['blind', 'final']
+    assert s['weightPrice'] is False
+
+
+def test_base_weight_factors_switch_off():
+    pricey_niche = _card('x', inclusionRate=0.01, synergy=0.4, price='60')
+    full = base_weight(pricey_niche)
+    assert base_weight(pricey_niche, DEFAULT_SETTINGS) == full
+    plain = base_weight(pricey_niche, {'weightInclusion': False, 'weightSynergy': False, 'weightPrice': False})
+    assert plain == 1.0
+    assert base_weight(pricey_niche, {'weightPrice': False}) > full * 9      # $60 -> 0.1x when on
+
+
+def test_sol_ring_follows_its_setting():
+    sol = _card('Sol Ring', type='Artifact', cmc=1)
+    assert not card_allowed(sol, [], set(), include_gc=False)
+    assert card_allowed(sol, [], set(), include_gc=False, sol_ring_gc=False)
+    assert card_allowed(sol, [], set(), include_gc=True)
+
+
+def test_type_balance_off_ignores_the_type_mix():
+    pool = [_card(f'c{i}') for i in range(30)] + [_card(f'i{i}', type='Instant') for i in range(30)]
+    weights = {'Creature': 0.95, 'Instant': 0.05}
+
+    def creatures(rules):
+        rng = random.Random(3)
+        n = 0
+        for _ in range(300):
+            n += sum(c['type'] == 'Creature' for c in generate_offer(pool, set(), {}, weights, None, 1, rng, rules=rules))
+        return n
+    assert creatures({}) > creatures({'typeBalance': False}) + 30
+
+
+def _specials(settings, seeds=40):
+    count, kinds = 0, set()
+    for seed in range(seeds):
+        sched = special_rounds.build_schedule({'spellRounds': 40, 'landRounds': 10, 'pickSeconds': 16, **settings},
+                                              random.Random(seed))
+        for e in sched:
+            if e.get('special'):
+                count += 1
+                kinds.add(e['special'])
+    return count, kinds
+
+
+def test_special_frequency_and_disabled_types():
+    low, _ = _specials({'specialFrequency': 'low'})
+    normal, kinds = _specials({})
+    high, _ = _specials({'specialFrequency': 'high'})
+    assert low < normal < high
+    assert 'final' in kinds and 'blind' in kinds
+    _, kinds = _specials({'disabledSpecials': ['blind', 'final']})
+    assert 'blind' not in kinds and 'final' not in kinds
+
+
+def test_disabling_every_type_leaves_no_special_rounds():
+    every = [k for k in special_rounds.SPECIAL_ROUNDS]
+    count, _ = _specials({'disabledSpecials': every})
+    assert count == 0
+
+
+class _Source:
+    def scryfall_collection(self, names):
+        return [{'name': n, 'legalities': {'commander': 'legal'}, 'color_identity': ['G']} for n in names], []
+
+
+def _hits(monkeypatch, rows, targets, **kw):
+    from api import commanders as gen
+    monkeypatch.setattr(gen, 'load_rankings', lambda period='month': rows)
+    return sum(sum(c['name'] in targets for c in gen.generate_commanders(_Source(), [], rng=random.Random(seed), **kw))
+               for seed in range(300))
+
+
+def test_commander_fit_can_be_switched_off(monkeypatch):
+    import api.commander_power as cp
+    rows = [{'name': f'C{i}', 'rank': 600, 'salt': 0} for i in range(40)]
+    poor = {'C0', 'C1', 'C2', 'C3'}
+    monkeypatch.setattr(cp, 'offer_weight', lambda name: 0.15 if name in poor else 1.0)
+    assert _hits(monkeypatch, rows, poor) < 40                      # ~90 at normal odds
+    assert _hits(monkeypatch, rows, poor, fit=False) > 60
+
+
+def test_popularity_curve_can_be_switched_off(monkeypatch):
+    import api.commander_power as cp
+    monkeypatch.setattr(cp, 'offer_weight', lambda name: 1.0)
+    rows = [{'name': f'T{i}', 'rank': 1 + i, 'salt': 0} for i in range(20)] +         [{'name': f'M{i}', 'rank': 600 + i, 'salt': 0} for i in range(20)]
+    top = {f'T{i}' for i in range(20)}
+    assert _hits(monkeypatch, rows, top) < 150                      # rank 1-20 sits far below the curve's peak
+    assert _hits(monkeypatch, rows, top, curve=False) > 350         # ~450 of 900 when every rank is alike

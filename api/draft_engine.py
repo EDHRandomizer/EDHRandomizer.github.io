@@ -84,7 +84,25 @@ DEFAULT_SETTINGS = {
     'specialRounds': True,     # themed + surprise rounds (api/special_rounds.py)
     'balance': 'light',        # even out commander power through the card pool: off / light / full
     'noExtraTurns': True,      # keep extra-turn cards (Time Warp...) out of every offer
+    # Advanced: every rule that shapes offers can be switched off (defaults = how the draft has always worked).
+    'solRingGameChanger': True,    # Sol Ring counts as a Game Changer
+    'weightInclusion': True,       # offers favor cards many of the commander's decks play
+    'weightSynergy': True,         # ...and cards with high EDHREC synergy
+    'weightPrice': True,           # pricey cards ($6+) show up less often
+    'typeBalance': True,           # offers follow the commander's typical card-type mix
+    'rampCurve': True,             # ramp that curves into the commander shows up more
+    'roundVariety': True,          # one offer prefers different card types
+    'offColorFetchFilter': True,   # no fetch lands that only find basics outside your colors
+    'specialFrequency': 'normal',  # low / normal / high
+    'disabledSpecials': [],        # special round types that never come up
+    'specialExtraTime': True,      # unusual special rounds get double time
+    'commanderFit': True,          # counterspell / combo commanders are offered less often
+    'popularityCurve': True,       # commander choices center on mid-popularity commanders
+    'hints': True,                 # offer chips and sidebar guides (client only)
 }
+BOOL_SETTINGS = ('includeGameChangers', 'adaptive', 'specialRounds', 'noExtraTurns', 'solRingGameChanger',
+                 'weightInclusion', 'weightSynergy', 'weightPrice', 'typeBalance', 'rampCurve', 'roundVariety',
+                 'offColorFetchFilter', 'specialExtraTime', 'commanderFit', 'popularityCurve', 'hints')
 
 SETTING_LIMITS = {
     'deckSize': (40, 100),
@@ -163,9 +181,13 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if 'bracket' in raw:
         b = raw['bracket']
         settings['bracket'] = b if b in ('any', 1, 2, 3, 4, 5) else (int(b) if str(b).isdigit() and 1 <= int(b) <= 5 else 'any')
-    for flag in ('includeGameChangers', 'adaptive', 'specialRounds', 'noExtraTurns'):
+    for flag in BOOL_SETTINGS:
         if flag in raw:
             settings[flag] = bool(raw[flag])
+    if raw.get('specialFrequency') in special_rounds.SPECIAL_FREQUENCY:
+        settings['specialFrequency'] = raw['specialFrequency']
+    if isinstance(raw.get('disabledSpecials'), list):
+        settings['disabledSpecials'] = sorted({k for k in raw['disabledSpecials'] if k in special_rounds.SPECIAL_ROUNDS})
     if raw.get('balance') in commander_power.BALANCE_LEVELS:
         settings['balance'] = raw['balance']
     return settings
@@ -474,11 +496,12 @@ def scryfall_finder(sf_cards: List[Dict[str, Any]]) -> Callable[[str], Optional[
     return find
 
 
-def card_allowed(card: Dict[str, Any], colors: List[str], excluded_names: set, include_gc: bool) -> bool:
+def card_allowed(card: Dict[str, Any], colors: List[str], excluded_names: set, include_gc: bool,
+                 sol_ring_gc: bool = True) -> bool:
     """Can this card be offered to a deck with these colors? (commander, Command Tower, banned, GCs excluded)"""
     if card['name'] in excluded_names or card['name'] == COMMAND_TOWER or not card['legal']:
         return False
-    if (card['gameChanger'] or card['name'] in EXTRA_GAME_CHANGERS) and not include_gc:
+    if (card['gameChanger'] or (sol_ring_gc and card['name'] in EXTRA_GAME_CHANGERS)) and not include_gc:
         return False
     return all(col in colors for col in card['colorIdentity'])
 
@@ -518,6 +541,8 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     land_need = settings['landRounds'] * k
     bracket = settings['bracket']
     include_gc = settings['includeGameChangers']
+    sol_gc = settings.get('solRingGameChanger', True)
+    fetch_filter = settings.get('offColorFetchFilter', True)
 
     with ThreadPoolExecutor(max_workers=4) as ex:
         f_default = ex.submit(source.edhrec_page, commander_slug, bracket, 'any')
@@ -551,8 +576,8 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     command_tower = scryfall_to_card(sf_tower, {'round': -1, 'source': 'auto'}) if sf_tower and colors else None
 
     def acceptable(card: Dict[str, Any], seen: set) -> bool:
-        return card['name'] not in seen and card_allowed(card, colors, commander_names, include_gc) \
-            and not (card['type'] == 'Land' and off_color_fetch(card, colors))
+        return card['name'] not in seen and card_allowed(card, colors, commander_names, include_gc, sol_gc) \
+            and not (fetch_filter and card['type'] == 'Land' and off_color_fetch(card, colors))
 
     spells: List[Dict[str, Any]] = []
     lands: List[Dict[str, Any]] = []
@@ -652,7 +677,8 @@ def build_theme_pool(source: CardSource, commander_slug: str, archetype: Dict[st
         card = scryfall_to_card(sf, {'synergy': round(c.get('synergy') or 0, 3),
                                      'inclusionRate': round(c.get('inclusionRate') or 0, 3),
                                      'tiers': ['theme'], 'source': 'edhrec', 'archetype': archetype.get('name')})
-        if card['type'] == 'Land' or card['name'] in seen or not card_allowed(card, colors, excluded, settings['includeGameChangers']):
+        if card['type'] == 'Land' or card['name'] in seen or not card_allowed(card, colors, excluded, settings['includeGameChangers'],
+                                                                                        settings.get('solRingGameChanger', True)):
             continue
         seen.add(card['name'])
         spells.append(card)
@@ -714,10 +740,18 @@ def synergy_factor(syn: float) -> float:
     return max(0.5, 1 + SYNERGY_PENALTY * syn)
 
 
-def base_weight(card: Dict[str, Any]) -> float:
-    """Fit for this commander (inclusion x synergy) x price. See the constants above."""
-    return (inclusion_factor(card.get('inclusionRate') or 0) * synergy_factor(card.get('synergy') or 0)
-            * price_factor(_price_value(card)))
+def base_weight(card: Dict[str, Any], rules: Optional[Dict[str, Any]] = None) -> float:
+    """Fit for this commander (inclusion x synergy) x price. See the constants above. `rules` (draft
+    settings) can switch each factor off."""
+    rules = rules or {}
+    w = 1.0
+    if rules.get('weightInclusion', True):
+        w *= inclusion_factor(card.get('inclusionRate') or 0)
+    if rules.get('weightSynergy', True):
+        w *= synergy_factor(card.get('synergy') or 0)
+    if rules.get('weightPrice', True):
+        w *= price_factor(_price_value(card))
+    return w
 
 
 def adaptive_factor(card: Dict[str, Any], recs: Optional[Dict[str, Any]], coverage: float = 1.0) -> float:
@@ -747,15 +781,17 @@ def weighted_sample(items: List[Dict[str, Any]], weights: List[float], k: int, r
 def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[str, int],
                    type_weights: Optional[Dict[str, float]], recs: Optional[Dict[str, Any]],
                    k: int, rng: random.Random, ideal_ramp: Optional[List[int]] = None,
-                   tilt: float = 0.0) -> List[Dict[str, Any]]:
-    """`tilt`: commander power balancing (api/commander_power.py); + leans toward staples, - away from them."""
+                   tilt: float = 0.0, rules: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """`tilt`: commander power balancing (api/commander_power.py); + leans toward the commander's top cards.
+    `rules`: the draft settings; the advanced ones switch individual weighting rules off."""
+    rules = rules or {}
     candidates = [c for c in pool if c['name'] not in used]
     if not candidates:
         return []
     total_offered = sum(offered_types.values())
 
     def type_factor(c):
-        if not type_weights or c['type'] == 'Land':
+        if not type_weights or c['type'] == 'Land' or not rules.get('typeBalance', True):
             return 1.0
         want = type_weights.get(c['type'], 0.03)
         have = (offered_types.get(c['type'], 0) + 1) / (total_offered + 3)
@@ -767,9 +803,10 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
 
     def ramp_factor(c):
         # Ramp that curves into the commander (e.g. 2-mana rocks for a 4-drop) shows up more often.
-        return 1.35 if ideal and 'ramp' in (c.get('roles') or []) and int(c.get('cmc') or 0) in ideal else 1.0
+        return 1.35 if ideal and rules.get('rampCurve', True) and 'ramp' in (c.get('roles') or []) \
+            and int(c.get('cmc') or 0) in ideal else 1.0
 
-    weights = [base_weight(c) * adaptive_factor(c, recs, coverage) * type_factor(c) * ramp_factor(c)
+    weights = [base_weight(c, rules) * adaptive_factor(c, recs, coverage) * type_factor(c) * ramp_factor(c)
                * commander_power.balance_factor(c, tilt) for c in candidates]
     # Oversample, then keep k with distinct types where possible (variety inside a round).
     picked = [candidates[i] for i in weighted_sample(candidates, weights, min(len(candidates), k * 4), rng)]
@@ -778,7 +815,7 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
     for c in picked:
         if len(offer) == k:
             break
-        if c['type'] not in types or len(types) >= len({p['type'] for p in picked}):
+        if not rules.get('roundVariety', True) or c['type'] not in types or len(types) >= len({p['type'] for p in picked}):
             offer.append(c)
             types.add(c['type'])
     for c in picked:
@@ -1292,7 +1329,8 @@ class DraftEngine:
         secs = meta['settings']['pickSeconds']
         if secs and entry.get('special') == 'speed':
             return special_rounds.SPEED_SECONDS
-        return int(round(secs * special_rounds.time_factor(entry))) if secs else secs
+        factor = special_rounds.time_factor(entry) if meta['settings'].get('specialExtraTime', True) else 1
+        return int(round(secs * factor)) if secs else secs
 
     def _generate(self, meta: Dict[str, Any], player_id: str, r: int, history: Dict[str, str],
                   salt: str = '') -> List[Dict[str, Any]]:
@@ -1314,7 +1352,7 @@ class DraftEngine:
         tilt = me.get('balanceTilt') or 0.0
 
         def offer_from(*a, **kw):
-            return generate_offer(*a, tilt=tilt, **kw)
+            return generate_offer(*a, tilt=tilt, rules=meta['settings'], **kw)
 
         entry = self._entry(meta, r)
         if entry['kind'] == 'land':
@@ -1360,6 +1398,7 @@ class DraftEngine:
         colors = commander.get('colorIdentity') or []
         deck = [c['name'] for c in self._picked_cards(meta['id'], player_id).values()]
         include_gc = meta['settings'].get('includeGameChangers')
+        sol_gc = meta['settings'].get('solRingGameChanger', True)
         excluded = {commander.get('name', ''), commander.get('name', '').split(' // ')[0]} | used | set(deck)
         try:
             if key in ('final', 'refined'):
@@ -1379,7 +1418,7 @@ class DraftEngine:
                     if not sf:
                         continue
                     card = scryfall_to_card(sf, {'source': 'recommander', 'synergy': 0, 'inclusionRate': 0, 'tiers': []})
-                    if card['type'] != 'Land' and card_allowed(card, colors, excluded, include_gc):
+                    if card['type'] != 'Land' and card_allowed(card, colors, excluded, include_gc, sol_gc):
                         cards.append(card)
                     if len(cards) == k:
                         break
@@ -1391,7 +1430,7 @@ class DraftEngine:
             # New Cards: recent, non-reprint cards in your colors, ranked by Recommander for your deck.
             fresh = [scryfall_to_card(sf, {'source': 'new', 'synergy': 0, 'inclusionRate': 0, 'tiers': []})
                      for sf in self.source.new_cards(colors)]
-            fresh = [c for c in fresh if card_allowed(c, colors, excluded, include_gc)]
+            fresh = [c for c in fresh if card_allowed(c, colors, excluded, include_gc, sol_gc)]
             if not fresh:
                 return []
             scores = self.source.recommander_scores(commander.get('name', ''), deck, [c['name'] for c in fresh]) or {}

@@ -214,6 +214,7 @@ function showError(title, message) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const hintsOn = () => S.server?.settings?.hints !== false;     // "Show drafting hints" (advanced setting)
 const spellProgress = () => Math.min(1, (S.server?.roundInfo?.spellIndex ?? S.server?.round ?? 0) / Math.max(1, S.server?.settings.spellRounds || 1));
 
 // ======================================================================
@@ -593,7 +594,7 @@ function renderFocus() {
         return;
     }
     const blind = !!s.roundInfo?.special?.hidden;
-    const chips = s.roundKind === 'land' || blind ? [] : offerChips(card, currentPool(), s.you.targets, spellProgress());
+    const chips = s.roundKind === 'land' || blind || !hintsOn() ? [] : offerChips(card, currentPool(), s.you.targets, spellProgress());
     box.replaceChildren(...[
         blind ? el('div', { class: 'focus-blind' }, (card.typeLine || card.type || '').split('—')[0].trim(), el('strong', {}, String(Math.floor(card.cmc || 0))), 'mana value')
             : el('img', { class: 'focus-card', src: card.image, alt: card.name }),
@@ -748,7 +749,7 @@ function renderOffers(offers, round, mulliganed = false) {
     host.classList.toggle('five-up', offers.length >= 5);
     host.dataset.autoNotified = '';
     host.replaceChildren(...offers.map((card, i) => {
-        const chips = isLandRound || (landMode(s) && isLand(card)) ? landChips(card, pool) : offerChips(card, pool, s.you.targets, progress);
+        const chips = !hintsOn() ? [] : isLandRound || (landMode(s) && isLand(card)) ? landChips(card, pool) : offerChips(card, pool, s.you.targets, progress);
         const flip = card.imageBack ? el('button', {
             class: 'flip-btn', type: 'button', title: 'Show other face', 'aria-label': `Show other face of ${card.name}`,
             onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('.offer').classList.toggle('flipped'); },
@@ -1123,7 +1124,7 @@ function renderSidebar(flashNewest = false) {
     side.replaceChildren(...[
         commanderHeader(s.you.commander, s.you.theme ? el('span', { class: 'tag tag-gold cmd-theme' }, icon('compass', 13), s.you.theme.name) : null),
         commanderCard(s.you.commander),
-        ...(landMode(s) ? [manaPanel(pool), curvePanel(pool, progress)] : [essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)]).filter(Boolean),
+        ...(!hintsOn() ? [] : landMode(s) ? [manaPanel(pool), curvePanel(pool, progress)] : [essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)]).filter(Boolean),
         el('div', { class: 'side-list' }, groupByType(pool).map(([type, cards]) => el('section', { class: 'side-group' },
             el('h3', {}, `${type}`, el('span', { class: 'count' }, String(cards.length))),
             cards.map((c) => {

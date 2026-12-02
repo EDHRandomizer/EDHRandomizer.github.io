@@ -476,9 +476,12 @@ def op_generate_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
     taken = {(p.get('commanderData') or {}).get('name') for p in active_players(session) if p.get('commanderLocked')}
     taken |= {c.get('name') for p in active_players(session) if p['id'] != player['id'] for c in p.get('commanders') or []}
     try:
+        draft_settings = (session.get('settings') or {}).get('draft') or {}
         commanders = generate_commanders(get_engine().source, player.get('perks') or [], data.get('colors'),
                                          exclude={t for t in taken if t},
-                                         period=(session.get('settings') or {}).get('commanderPeriod', 'month'))
+                                         period=(session.get('settings') or {}).get('commanderPeriod', 'month'),
+                                         fit=draft_settings.get('commanderFit', True) is not False,
+                                         curve=draft_settings.get('popularityCurve', True) is not False)
     except ValueError as e:
         raise SessionError(400, str(e))
     if not commanders:

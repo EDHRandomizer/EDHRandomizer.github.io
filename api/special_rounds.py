@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 
 RARITY_WEIGHTS = {'common': 44, 'uncommon': 29, 'rare': 17, 'mythic': 8}
 SPECIAL_CHANCE = 0.55       # chance that a card pick becomes a special round (~16-17 per 40-pick draft)
+SPECIAL_FREQUENCY = {'low': 0.3, 'normal': SPECIAL_CHANCE, 'high': 0.75}   # draft setting -> chance
 AFTER_SPECIAL_CHANCE = 0.33  # ...lower right after another special round, so back-to-back ones are less common
 # N-Drop rounds favor cheap cards and steer away from commander costs: popular commanders (EDHREC top 100,
 # by decks) are 4 MV 40%, 3 MV 23%, 5 MV 16%, 2 MV 9% (average 4.05). 5 means 5+.
@@ -136,14 +137,19 @@ def build_schedule(settings: Dict[str, Any], rng: random.Random,
     spell, land = settings['spellRounds'], settings['landRounds']
     enabled = settings.get('specialRounds', True)
     exclude = set() if settings.get('pickSeconds') else {'speed'}   # no speed rounds in untimed drafts
+    exclude |= set(settings.get('disabledSpecials') or [])
+    chance = SPECIAL_FREQUENCY.get(settings.get('specialFrequency'), SPECIAL_CHANCE)
+    final = enabled and 'final' not in exclude
+    if not rollable(exclude):           # every rollable type switched off
+        chance = 0
     schedule: List[Dict[str, Any]] = []
     last = -10
     for i in range(spell):
         entry: Dict[str, Any] = {'kind': 'spell'}
-        if enabled and i == spell - 1 and spell >= 3:
+        if final and i == spell - 1 and spell >= 3:
             entry.update(special='final', params={})
         elif enabled and i >= FIRST_SPECIAL_PICK and i < spell - 1 \
-                and rng.random() < (AFTER_SPECIAL_CHANCE if i - last == 1 else SPECIAL_CHANCE):
+                and rng.random() < (min(chance, AFTER_SPECIAL_CHANCE) if i - last == 1 else chance):
             key = _choose_type(rng, exclude)
             entry.update(special=key, params=_params(key, rng, commander_mvs))
             last = i

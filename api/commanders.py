@@ -89,8 +89,9 @@ def color_ok(identity: List[str], mode: Optional[str], chosen: List[str]) -> boo
 
 def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[List[str]] = None,
                         rng: Optional[random.Random] = None, exclude: Optional[set] = None,
-                        period: str = DEFAULT_PERIOD) -> List[Dict[str, Any]]:
-    """Commander choices for one player, honouring their perks."""
+                        period: str = DEFAULT_PERIOD, fit: bool = True, curve: bool = True) -> List[Dict[str, Any]]:
+    """Commander choices for one player, honouring their perks. `fit`: offer counterspell / combo commanders
+    less often; `curve`: center choices on mid-popularity commanders (off: every rank up to MAX_RANK alike)."""
     rng = rng or random.Random()
     eff = combine_effects(perks)
     chosen = validate_colors(eff, colors)
@@ -105,7 +106,8 @@ def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[Li
 
     def weight(r):
         # Popularity bell curve x draft fit (counterspell and combo commanders turn up less; api/commander_power.py)
-        return (math.exp(-((r['rank'] - center) ** 2) / (2 * width ** 2)) + 1e-6) * offer_weight(r['name'])
+        pop = math.exp(-((r['rank'] - center) ** 2) / (2 * width ** 2)) + 1e-6 if curve else 1.0
+        return pop * (offer_weight(r['name']) if fit else 1.0)
 
     # Weighted sampling without replacement (salty commanders first for the Salty perk; if a color
     # filter leaves too few of them, the rest of the list fills in), then verify with Scryfall.
