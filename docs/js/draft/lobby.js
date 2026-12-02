@@ -15,7 +15,7 @@ const NAME_KEY = 'edh_draft_name';
 const LAST_GAME_KEY = 'edh_last_game';
 
 const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 16, landSeconds: 10, buildSeconds: 60, bracket: 2,
-    includeGameChangers: false, adaptive: false, specialRounds: true, balance: 'light' };
+    includeGameChangers: false, adaptive: false, specialRounds: true, balance: 'light', noExtraTurns: true };
 const BALANCE = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']];
 const BALANCE_STRENGTH = { off: 0, light: 0.5, full: 1 };      // mirrors api/commander_power.py
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
@@ -491,7 +491,8 @@ function renderSettings() {
         el('div', { class: 'toggles' },
             toggle('set-adaptive', 'Offers adapt to your picks', draft.adaptive === true, ro, 'Uses Recommander to lean later offers toward what you\'ve drafted'),
             toggle('set-special', 'Special rounds', draft.specialRounds !== false, ro, 'Surprise rounds ($$$, Blind Pick, New Cards…) for the whole table at once. They count as card picks; the last pick is always the Final Round.'),
-            toggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro, 'Includes the official Game Changers list (and Sol Ring)')));
+            toggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro, 'Includes the official Game Changers list (and Sol Ring)'),
+            toggle('set-noturns', 'Ban extra-turn cards', draft.noExtraTurns !== false, ro, 'Cards that take extra turns (Time Warp, Nexus of Fate…) never show up')));
     if (host) {
         grid.querySelectorAll('select, input').forEach((node) => node.addEventListener('change', onSettingChange));
         $('#set-spells').addEventListener('input', () => { L.spellsTouched = true; });
@@ -511,6 +512,7 @@ function readSettings() {
             pickSeconds: num('#set-pick', 16), landSeconds: num('#set-land-time', 10), buildSeconds: num('#set-build', 60),
             bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw), balance: $('#set-balance').value,
             adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked, specialRounds: $('#set-special').checked,
+            noExtraTurns: $('#set-noturns').checked,
         },
     };
 }

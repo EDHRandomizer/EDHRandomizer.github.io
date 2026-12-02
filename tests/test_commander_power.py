@@ -148,13 +148,12 @@ def test_power_for_uses_the_table_then_the_live_cache():
 
 # ---------- draft fit: control / stax / combo commanders are offered less often ----------
 
-def test_fit_points_flag_counterspell_stax_and_combo_decks():
-    assert cp.fit_points({'counterspells': 2, 'stax': 1, 'extra_turns': 0, 'combo_pieces': 1, 'tags': {}}) == {}
-    talrand = cp.fit_points({'counterspells': 9, 'stax': 0, 'tags': {'control': 0.08}})
-    assert talrand['counterspells'] >= 4
-    arbiter = cp.fit_points({'counterspells': 8, 'stax': 6, 'tags': {'stax': 0.08}})
-    assert set(arbiter) == {'counterspells', 'stax'}
-    assert cp.fit_points({'combo_pieces': 5, 'tags': {'combo': 0.05}})['combo'] >= 4.5
+def test_fit_points_flag_counterspell_and_combo_decks_but_not_stax_or_extra_turns():
+    assert cp.fit_points({'counterspells': 3, 'combo_pieces': 1, 'tags': {}}) == {}
+    talrand = cp.fit_points({'counterspells': 9, 'tags': {'control': 0.08}})
+    assert talrand == {'counterspells': 6.0}
+    assert cp.fit_points({'combo_pieces': 1, 'tags': {'combo': 0.19}}) == {'combo': 3.0}      # combo tag carries combo
+    assert cp.fit_points({'stax': 9, 'extra_turns': 4, 'tags': {'stax': 0.2, 'extra-turns': 0.1}}) == {}
     assert cp.fit_points({'counterspells': 6, 'tags': {}}) == {}          # one stray point isn't enough
 
 
@@ -191,3 +190,17 @@ def test_poor_fit_commanders_turn_up_far_less_often(monkeypatch):
         hits += sum(c['name'] in ('C0', 'C1', 'C2', 'C3') for c in picked)
     # 4 of 40 commanders: ~120 of 1200 choices at normal odds; at 0.15x weight far fewer
     assert hits < 45
+
+
+def test_extra_turn_cards_are_banned_by_default(monkeypatch):
+    from api import special_rounds
+    from api.draft_engine import DraftEngine as Engine
+    assert normalize_settings({})['noExtraTurns'] is True
+    assert normalize_settings({'noExtraTurns': False})['noExtraTurns'] is False
+    engine = Engine(MemoryStore(), source=FakeRecs(), pool_builder=fake_pool_builder, power_lookup=lambda s: None)
+    banned = {f'cmd0-spell-{i}' for i in range(0, 60)}
+    monkeypatch.setattr(special_rounds, 'extra_turn_names', lambda: banned)
+    for flag, expect_banned in ((True, False), (False, True)):
+        meta = engine.create_draft(players(1), {'noExtraTurns': flag, 'specialRounds': False, 'spellRounds': 30})
+        offered = {c['name'] for r in range(10) for c in engine.ensure_offers(meta, 'p0', r)}
+        assert bool(offered & banned) is expect_banned

@@ -82,6 +82,11 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
 _LISTS: Optional[Dict[str, List[Dict[str, Any]]]] = None
 
 
+def extra_turn_names() -> set:
+    """Cards that take extra turns (kept out of offers by the "Ban extra-turn cards" setting)."""
+    return {c['name'] for c in special_lists().get('extra_turns', [])}
+
+
 def special_lists() -> Dict[str, List[Dict[str, Any]]]:
     """The snapshot written by scripts/build_special_lists.py."""
     global _LISTS

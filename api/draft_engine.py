@@ -83,6 +83,7 @@ DEFAULT_SETTINGS = {
     'adaptive': False,         # re-rank offers with Recommander after each pick (off: it widened skill gaps)
     'specialRounds': True,     # themed + surprise rounds (api/special_rounds.py)
     'balance': 'light',        # even out commander power through the card pool: off / light / full
+    'noExtraTurns': True,      # keep extra-turn cards (Time Warp...) out of every offer
 }
 
 SETTING_LIMITS = {
@@ -162,7 +163,7 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if 'bracket' in raw:
         b = raw['bracket']
         settings['bracket'] = b if b in ('any', 1, 2, 3, 4, 5) else (int(b) if str(b).isdigit() and 1 <= int(b) <= 5 else 'any')
-    for flag in ('includeGameChangers', 'adaptive', 'specialRounds'):
+    for flag in ('includeGameChangers', 'adaptive', 'specialRounds', 'noExtraTurns'):
         if flag in raw:
             settings[flag] = bool(raw[flag])
     if raw.get('balance') in commander_power.BALANCE_LEVELS:
@@ -1304,6 +1305,8 @@ class DraftEngine:
             for c in json.loads(raw):
                 used.add(c['name'])
                 offered_types[c['type']] = offered_types.get(c['type'], 0) + 1
+        if meta['settings'].get('noExtraTurns', True):
+            used |= special_rounds.extra_turn_names()      # never offered, from any source
         recs_raw = self.store.get(self._k_recs(meta['id'], player_id)) if meta['settings'].get('adaptive', False) else None
         recs = json.loads(recs_raw) if recs_raw else None
         rng = random.Random(f'{meta["seed"]}:{player_id}:{r}{salt}')

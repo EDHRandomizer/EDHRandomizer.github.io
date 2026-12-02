@@ -41,6 +41,8 @@ SCRYFALL_QUERIES = {
     'gamechangers': 'is:gamechanger',
     'conspiracy': 't:conspiracy',
     'mdfc_lands': 'is:mdfc t:land -t:basic',
+    # Not a special round: the cards the "Ban extra-turn cards" draft setting keeps out of every offer.
+    'extra_turns': '(o:"take an extra turn" or o:"takes an extra turn" or o:"extra turn after this one") f:commander',
 }
 EXTRA = {'gamechangers': ['Sol Ring']}     # treated as a Game Changer in this app
 EDHREC_TOP_PAGES = ['year', 'white', 'blue', 'black', 'red', 'green', 'colorless', 'multicolor']

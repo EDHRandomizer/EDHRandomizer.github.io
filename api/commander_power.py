@@ -43,7 +43,7 @@ _DRAWS = re.compile(r'\bdraws? (a|two|three|x|that many|cards?)\b', re.I)
 _SELF_REDUCE = re.compile(r'this spell costs \{?[\dx]+\}? less|costs \{1\} less to cast for each', re.I)
 _ROLE_LETTER = {'ramp': 'R', 'advantage': 'A', 'removal': 'X', 'wipe': 'W'}
 
-# ---- Draft fit: commanders that play badly in a draft (reactive control, stax, combo, extra turns) ----
+# ---- Draft fit: commanders that play badly in a draft (counterspell control, combo) ----
 _COUNTERSPELL = re.compile(r'counter target (spell|noncreature|instant|creature spell|activated|triggered)', re.I)
 _STAX = re.compile(r"(don't untap|doesn't untap|can't untap|players can't|each player can't|can't cast more than|"
                    r"costs? \{[12]\} more|skips? (their|your) (untap|draw))", re.I)
@@ -66,13 +66,12 @@ FIT_OVERRIDES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'd
 
 # EDHREC tag shares (share of the commander's decks with the tag): no points up to `lo` (about the 90th
 # percentile of the top 1400 commanders), 3 points at `hi` (about the 99th), at most 4.
+# Stax isn't held against a commander, and extra turns are handled by the "Ban extra-turn cards" setting.
 FIT_TAGS = {
     'counterspells': (('control', 'counterspells'), 0.10, 0.26),
-    'stax': (('stax', 'prison', 'land-destruction'), 0.03, 0.11),
-    'extra turns': (('extra-turns',), 0.012, 0.045),
-    'combo': (('combo',), 0.12, 0.24),
+    'combo': (('combo',), 0.09, 0.19),     # B2 decks rarely run combo pieces, so the tag carries combo
 }
-FIT_MIN_POINTS = 2.0    # below this a commander isn't flagged at all (about 13% of the top 1400 are)
+FIT_MIN_POINTS = 2.0    # below this a commander isn't flagged at all
 
 
 def _tag_points(tags: Dict[str, float], keys, lo: float, hi: float) -> float:
@@ -81,18 +80,16 @@ def _tag_points(tags: Dict[str, float], keys, lo: float, hi: float) -> float:
 
 
 def fit_points(sig: Dict[str, Any]) -> Dict[str, float]:
-    """Why a commander plays badly in a draft, as points per reason (none = fine). From its Bracket 2 average
-    deck (counterspells beyond 5, stax pieces beyond 1, extra turns, known combo pieces beyond 2) and how
-    unusually often EDHREC tags its decks control / stax / extra turns / combo."""
+    """Why a commander plays badly in a draft, as points per reason (none = fine): counterspells beyond 5 and
+    known combo pieces beyond 2 in its Bracket 2 average deck (1.5 points each), plus how unusually often EDHREC
+    tags its decks control or combo. Counterspells and combo count the same."""
     tags = sig.get('tags') or {}
     deck = {
-        'counterspells': max(0, sig.get('counterspells', 0) - 5) * 1.0,
-        'stax': max(0, sig.get('stax', 0) - 1) * 1.5,
-        'extra turns': sig.get('extra_turns', 0) * 1.5,
+        'counterspells': max(0, sig.get('counterspells', 0) - 5) * 1.5,
         'combo': max(0, sig.get('combo_pieces', 0) - 2) * 1.5,
     }
     pts = {k: round(deck[k] + _tag_points(tags, *FIT_TAGS[k]), 2) for k in deck}
-    pts = {k: v for k, v in pts.items() if v >= 1.0}
+    pts = {k: v for k, v in pts.items() if v >= 0.5}
     return pts if sum(pts.values()) >= FIT_MIN_POINTS else {}
 
 
