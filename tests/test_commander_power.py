@@ -86,27 +86,29 @@ def test_balance_tilts_are_relative_to_the_table():
     assert cp.balance_tilts([1.0, None, -1.0], 'full') == [-1.0, 0.0, 1.0]      # unknown counts as average
 
 
-def test_card_quality_prefers_widely_played_and_pricier_cards():
-    staple = {'edhrecRank': 50, 'price': '25'}
-    niche = {'edhrecRank': 15000, 'price': '0.25'}
-    assert cp.card_quality(staple) > 0.8 and cp.card_quality(niche) < -0.7
-    assert cp.card_quality({}) == 0.0
+def test_card_quality_is_inclusion_on_the_commanders_page_and_price():
+    staple = {'inclusionRate': 0.6, 'price': '25', 'edhrecRank': 20000}      # global popularity doesn't matter
+    niche = {'inclusionRate': 0.01, 'price': '0.25', 'edhrecRank': 5}
+    assert cp.card_quality(staple) == 1.0 and cp.card_quality(niche) < -0.7
+    assert cp.card_quality({'inclusionRate': 0.2}) == 0.0
+    assert cp.card_quality({}) == -0.6                                       # not on the page at all
     assert cp.balance_factor(staple, 1.0) > 2 and cp.balance_factor(staple, -1.0) < 0.5
     assert cp.balance_factor(niche, -1.0) > 1 and cp.balance_factor(staple, 0) == 1.0
 
 
-def _card(name, rank):
-    return {'name': name, 'type': 'Creature', 'cmc': 3, 'inclusionRate': 0.3, 'synergy': 0, 'price': '1', 'edhrecRank': rank}
+def _card(name, inc, price):
+    return {'name': name, 'type': 'Creature', 'cmc': 3, 'inclusionRate': inc, 'synergy': 0, 'price': price}
 
 
-def test_tilt_moves_offers_toward_or_away_from_staples():
-    pool = [_card(f's{i}', 50) for i in range(20)] + [_card(f'n{i}', 20000) for i in range(20)]
+def test_tilt_moves_offers_toward_or_away_from_the_commanders_top_cards():
+    pool = [_card(f's{i}', 0.5, '12') for i in range(20)] + [_card(f'n{i}', 0.16, '0.3') for i in range(20)]
 
     def staple_share(tilt):
         rng = random.Random(1)
         got = [c['name'] for _ in range(300) for c in generate_offer(pool, set(), {}, None, None, 3, rng, tilt=tilt)]
         return sum(n.startswith('s') for n in got) / len(got)
-    assert staple_share(1.0) > 0.7 > staple_share(0.0) > 0.3 > staple_share(-1.0)
+    up, flat, down = staple_share(1.0), staple_share(0.0), staple_share(-1.0)
+    assert up > flat + 0.2 and flat > down + 0.15     # top cards: much likelier when weaker, rarer when stronger
 
 
 def test_settings_default_to_light_balancing():

@@ -883,15 +883,18 @@ function mountLaunch() {
     $('#launch-lineup').replaceChildren(...activePlayers().map((p, i) => {
         const themes = el('div', { class: 'launch-themes' }, el('span', { class: 'muted small' }, 'Loading…'));
         const standing = el('div', { class: 'launch-standing' });
-        const note = el('div', { class: 'launch-balance' });
-        balanceNotes.push(note);
+        // Power and balancing stay out of the way: a small dot on the card, details on hover.
+        const dot = el('span', { class: 'launch-power', tabindex: '0', 'aria-label': 'Commander power' }, 'i');
+        dot.hidden = true;
+        balanceNotes.push(dot);
         infos.push(loadThemes(p, themes, standing));
         return el('figure', { class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
             el('div', { class: 'launch-name' }, p.id === L.playerId ? 'You' : p.name),
-            el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }),
-            el('figcaption', {}, standing, themes, note));
+            el('div', { class: 'launch-card' },
+                el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }), dot),
+            el('figcaption', {}, standing, themes));
     }));
-    Promise.all(infos).then((list) => showBalance(list.map((info) => info?.power ?? null), balanceNotes));
+    Promise.all(infos).then((list) => showBalance(list, balanceNotes));
     tickLaunch(performance.now());
 }
 
@@ -904,12 +907,19 @@ function balanceTilts(powers, level) {
     return powers.map((p) => (p == null ? 0 : -strength * Math.max(-1.5, Math.min(1.5, p - mean))));
 }
 
-function showBalance(powers, notes) {
+function showBalance(infos, dots) {
     const level = currentSettings().draft.balance || 'light';
-    balanceTilts(powers, level).forEach((tilt, i) => {
-        if (Math.abs(tilt) < 0.15) return;
-        notes[i].textContent = tilt > 0 ? 'Balancing: stronger card offers' : 'Balancing: humbler card offers';
-        notes[i].classList.add(tilt > 0 ? 'up' : 'down');
+    const tilts = balanceTilts(infos.map((info) => info?.power ?? null), level);
+    infos.forEach((info, i) => {
+        if (!info?.tier) return;
+        const tilt = tilts[i];
+        const offers = level === 'off' ? 'Balancing is off.'
+            : Math.abs(tilt) < 0.15 ? 'Card offers: no change.'
+                : tilt > 0 ? 'Card offers lean toward this commander\'s more popular, pricier cards.'
+                    : 'Card offers lean toward this commander\'s less played, cheaper cards.';
+        dots[i].dataset.tip = `Power: ${info.tier}. ${offers}`;
+        dots[i].classList.add(`tier-${info.tier.toLowerCase().replace(/\s+/g, '-')}`);
+        dots[i].hidden = false;
     });
 }
 
@@ -926,8 +936,7 @@ async function loadThemes(player, host, standing) {
         ? [el('div', { class: 'launch-theme-tags' }, themes.map((t) => el('span', { class: 'launch-theme' }, t)))]
         : [el('span', { class: 'muted small' }, 'No common themes on EDHREC')]));
     standing.replaceChildren(
-        ...(info?.rank ? [el('span', { class: 'launch-rank' }, `#${Number(info.rank).toLocaleString()} on EDHREC`)] : []),
-        ...(info?.tier ? [el('span', { class: `launch-tier tier-${info.tier.toLowerCase().replace(/\s+/g, '-')}` }, info.tier)] : []));
+        ...(info?.rank ? [el('span', { class: 'launch-rank' }, `#${Number(info.rank).toLocaleString()} on EDHREC`)] : []));
     return info;
 }
 

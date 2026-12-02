@@ -1389,3 +1389,17 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .launch-balance { font-size: .76rem; color: var(--muted); min-height: 1.1rem; text-align: center; }
 .launch-balance.up { color: #7ec0a0; }
 .launch-balance.down { color: #e08a6e; }
+
+/* Locked-in screen: power + balancing hide in a small dot on the card's bottom-left corner */
+.launch-card { position: relative; }
+.launch-power { position: absolute; left: 7%; bottom: 3.2%; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .66rem; font-weight: 700; font-style: italic; cursor: help; color: #111; background: rgba(200, 200, 205, .55);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); opacity: .75; transition: opacity .15s; }
+.launch-power:hover, .launch-power:focus-visible { opacity: 1; }
+.launch-power.tier-strong { background: rgba(224, 138, 110, .8); }
+.launch-power.tier-above-average { background: rgba(217, 178, 122, .8); }
+.launch-power.tier-average { background: rgba(190, 190, 196, .7); }
+.launch-power.tier-below-average { background: rgba(143, 181, 217, .8); }
+.launch-power.tier-weak { background: rgba(126, 192, 160, .8); }
+.launch-power[data-tip]:hover::after, .launch-power[data-tip]:focus-visible::after {
+  left: 0; right: auto; top: auto; bottom: calc(100% + 6px); width: 230px; font-style: normal; font-weight: 400; text-align: left; }

@@ -7,8 +7,9 @@ weekly table (scripts/commander_power.py -> api/data/commander_power.json), so a
 from the table can be scored live on the same scale.
 
 Balancing (lobby setting Off / Light / Full) only touches the card pool: compared with the rest of the
-table, a stronger commander's offers lean toward humbler cards (less widely played, cheaper) and a weaker
-one's toward staples. Solo drafts have no one to balance against.
+table, a weaker commander's offers lean toward the cards highest on its own EDHREC page (most included by
+its decks) and pricier ones, a stronger commander's toward its less-played, cheaper cards. No generic
+staples are pushed in. Solo drafts have no one to balance against.
 """
 import json
 import math
@@ -307,23 +308,28 @@ def balance_tilts(powers: Iterable[Optional[float]], level: str) -> List[float]:
             for p in powers]
 
 
+INCLUSION_NEUTRAL = 0.2     # inclusion rate on the commander's page that counts as an ordinary card
+
+
 def card_quality(card: Dict[str, Any]) -> float:
-    """-1 (niche, cheap) .. +1 (widely played staple, pricey). Mostly how widely the card is played across
-    all of EDHREC (rank 100 -> +1, 1,000 -> 0, 10,000+ -> -1), partly its price ($2 -> 0, $20+ -> +1)."""
-    q = 0.0
-    rank = card.get('edhrecRank')
-    if rank:
-        q += 0.7 * max(-1.0, min(1.0, 3 - math.log10(max(rank, 1))))
+    """-1 .. +1: how far up the commander's own EDHREC page the card is, and how pricey it is.
+
+    60% inclusion rate for this commander (0% -> -1, 20% -> 0, 50%+ -> +1), 40% price ($2 -> 0,
+    $20+ -> +1, under $0.65 -> -0.5). Cards topped up from outside EDHREC's page count as 0% inclusion."""
+    inc = max(0.0, min(1.0, float(card.get('inclusionRate') or 0)))
+    inc_q = (inc - INCLUSION_NEUTRAL) / (0.5 - INCLUSION_NEUTRAL) if inc >= INCLUSION_NEUTRAL \
+        else (inc - INCLUSION_NEUTRAL) / INCLUSION_NEUTRAL
+    q = 0.6 * max(-1.0, min(1.0, inc_q))
     try:
         price = float(card.get('price'))
     except (TypeError, ValueError):
         price = None
     if price:
-        q += 0.3 * max(-0.5, min(1.0, math.log10(price / 2)))
+        q += 0.4 * max(-0.5, min(1.0, math.log10(price / 2)))
     return q
 
 
 def balance_factor(card: Dict[str, Any], tilt: float) -> float:
-    """Offer-weight multiplier: at a full tilt of 1, staples are ~2.7x likelier for a weaker commander
-    and ~0.37x for a stronger one; niche cards the other way round."""
+    """Offer-weight multiplier: at a full tilt of 1, a weaker commander sees its top, pricey cards ~2.7x as
+    often (and its rarely played, cheap ones ~0.4x); a stronger commander the other way round."""
     return math.exp(tilt * card_quality(card)) if tilt else 1.0
