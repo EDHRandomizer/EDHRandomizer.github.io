@@ -181,15 +181,19 @@ def test_list_rounds_weight_gold_cards_by_color_count():
     assert not special_rounds.is_list_round({'special': 'expensive'})
 
 
-def test_tech_rounds_always_show_tech_cards_from_the_commanders_page():
+def test_tech_rounds_always_show_high_synergy_non_staple_tech_from_the_commanders_page():
     assert special_rounds.is_tech_round({'special': 'scangtech'}) and special_rounds.is_tech_round({'special': 'jptech'})
     assert not special_rounds.is_tech_round({'special': 'banned'})
-    cands = [_card(n) for n in ('Talon Gates of Madara', 'A', 'B', 'C', 'D', 'E')]
-    pool = {'spells': [_card('A', source='edhrec', inclusionRate=0.05), _card('B', source='edhrec', inclusionRate=0.4),
-                       _card('C', source='scryfall', inclusionRate=0), _card('D', source='edhrec', inclusionRate=0.2),
-                       _card('E', source='edhrec', inclusionRate=0.1)],
-            'lands': [_card('Talon Gates of Madara', type='Land', source='edhrec', inclusionRate=0.3)]}
+    staple = special_rounds.special_lists()['commander_staples'][0]['name']
+    cands = [_card(n) for n in ('Talon Gates of Madara', 'A', 'B', 'C', 'D', 'E', staple)]
+    pool = {'spells': [_card('A', source='edhrec', inclusionRate=0.05, synergy=0.30),
+                       _card('B', source='edhrec', inclusionRate=0.6, synergy=0.05),      # played a lot, no synergy
+                       _card('C', source='scryfall', inclusionRate=0, synergy=0.9),       # not on the page
+                       _card('D', source='edhrec', inclusionRate=0.2, synergy=0.30),
+                       _card('E', source='edhrec', inclusionRate=0.1, synergy=0.11),
+                       _card(staple, source='edhrec', inclusionRate=0.5, synergy=0.8)],   # a staple
+            'lands': [_card('Talon Gates of Madara', type='Land', source='edhrec', inclusionRate=0.16, synergy=0.12)]}
     sure = special_rounds.tech_on_commander_page(cands, pool, 3)
-    assert [c['name'] for c in sure] == ['B', 'Talon Gates of Madara', 'D']      # most-played first, at most 3
-    assert sure[0]['inclusionRate'] == 0.4                                      # the pool's copy
+    assert [c['name'] for c in sure] == ['A', 'D', 'Talon Gates of Madara']   # synergy first, then less played
+    assert sure[0]['inclusionRate'] == 0.05                                     # the pool's copy
     assert special_rounds.tech_on_commander_page(cands, {'spells': [], 'lands': []}, 3) == []

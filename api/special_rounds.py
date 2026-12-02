@@ -213,7 +213,8 @@ def list_weight(card: Dict[str, Any]) -> float:
     return float(2 ** max(0, len(card.get('colorIdentity') or []) - 1))
 
 
-TECH_GUARANTEED = 3     # tech-list cards that are also on the commander's EDHREC page: up to this many always shown
+TECH_GUARANTEED = 3     # tech-list cards that are real synergy for this commander: up to this many always shown
+TECH_MIN_SYNERGY = 0.10 # EDHREC synergy a tech card needs on the commander's page to be guaranteed
 
 
 def is_tech_round(entry: Optional[Dict[str, Any]]) -> bool:
@@ -222,13 +223,19 @@ def is_tech_round(entry: Optional[Dict[str, Any]]) -> bool:
 
 
 def tech_on_commander_page(cands: List[Dict[str, Any]], pool: Dict[str, Any], limit: int) -> List[Dict[str, Any]]:
-    """Tech-list cards this commander's EDHREC decks actually play (most-played first, at most `limit`), as
-    the pool's copies so they carry the commander's inclusion and synergy."""
+    """Tech-list cards that are synergy picks for this commander, to always show (at most `limit`).
+
+    A card qualifies when it is on the commander's EDHREC page with synergy of at least TECH_MIN_SYNERGY and
+    is not on the Commander Staples list: staples like Cultivate show up on every green page and aren't the
+    point of a tech round. Highest synergy first, then the less-played card. Returns the pool's copies so
+    they carry the commander's inclusion and synergy."""
     names = {c['name'] for c in cands}
-    on_page = [c for c in pool.get('spells', []) + pool.get('lands', [])
-               if c.get('source') == 'edhrec' and c['name'] in names]
-    on_page.sort(key=lambda c: -(c.get('inclusionRate') or 0))
-    return on_page[:max(0, limit)]
+    staples = {c['name'] for c in special_lists().get('commander_staples', [])}
+    picks = [c for c in pool.get('spells', []) + pool.get('lands', [])
+             if c.get('source') == 'edhrec' and c['name'] in names and c['name'] not in staples
+             and (c.get('synergy') or 0) >= TECH_MIN_SYNERGY]
+    picks.sort(key=lambda c: (-(c.get('synergy') or 0), c.get('inclusionRate') or 0))
+    return picks[:max(0, limit)]
 
 
 def is_list_round(entry: Optional[Dict[str, Any]]) -> bool:
