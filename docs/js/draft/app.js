@@ -225,15 +225,75 @@ const spellProgress = () => Math.min(1, (S.server?.roundInfo?.spellIndex ?? S.se
 // SHARED PANELS
 // ======================================================================
 function commanderHeader(commander, extra = null) {
-    const node = el('div', { class: 'cmd-header' },
-        el('div', { class: 'cmd-art', style: { backgroundImage: `url("${commander.artCrop || commander.image || ''}")` } }),
+    const art = el('div', { class: 'cmd-art', style: { backgroundImage: `url("${commander.artCrop || commander.image || ''}")` } },
+        commander.image ? el('span', { class: 'cmd-peek-icon', 'aria-hidden': 'true' }, icon('eye', 18)) : null);
+    if (commander.image) attachCommanderPeek(art, commander);
+    return el('div', { class: 'cmd-header' },
+        art,
         el('div', { class: 'cmd-text' },
             el('div', { class: 'cmd-label' }, 'Commander'),
             el('div', { class: 'cmd-name' }, commander.name),
             el('div', { class: 'cmd-meta', html: manaCostHtml(commander.manaCost, 15) })),
         extra);
-    attachPreview(node, commander);
-    return node;
+}
+
+/** The eye on the commander's picture. Desktop: hover it to see the card big in the drafting area.
+ * Phones: tap to open it (tap again to close), or press and hold to see it while holding. */
+function attachCommanderPeek(art, commander) {
+    art.setAttribute('role', 'button');
+    art.setAttribute('tabindex', '0');
+    art.setAttribute('aria-label', `Show ${commander.name}`);
+    const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (canHover) {
+        art.addEventListener('mouseenter', () => showCommanderPeek(commander, 'stage'));
+        art.addEventListener('mouseleave', hideCommanderPeek);
+    }
+    art.addEventListener('focus', () => { if (canHover) showCommanderPeek(commander, 'stage'); });
+    art.addEventListener('blur', () => { if (canHover) hideCommanderPeek(); });
+    art.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if ($('#cmd-peek-view')) hideCommanderPeek(); else showCommanderPeek(commander, 'popup');
+    });
+    if (canHover) return;
+    let holdTimer = 0;
+    let held = false;
+    art.addEventListener('contextmenu', (e) => e.preventDefault());     // no long-press menu on phones
+    art.addEventListener('pointerdown', () => {
+        held = false;
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => { held = true; showCommanderPeek(commander, 'popup'); }, 280);
+    });
+    const release = () => {
+        clearTimeout(holdTimer);
+        if (held) { hideCommanderPeek(); held = false; return true; }
+        return false;
+    };
+    art.addEventListener('pointerup', (e) => {
+        if (release()) return;
+        e.preventDefault();
+        if ($('#cmd-peek-view')) hideCommanderPeek(); else showCommanderPeek(commander, 'popup');
+    });
+    art.addEventListener('pointercancel', release);
+    art.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') release(); });
+}
+
+function showCommanderPeek(commander, mode) {
+    hideCommanderPeek();
+    const opened = performance.now();
+    const stage = mode === 'stage' ? $('.stage') : null;
+    const node = el('div', { class: `cmd-peek-view ${stage ? 'in-stage' : 'popup'} ${mode === 'stage' ? 'hover' : ''}`, id: 'cmd-peek-view',
+        // a phone's late click from the tap that opened it must not close it straight away
+        onclick: () => { if (performance.now() - opened > 350) hideCommanderPeek(); } },
+        el('div', { class: 'cmd-peek-cards' },
+            el('img', { src: commander.image, alt: commander.name, draggable: 'false' }),
+            commander.imageBack ? el('img', { src: commander.imageBack, alt: `${commander.name} (back)`, draggable: 'false' }) : null));
+    (stage || document.body).append(node);
+    requestAnimationFrame(() => node.classList.add('show'));
+}
+
+function hideCommanderPeek() {
+    $('#cmd-peek-view')?.remove();
 }
 
 /** "Deck essentials": ramp / card advantage / removal / board wipes, have vs. target. */
@@ -1114,21 +1174,6 @@ function tickPrep() {
 }
 
 // ---------- sidebar (current pool) ----------
-/** The commander card, readable, so you can check what it does while you draft. */
-function commanderCard(commander) {
-    if (!commander?.image) return null;
-    const flip = commander.imageBack ? el('button', { class: 'flip-btn', type: 'button', title: 'Show other face',
-        onclick: (e) => e.currentTarget.parentElement.classList.toggle('flipped') }, icon('refresh', 15)) : null;
-    const box = el('details', { class: 'side-cmd-card', open: localStorage.getItem('edh_hide_cmd_card') === '0',
-        ontoggle: (e) => localStorage.setItem('edh_hide_cmd_card', e.currentTarget.open ? '0' : '1') },
-    el('summary', {}, 'Your commander'),
-    el('div', { class: 'cmd-card-wrap' },
-        el('img', { class: 'face front', src: commander.image, alt: commander.name }),
-        commander.imageBack ? el('img', { class: 'face back', src: commander.imageBack, alt: `${commander.name} (back)` }) : null,
-        flip));
-    return box;
-}
-
 /** Card types vs. the commander's average deck. A gentle nudge, never a must. */
 function typesPanel(pool) {
     const weights = S.server?.you?.targets?.typeWeights;
@@ -1166,7 +1211,6 @@ function renderSidebar(flashNewest = false) {
 
     side.replaceChildren(...[
         commanderHeader(s.you.commander, s.you.theme ? el('span', { class: 'tag tag-gold cmd-theme' }, icon('compass', 13), s.you.theme.name) : null),
-        commanderCard(s.you.commander),
         ...(!hintsOn() ? [] : landMode(s) ? [manaPanel(pool), curvePanel(pool, progress)] : [essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)]).filter(Boolean),
         el('div', { class: 'side-list' }, groupByType(pool).map(([type, cards]) => el('section', { class: 'side-group' },
             el('h3', {}, `${type}`, el('span', { class: 'count' }, String(cards.length))),

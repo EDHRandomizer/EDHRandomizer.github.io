@@ -1531,3 +1531,29 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .stage > .tip-banner { order: 1; }
     .stage > .stage-foot, .stage > .perk-bar { order: 2; }
 }
+
+/* Commander peek: an eye on the commander's picture. Hover (desktop) shows the card big over the drafting
+   area; on phones a tap opens it as a popup (tap again to close) and press-and-hold shows it while held. */
+.cmd-art { position: relative; display: grid; place-items: center; cursor: zoom-in; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
+.cmd-peek-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff;
+    background: rgba(10, 12, 16, .55); opacity: .55; transition: opacity .15s, transform .15s; pointer-events: none; }
+.cmd-art:hover .cmd-peek-icon, .cmd-art:focus-visible .cmd-peek-icon { opacity: 1; transform: scale(1.08); }
+@media (hover: none) { .cmd-peek-icon { opacity: .75; } }
+.cmd-peek-view { z-index: 60; display: grid; place-items: center; opacity: 0; transition: opacity .14s ease-out; }
+.cmd-peek-view.show { opacity: 1; }
+.cmd-peek-view.in-stage { position: absolute; inset: 0; background: rgba(10, 12, 16, .72); }
+.cmd-peek-view.popup { position: fixed; inset: 0; background: rgba(6, 8, 12, .8); padding: 1rem; }
+.cmd-peek-view.hover { pointer-events: none; }
+.cmd-peek-cards { display: flex; gap: 1rem; align-items: center; justify-content: center; max-width: 100%; max-height: 100%;
+    transform: scale(.96); transition: transform .16s cubic-bezier(.2, .9, .3, 1.2); }
+.cmd-peek-view.show .cmd-peek-cards { transform: none; }
+.cmd-peek-cards img { display: block; height: auto; width: auto; max-height: min(82vh, 680px); max-width: min(46vw, 488px);
+    border-radius: var(--card-radius); box-shadow: 0 18px 60px rgba(0, 0, 0, .6); }
+.cmd-peek-view.in-stage .cmd-peek-cards img { max-height: min(78vh, 680px); }
+.cmd-peek-cards img:only-child { max-width: min(88vw, 488px); }
+@media (max-width: 700px) {
+    .cmd-peek-cards { flex-direction: column; overflow: auto; }
+    .cmd-peek-cards img { max-width: min(88vw, 488px); max-height: 80vh; }
+    .cmd-peek-cards img + img { max-height: 70vh; }
+}
+@media (prefers-reduced-motion: reduce) { .cmd-peek-view, .cmd-peek-cards { transition: none; } }
