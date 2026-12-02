@@ -2,15 +2,22 @@
 Card roles and deck "essentials" targets.
 
 The four essentials (agreed list):
-  ramp      - lasting mana: rocks, dorks, lands put onto the battlefield, extra land drops, cost
-              reducers, mana doublers, recurring Treasure. Not one-shot mana (rituals, Lotus Petal,
-              1-2 Treasures once), not lands put into your hand, not land theft, not ramping an opponent.
-  advantage - net card advantage: real draw, impulse draw, wheels, returning cards to hand.
-              Not cantrips (Opt), loot/rummage (Faithless Looting) or pick-one selection (Impulse).
-  removal   - YOU choose a specific permanent and deal with it lastingly: destroy, exile, damage (2+),
-              -X/-X, bite/fight, bounce, tuck, permanent theft, Pacifism-style auras, and edicts that
-              hit the biggest thing (greatest mana value / power / toughness: Crackling Doom). Not other
-              edicts (the opponent chooses), symmetric sacrifice, temporary theft, 1-damage pings, discard.
+  ramp      - lasting mana costing 5 or less: rocks, dorks, lands put onto the battlefield, extra land
+              drops, cost reducers (tribal/type ones too), mana doublers, land auras, sac-for-mana altars,
+              triggered or attack-based Treasure, lands that tap for extra. Not one-shot mana (rituals,
+              Lotus Petal, 1-2 Treasures once), not lands put into your hand, not land theft, not ramping
+              an opponent, not cards that only make mana after flipping into a land (Matzalantli, Ojer gods).
+  advantage - net card advantage, any cost: real draw (2+ cards or repeatable), draw engines (also
+              conditional/tribal ones), impulse draw, wheels and symmetric draw, sac-to-draw spells.
+              Not cantrips (Opt), loot/rummage, pick-one selection (Impulse), a one-time single draw
+              (Elvish Visionary), returning cards to hand (Eternal Witness), lands with a draw ability
+              (War Room), or rocks that sacrifice themselves to draw (Mind Stone, Hedron Archive).
+  removal   - costing 6 or less, YOU choose a specific permanent (one that can be a creature, artifact,
+              enchantment or any permanent) and deal with it lastingly: destroy, exile, damage (2+),
+              -X/-X, bite/fight, bounce, tuck, permanent theft, Pacifism-style auras, ETB removal on
+              creatures, channel lands, and edicts that hit the biggest thing (Crackling Doom). Not other
+              edicts, symmetric sacrifice, temporary theft, 1-damage pings, discard, or player/planeswalker-
+              only burn (Boros Charm).
   wipe      - board wipes (including one-sided wipes and mass bounce).
 Counterspells deliberately don't count toward any essential.
 
@@ -36,6 +43,12 @@ ROLE_TO_LETTER = {v: k for k, v in LETTER_TO_ROLE.items()}
 
 # Essentials shown to players: key -> (label, generic count per 99 cards)
 CARD_ADVANTAGE_BONUS = 1      # most players run too little draw: every deck's target gets +1
+RAMP_MAX_CMC = 5              # ramp is for getting ahead early
+REMOVAL_MAX_CMC = 6
+# Cards the rules get wrong, by name: the roles they really have ('' = none).
+OVERRIDES = {
+    'Aetherflux Reservoir': '',          # "Pay 50 life: 50 damage" is a win condition, not removal
+}
 
 ESSENTIALS = {
     'ramp': ('Ramp', 10.0),
@@ -170,6 +183,9 @@ def is_removal(tags: Set[str], text: str, type_line: str) -> bool:
     for sentence in re.sub(r'\([^)]*\)', '', text).split('\n'):      # judge each ability as a whole
         if not (_TARGET.search(sentence) or _ANY_TARGET.search(sentence)):
             continue
+        hits = [m.group(1).lower() for m in _TARGET.finditer(sentence)]
+        if hits and not _ANY_TARGET.search(sentence) and all(h.startswith(('planeswalker', 'battle')) for h in hits):
+            continue                                           # Boros Charm: player or planeswalker only
         verb = _REMOVAL_VERB.search(sentence)
         if not verb:
             continue                                           # tap / "doesn't untap" effects
@@ -183,21 +199,52 @@ def is_removal(tags: Set[str], text: str, type_line: str) -> bool:
     return False
 
 
-def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: str = '') -> List[str]:
+_ONE_TIME = re.compile(r'^\s*(when|as) ', re.I)
+
+
+def _only_self_sac_draw(text: str) -> bool:
+    """Every draw ability sacrifices the card itself (Mind Stone, Commander's Sphere, Hedron Archive)."""
+    lines = [l for l in text.split('\n') if re.search(r'\bdraws? ', l, re.I)]
+    return bool(lines) and all(':' in l and _SELF_SAC.search(l.split(':')[0]) for l in lines)
+
+
+def _single_draw_once(text: str) -> bool:
+    """The card's only draw is one card, once (Elvish Visionary: "When this enters, draw a card")."""
+    lines = [l for l in re.sub(r'\([^)]*\)', '', text).split('\n') if re.search(r'\bdraws? ', l, re.I)]
+    return len(lines) == 1 and bool(_ONE_TIME.search(lines[0])) and bool(re.search(r'\bdraws? a card\b', lines[0], re.I)) \
+        and len(re.findall(r'\bdraws? ', lines[0], re.I)) == 1
+
+
+def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: str = '',
+                   cmc: Optional[float] = None) -> List[str]:
     """Roles for one card from its Scryfall oracle tags and oracle text (pure; unit-tested)."""
+    if name in OVERRIDES or name.split(' // ')[0] in OVERRIDES:
+        letters = OVERRIDES.get(name, OVERRIDES.get(name.split(' // ')[0], ''))
+        return [LETTER_TO_ROLE[ch] for ch in letters]
     roles: List[str] = []
     text = _self_ref(oracle or '', name)
+    front = text.split(' // ')[0]          # double-faced cards: the front is what you cast
     one_shot = any(t in type_line for t in ('Instant', 'Sorcery'))
+    is_land = 'Land' in type_line
+    cost = cmc if cmc is not None else 0
 
-    if lasting_ramp(tags, text, type_line):
+    # Ramp judged on the front face: a back face that's a land (Matzalantli, Ojer gods) is too hard to reach.
+    if lasting_ramp(tags, front, type_line) and (is_land or cost <= RAMP_MAX_CMC):
         roles.append('ramp')
 
     # Card advantage: net cards gained. Counterspells never count, even ones that draw (Arcane Denial).
-    gains = set() if _COUNTERSPELL.search(text) else tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel', 'regrowth'}
+    gains = set() if _COUNTERSPELL.search(text) else tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel'}
     neutral = tags & {'cantrip', 'loot', 'rummage', 'tutor'}
+    # Returning cards to hand (Eternal Witness, Bala Ged Recovery) isn't card advantage here: it must draw,
+    # exile-and-play, or wheel.
+    regrowth_only = 'regrowth' in tags and not re.search(r'\bdraws? ', text, re.I) \
+        and 'library' not in text.lower() and not tags & {'impulse-draw', 'wheel'}
+    no_advantage = is_land or regrowth_only or _only_self_sac_draw(text) or _single_draw_once(text)
+    if no_advantage:
+        gains = set()
     if gains and not neutral and 'ritual' not in tags:
         draws = len(re.findall(r'\bdraws? ', text, re.I))
-        nets_cards = tags & {'impulse-draw', 'regrowth', 'wheel'}
+        nets_cards = tags & {'impulse-draw', 'wheel'}
         self_cycle = 'ramp' in tags and _SELF_CYCLE.search(text) and draws <= 1
         pick_one = one_shot and _PICK_ONE.search(text) and draws == 0 and not nets_cards
         # One-shot spell whose only gain is a single "draw a card" (e.g. Portent): a delayed cantrip.
@@ -205,10 +252,11 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: 
         top_of_library = _DRAW_THEN_TOP.search(text)   # Sensei's Divining Top: draws, then goes back
         if not (self_cycle or pick_one or single_draw or top_of_library):
             roles.append('advantage')
-    elif tags & {'impulse-draw', 'wheel', 'regrowth'} and not tags & {'loot', 'rummage', 'tutor'} and not _COUNTERSPELL.search(text):
+    elif tags & {'impulse-draw', 'wheel'} and not no_advantage and not tags & {'loot', 'rummage', 'tutor'} \
+            and not _COUNTERSPELL.search(text):
         roles.append('advantage')   # e.g. a cantrip that is also impulse draw still nets cards
 
-    if is_removal(tags, text, type_line):
+    if is_removal(tags, text, type_line) and (is_land or cost <= REMOVAL_MAX_CMC):
         roles.append('removal')
     if 'board-wipe' in tags:
         roles.append('wipe')

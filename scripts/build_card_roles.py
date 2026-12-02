@@ -31,9 +31,10 @@ HEADERS = {'User-Agent': 'EDHRandomizerRoles/1.0 (+https://edhrandomizer.github.
 
 def card_text(card):
     faces = card.get('card_faces') or []
+    cmc = card.get('cmc', faces[0].get('cmc', 0) if faces else 0)
     if faces and not card.get('oracle_text'):
-        return ' // '.join(f.get('oracle_text', '') for f in faces), faces[0].get('type_line', card.get('type_line', ''))
-    return card.get('oracle_text', ''), (card.get('type_line') or '').split('//')[0]
+        return ' // '.join(f.get('oracle_text', '') for f in faces), faces[0].get('type_line', card.get('type_line', '')), cmc
+    return card.get('oracle_text', ''), (card.get('type_line') or '').split('//')[0], cmc
 
 
 def search_all(query: str):
@@ -96,8 +97,8 @@ def main():
     cards = {}
     counts = {role: 0 for role in LETTER_TO_ROLE.values()}
     for name, card_tags in tags.items():
-        oracle, type_line = texts[name]
-        roles = classify_roles(card_tags, oracle, type_line, name)
+        oracle, type_line, *rest = texts[name]
+        roles = classify_roles(card_tags, oracle, type_line, name, rest[0] if rest else None)
         if not roles:
             continue
         letters = ''.join(sorted(ROLE_TO_LETTER[r] for r in roles))

@@ -34,7 +34,7 @@ EXPECTED = {
     'Deadly Dispute': ['advantage'],          # one Treasure is one-shot mana, not ramp
     'Light Up the Stage': ['advantage'], 'Reckless Impulse': ['advantage'], "Jeska's Will": ['advantage'],  # impulse draw
     'Wheel of Fortune': ['advantage'], 'Windfall': ['advantage'],                                          # wheels
-    'Eternal Witness': ['advantage'], 'Archaeomancer': ['advantage'],                                      # recursion
+    'Eternal Witness': [], 'Archaeomancer': [],                                          # recursion to hand isn't card advantage
     # --- ramp (not rituals, not ramping an opponent)
     'Dark Ritual': [], 'Seething Song': [], 'Path to Exile': ['removal'],
     'Sol Ring': ['ramp'], 'Arcane Signet': ['ramp'], 'Mind Stone': ['ramp'], "Commander's Sphere": ['ramp'],
@@ -96,7 +96,7 @@ def test_pick_one_selection_is_not_card_advantage():
 
 def test_impulse_draw_recursion_and_wheels_are_card_advantage():
     assert classify_roles({'impulse-draw', 'card-advantage'}, 'Exile the top two cards. You may play them.', 'Sorcery') == ['advantage']
-    assert classify_roles({'regrowth', 'card-advantage'}, 'Return target card from your graveyard to your hand.', 'Creature') == ['advantage']
+    assert classify_roles({'regrowth', 'card-advantage'}, 'Return target card from your graveyard to your hand.', 'Creature') == []
     assert classify_roles({'wheel', 'draw'}, 'Each player discards their hand, then draws seven cards.', 'Sorcery') == ['advantage']
 
 
@@ -123,23 +123,23 @@ def test_one_time_treasure_makers_are_not_ramp():
 USER_CALLS = {
     'removal': {
         True: ['Pacifism', 'Control Magic', 'Rabid Bite', 'Swords to Plowshares', 'Chaos Warp', 'Bone Shredder', 'Tail Swipe',
-               'Spatial Contortion', 'Vanish from Sight', 'Bogardan Hellkite', 'Beast Within', 'Lightning Bolt', 'Prey Upon',
+               'Spatial Contortion', 'Vanish from Sight', 'Beast Within', 'Lightning Bolt', 'Prey Upon',
                'Generous Gift', 'Path to Exile', 'Murder', 'Unsummon', 'Divine Verdict', 'Pongify',
                'Crackling Doom', 'Soul Shatter'],
-        False: ['Tergrid, God of Fright', 'Braids, Cabal Minion', 'Diabolic Edict', 'Fleshbag Marauder', 'Act of Treason',
+        False: ['Boros Charm', 'Aetherflux Reservoir', 'Bogardan Hellkite', 'Tergrid, God of Fright', 'Braids, Cabal Minion', 'Diabolic Edict', 'Fleshbag Marauder', 'Act of Treason',
                 'Goblin Bombardment', 'Thoughtseize', 'Icy Manipulator', 'Grave Pact', 'Counterspell', 'Ephemerate',
                 'Prodigal Pyromancer', 'Stone Rain', 'Liliana\'s Triumph', "Sheoldred's Edict"],
     },
     'ramp': {
-        True: ['Ruby Medallion', 'Exploration', 'Mana Reflection', 'Smothering Tithe', "Wayfarer's Bauble", 'Gilded Goose', 'Sol Ring',
-               'Cultivate', "Nature's Lore", 'Goldspan Dragon', 'Overlord of the Hauntwoods', 'Verdant Mastery', 'Arbor Elf',
+        True: ['Ruby Medallion', 'Exploration', 'Smothering Tithe', "Wayfarer's Bauble", 'Gilded Goose', 'Sol Ring',
+               'Cultivate', "Nature's Lore", 'Goldspan Dragon', 'Overlord of the Hauntwoods', 'Arbor Elf',
                'Llanowar Elves', 'Farseek', 'Mind Stone', 'Goblin Warchief', 'Vernal Bloom', 'Phyrexian Altar'],
-        False: ['Tergrid, God of Fright', 'Lay of the Land', 'Lotus Petal', 'Dark Ritual', "Traveler's Amulet", 'Tinder Wall',
+        False: ['Matzalantli, the Great Door', 'The Great Henge', 'Mana Reflection', 'Tergrid, God of Fright', 'Lay of the Land', 'Lotus Petal', 'Dark Ritual', "Traveler's Amulet", 'Tinder Wall',
                 'Deadly Dispute', "Jeska's Will", 'Firebending Student'],
     },
     'advantage': {
         True: ['Sylvan Library', 'Esper Sentinel', "Bolas's Citadel", 'Skullclamp', 'Necropotence', 'Black Market Connections'],
-        False: ['Arcane Denial', 'Ledger Shredder'],
+        False: ['Arcane Denial', 'Ledger Shredder', 'Eternal Witness', 'War Room', 'Mind Stone', 'Elvish Visionary'],
     },
 }
 
