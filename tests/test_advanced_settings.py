@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from api import special_rounds  # noqa: E402
 from api.draft_engine import (DEFAULT_SETTINGS, base_weight, card_allowed, generate_offer,  # noqa: E402
-                              normalize_settings, scryfall_to_card, thin_counterspells)
+                              normalize_settings, scryfall_to_card, thin_counterspells, COUNTERSPELL_SHARE)
 
 
 def _card(name, **kw):
@@ -134,11 +134,11 @@ def test_counterspells_are_detected():
     assert not card('Proliferate. Draw a card.').get('counterspell')
 
 
-def test_counterspells_are_thinned_to_about_five_percent():
+def test_counterspell_heavy_pools_are_thinned_to_the_average():
     pool = [_card(f'cs{i}', type='Instant', counterspell=True) for i in range(30)] + [_card(f'c{i}') for i in range(70)]
     w = thin_counterspells(pool, [1.0] * len(pool))
     share = sum(x for c, x in zip(pool, w) if c.get('counterspell')) / sum(w)
-    assert abs(share - 0.05) < 1e-9
+    assert abs(share - COUNTERSPELL_SHARE) < 1e-9          # brought down to the average blue pool
     few = [_card('cs', counterspell=True)] + [_card(f'c{i}') for i in range(99)]
     assert thin_counterspells(few, [1.0] * 100) == [1.0] * 100        # already under the cap: untouched
 

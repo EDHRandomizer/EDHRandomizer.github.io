@@ -96,7 +96,7 @@ DEFAULT_SETTINGS = {
     'specialFrequency': 'normal',  # low / normal / high
     'disabledSpecials': [],        # special round types that never come up
     'specialExtraTime': True,      # unusual special rounds get double time
-    'thinCounterspells': True,     # counterspells are at most ~5% of offers
+    'thinCounterspells': True,     # counterspell-heavy pools are thinned to the average blue commander's rate
     'commanderFit': True,          # commanders that can only be built as counterspells / combo... come up less
     'popularityCurve': True,       # commander choices center on mid-popularity commanders
     'hints': True,                 # offer chips and sidebar guides (client only)
@@ -241,7 +241,10 @@ def primary_type(type_line: str) -> str:
 # self cost reduction (Chandra's Incinerator), affinity, convoke, delve, improvise.
 # Counterspells (Counterspell, Mana Drain, Swan Song, Stifle...): thinned out of offers, see generate_offer.
 _COUNTERSPELL = re.compile(r'\bcounter (?:target|up to (?:one|two|three) target|that|all|each) [^.]*?\b(?:spells?|abilit(?:y|ies))\b', re.I)
-COUNTERSPELL_SHARE = 0.05      # at most ~5% of what a player is offered is a counterspell (~6 in a 40-pick draft)
+# The average blue commander's pool is 5.3% counterspells (by offer weight; median 5.1%, measured over 24 random
+# blue commanders of the top 1400). Only pools above that are thinned, down to that average: ~6 counterspells
+# offered over a 40-pick draft. Eluge ~9.5%, Talrand ~13.5%, Baral ~34% before thinning.
+COUNTERSPELL_SHARE = 0.053
 _COST_REDUCED = re.compile(r'this spell costs [^.]*less to cast|\baffinity for\b|\bconvoke\b|\bdelve\b|\bimprovise\b', re.I)
 
 
