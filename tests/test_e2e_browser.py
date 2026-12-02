@@ -270,5 +270,6 @@ def test_solo_player_idle_on_the_perks_screen_still_gets_drafting_when_the_timer
     s['commanderDeadline'] = s['commanderDeadline'] - 10_000        # time ran out
     sessions_api.save_session(s)
     page.wait_for_url(re.compile(r'draft\.html\?draft='), timeout=20000)
-    page.wait_for_function('window.__draft?.server?.phase === "drafting"', timeout=15000)
+    # 'prep' when the random perks include Archetype Focus (choose an archetype first); either way it's not frozen.
+    page.wait_for_function('["prep", "drafting"].includes(window.__draft?.server?.phase)', timeout=15000)
     page.context.close()
