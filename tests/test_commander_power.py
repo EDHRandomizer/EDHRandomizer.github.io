@@ -151,10 +151,11 @@ def test_power_for_uses_the_table_then_the_live_cache():
 def test_fit_points_flag_counterspell_stax_and_combo_decks():
     assert cp.fit_points({'counterspells': 2, 'stax': 1, 'extra_turns': 0, 'combo_pieces': 1, 'tags': {}}) == {}
     talrand = cp.fit_points({'counterspells': 9, 'stax': 0, 'tags': {'control': 0.08}})
-    assert talrand['counterspells'] > 6
+    assert talrand['counterspells'] >= 4
     arbiter = cp.fit_points({'counterspells': 8, 'stax': 6, 'tags': {'stax': 0.08}})
     assert set(arbiter) == {'counterspells', 'stax'}
-    assert cp.fit_points({'combo_pieces': 5, 'tags': {'combo': 0.05}})['combo'] > 6
+    assert cp.fit_points({'combo_pieces': 5, 'tags': {'combo': 0.05}})['combo'] >= 4.5
+    assert cp.fit_points({'counterspells': 6, 'tags': {}}) == {}          # one stray point isn't enough
 
 
 def test_fit_weight_halves_at_three_points_and_has_a_floor():

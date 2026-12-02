@@ -64,18 +64,36 @@ FIT_FLOOR = 0.15        # ...and it never drops below this (they still turn up n
 FIT_OVERRIDES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'commander_fit_overrides.json')
 
 
+# EDHREC tag shares (share of the commander's decks with the tag): no points up to `lo` (about the 90th
+# percentile of the top 1400 commanders), 3 points at `hi` (about the 99th), at most 4.
+FIT_TAGS = {
+    'counterspells': (('control', 'counterspells'), 0.10, 0.26),
+    'stax': (('stax', 'prison', 'land-destruction'), 0.03, 0.11),
+    'extra turns': (('extra-turns',), 0.012, 0.045),
+    'combo': (('combo',), 0.12, 0.24),
+}
+FIT_MIN_POINTS = 2.0    # below this a commander isn't flagged at all (about 13% of the top 1400 are)
+
+
+def _tag_points(tags: Dict[str, float], keys, lo: float, hi: float) -> float:
+    share = sum(tags.get(k, 0) for k in keys)
+    return min(4.0, max(0.0, 3 * (share - lo) / (hi - lo)))
+
+
 def fit_points(sig: Dict[str, Any]) -> Dict[str, float]:
-    """Why a commander plays badly in a draft, as points per reason (0 = fine). From its Bracket 2 average deck
-    (counterspells, stax pieces, extra turns, known combo pieces) and EDHREC's share of its decks tagged
-    control / stax / combo."""
+    """Why a commander plays badly in a draft, as points per reason (none = fine). From its Bracket 2 average
+    deck (counterspells beyond 5, stax pieces beyond 1, extra turns, known combo pieces beyond 2) and how
+    unusually often EDHREC tags its decks control / stax / extra turns / combo."""
     tags = sig.get('tags') or {}
-    pts = {
-        'counterspells': max(0, sig.get('counterspells', 0) - 3) * 1.0 + 30 * (tags.get('control', 0) + tags.get('counterspells', 0)),
-        'stax': max(0, sig.get('stax', 0) - 1) * 1.0 + 60 * (tags.get('stax', 0) + tags.get('prison', 0) + tags.get('land-destruction', 0)),
-        'extra turns': sig.get('extra_turns', 0) * 1.5 + 40 * tags.get('extra-turns', 0),
-        'combo': max(0, sig.get('combo_pieces', 0) - 1) * 1.5 + 40 * tags.get('combo', 0),
+    deck = {
+        'counterspells': max(0, sig.get('counterspells', 0) - 5) * 1.0,
+        'stax': max(0, sig.get('stax', 0) - 1) * 1.5,
+        'extra turns': sig.get('extra_turns', 0) * 1.5,
+        'combo': max(0, sig.get('combo_pieces', 0) - 2) * 1.5,
     }
-    return {k: round(v, 2) for k, v in pts.items() if v >= 0.5}
+    pts = {k: round(deck[k] + _tag_points(tags, *FIT_TAGS[k]), 2) for k in deck}
+    pts = {k: v for k, v in pts.items() if v >= 1.0}
+    return pts if sum(pts.values()) >= FIT_MIN_POINTS else {}
 
 
 def fit_weight(points: Dict[str, float]) -> float:
