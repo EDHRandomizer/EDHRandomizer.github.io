@@ -1302,9 +1302,15 @@ class DraftEngine:
         include_gc = meta['settings'].get('includeGameChangers')
         excluded = {commander.get('name', ''), commander.get('name', '').split(' // ')[0]} | used | set(deck)
         try:
-            if key == 'final':
+            if key in ('final', 'refined'):
                 ranked = self.source.recommander_top(commander.get('name', ''), deck) or []
-                names = [n for n in ranked if n not in excluded][:20]
+                names = [n for n in ranked if n not in excluded]
+                if key == 'refined':
+                    # Less tuned than the Final round: a random spread of Recommander's suggestions
+                    # past its very top picks.
+                    rest = names[3:60] or names
+                    names = rng.sample(rest, min(len(rest), 20))
+                names = names[:20]
                 found, _ = self.source.scryfall_collection(names)
                 by_name = {sf.get('name'): sf for sf in found}
                 cards = []

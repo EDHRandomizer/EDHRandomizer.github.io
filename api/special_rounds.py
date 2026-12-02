@@ -23,13 +23,15 @@ SPEED_SECONDS = 5
 EXPENSIVE_MIN_PRICE = 10.0  # $$$ Round
 BLIND_MIN_PRICE = 15.0      # Blind Pick
 ONCE_PER_DRAFT = {'conspiracy'}
-NETWORK_ROUNDS = {'new_cards', 'final'}   # offers come from Recommander/Scryfall at round time
+NETWORK_ROUNDS = {'new_cards', 'final', 'refined'}   # offers come from Recommander/Scryfall at round time
 
 ROLE_NAMES = {'ramp': 'Ramp', 'advantage': 'Card Advantage', 'removal': 'Removal'}
 
 SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
     'new_cards': {'rarity': 'common', 'icon': '🆕', 'name': 'New Cards',
                   'description': 'Cards from the newest sets, ranked by Recommander for your deck.'},
+    'refined': {'rarity': 'uncommon', 'icon': '🎯', 'name': 'Refined Recommendations',
+                'description': 'Cards Recommander suggests for the deck you\'ve drafted so far.'},
     'essentials': {'rarity': 'common', 'icon': '🥦', 'name': 'Essentials Round',
                    'description': 'Every card is {role}.'},
     'mana_value': {'rarity': 'common', 'icon': '🔢', 'name': '{mv}-Drop Round',

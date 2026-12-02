@@ -122,7 +122,7 @@ def test_reading_rounds_get_double_time(eng):
 
 class NetSource(FakeRecs):
     def recommander_top(self, commander, deck):
-        return ['Top One', 'Top Two', 'Top Three', 'Top Four']
+        return ['Top One', 'Top Two', 'Top Three'] + [f'Rec {i}' for i in range(10)]
 
     def new_cards(self, colors):
         return [{'name': f'Fresh {i}', 'legalities': {'commander': 'legal'}, 'cmc': 2, 'type_line': 'Creature',
@@ -141,6 +141,15 @@ def test_final_round_offers_recommanders_top_three_and_new_cards_round_offers_ne
     assert s['roundInfo']['special']['name'].startswith('Final Round!')
     _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'new_cards', 'params': {}})
     assert len(s['offers']) == 3 and all(c['name'].startswith('Fresh') for c in s['offers'])
+
+
+def test_refined_round_offers_recommander_suggestions_past_the_top_three():
+    clock = Clock()
+    engine = DraftEngine(MemoryStore(clock=clock), source=NetSource(), clock=clock, pool_builder=priced_pool_builder)
+    _, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'refined', 'params': {}})
+    names = [c['name'] for c in s['offers']]
+    assert len(names) == 3 and all(n.startswith('Rec ') for n in names)
+    assert s['roundInfo']['special']['name'] == 'Refined Recommendations'
 
 
 def test_network_rounds_fall_back_to_the_pool_when_recommander_is_down(eng):
