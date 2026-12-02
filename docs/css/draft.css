@@ -1372,3 +1372,7 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .launch-main { width: 100%; }
 .launch-lineup { width: 100%; justify-content: center; }
 .center-screen.launch-main { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; place-content: normal; }
+.launch-name { font-weight: 650; font-size: 1.12rem; text-align: center; margin-bottom: .4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.launch-player.you .launch-name { color: var(--gold-2); }
+.launch-themes { min-height: 1.6rem; }
+.launch-player { width: clamp(150px, min(calc((100vw - 6rem) / var(--n, 1) - 28px), calc((100vh - 370px) * 0.716)), 360px); }

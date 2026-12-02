@@ -876,8 +876,9 @@ function mountLaunch() {
         const themes = el('div', { class: 'launch-themes' }, el('span', { class: 'muted small' }, 'Loading…'));
         loadThemes(p, themes);
         return el('figure', { class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
+            el('div', { class: 'launch-name' }, p.id === L.playerId ? 'You' : p.name),
             el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }),
-            el('figcaption', {}, el('strong', {}, p.id === L.playerId ? 'You' : p.name), themes));
+            el('figcaption', {}, themes));
     }));
     tickLaunch(performance.now());
 }
@@ -890,7 +891,7 @@ async function loadThemes(player, host) {
         themes = (await draftApi.commanderInfo(commander)).themes || [];
     } catch { /* leave it empty */ }
     host.replaceChildren(...(themes.length
-        ? [el('span', { class: 'launch-themes-label muted' }, 'Usually built as'), el('div', { class: 'launch-theme-tags' }, themes.map((t) => el('span', { class: 'launch-theme' }, t)))]
+        ? [el('div', { class: 'launch-theme-tags' }, themes.map((t) => el('span', { class: 'launch-theme' }, t)))]
         : [el('span', { class: 'muted small' }, 'No common themes on EDHREC')]));
 }
 
