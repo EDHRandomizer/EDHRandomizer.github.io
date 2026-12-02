@@ -558,3 +558,25 @@ def test_commander_timer_locks_in_for_players_who_did_not_choose(api):
     _, s = api.session(code)
     assert s['state'] == 'complete' and all(p['commanderLocked'] for p in s['players'])
     assert s['players'][0]['selectedCommanderIndex'] == 1 and s['players'][1].get('autoLocked')
+
+
+def test_commander_timer_locks_in_the_commander_each_player_last_selected(api):
+    from api import sessions as sessions_api
+    code, ids = lobby(api, 3)
+    api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': ids[0], 'perksCount': 0})
+    api.call('/api/sessions/start', {'sessionCode': code, 'playerId': ids[0]})
+    for pid in ids:
+        assert api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': pid, 'colors': []})[0] == 200
+    for index in (2, 0, 1):              # player 0 changes their mind twice; the last one counts
+        assert api.call('/api/sessions/select-commander', {'sessionCode': code, 'playerId': ids[0], 'index': index})[0] == 200
+    api.call('/api/sessions/select-commander', {'sessionCode': code, 'playerId': ids[1], 'index': 2})
+    assert api.call('/api/sessions/select-commander', {'sessionCode': code, 'playerId': ids[1], 'index': 99})[0] == 400
+    s = sessions_api.get_session(code)
+    s['commanderDeadline'] -= 1000          # time ran out with nobody locked in
+    sessions_api.save_session(s)
+    _, s = api.session(code)
+    p0, p1, p2 = s['players']
+    assert s['state'] == 'complete' and all(p['autoLocked'] for p in s['players'])
+    assert p0['commanderData']['name'] == p0['commanders'][1]['name']
+    assert p1['commanderData']['name'] == p1['commanders'][2]['name']
+    assert p2['commanderData']['name'] == p2['commanders'][0]['name']     # never selected: first choice, not random

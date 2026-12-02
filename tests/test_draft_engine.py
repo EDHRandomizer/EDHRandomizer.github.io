@@ -106,7 +106,7 @@ def draft_to_building(engine, clock, d, n=1, rounds=7):
 
 def test_settings_defaults_are_fast_rounds():
     s = normalize_settings({})
-    assert s['pickSeconds'] == 15 and s['spellRounds'] == 40 and s['landSeconds'] == 10 and s['buildSeconds'] == 60 and s['deckSize'] == 60 and s['adaptive'] is False
+    assert s['pickSeconds'] == 16 and s['spellRounds'] == 40 and s['landSeconds'] == 10 and s['buildSeconds'] == 60 and s['deckSize'] == 60 and s['adaptive'] is False
 
 
 def test_settings_are_clamped():

@@ -13,6 +13,7 @@ Routes (JSON):
   POST /api/sessions/mark-perks-seen   {sessionCode, playerId}
   POST /api/sessions/update-settings   {sessionCode, playerId, perksCount, draft}   host only, in the lobby
   POST /api/sessions/generate-commanders {sessionCode, playerId, colors}   server rolls this player's choices once
+  POST /api/sessions/select-commander  {sessionCode, playerId, index}   (remembered; auto-lock uses it)
   POST /api/sessions/lock-commander    {sessionCode, playerId, index}   (or legacy commanderUrl + commanderData)
   POST /api/sessions/force-advance     {sessionCode, playerId}            host only
   POST /api/sessions/kick              {sessionCode, playerId, kickPlayerId}  host only
@@ -249,13 +250,16 @@ def _start_commander_timer(session: Dict[str, Any]) -> None:
 
 
 def _auto_lock(session: Dict[str, Any]) -> None:
-    """Lock in a commander for everyone who hasn't (one of their own choices, else a random popular one)."""
+    """Lock in a commander for everyone who hasn't: the one they last selected (else their first choice;
+    a random popular one only if they never got choices)."""
     for player in active_players(session):
         if player.get('commanderLocked'):
             continue
-        commanders = [c for c in player.get('commanders', []) if c.get('edhrec_url') or c.get('url')]
+        commanders = player.get('commanders') or []
         if commanders:
-            index = random.randrange(len(commanders))
+            index = player.get('selectedCommanderIndex')
+            if not isinstance(index, int) or not 0 <= index < len(commanders):
+                index = 0
             chosen = commanders[index]
             player['selectedCommanderIndex'] = index
         else:
@@ -508,6 +512,24 @@ def op_update_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
     return session
 
 
+def op_select_commander(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Remember which commander the player has selected (not locked), so time running out locks that one."""
+    code = _code(data)
+    with session_mutex(code):
+        session = _load(code)
+        player = _player(session, data.get('playerId'))
+        try:
+            index = int(data.get('index'))
+        except (TypeError, ValueError):
+            raise SessionError(400, 'Choose one of your commanders')
+        if not 0 <= index < len(player.get('commanders') or []):
+            raise SessionError(400, 'Choose one of your commanders')
+        if not player.get('commanderLocked') and player.get('selectedCommanderIndex') != index:
+            player['selectedCommanderIndex'] = index
+            save_session(session)
+    return {'success': True, 'index': index}
+
+
 def op_lock_commander(data: Dict[str, Any]) -> Dict[str, Any]:
     code = _code(data)
     with session_mutex(code):
@@ -632,7 +654,7 @@ POST_ROUTES = {
     '/roll-perks': op_roll_perks, '/roll-powerups': op_roll_perks, '/start': op_roll_perks,
     '/update-settings': op_update_settings, '/generate-commanders': op_generate_commanders,
     '/mark-perks-seen': op_mark_perks_seen, '/update-commanders': op_update_commanders,
-    '/lock-commander': op_lock_commander, '/force-advance': op_force_advance,
+    '/select-commander': op_select_commander, '/lock-commander': op_lock_commander, '/force-advance': op_force_advance,
     '/kick': op_kick, '/heartbeat': op_heartbeat, '/claim-host': op_claim_host,
 }
 

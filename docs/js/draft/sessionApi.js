@@ -17,6 +17,7 @@ export const sessionApi = {
     markPerksSeen: (sessionCode, playerId) => post('/mark-perks-seen', { sessionCode, playerId }),
     generateCommanders: (sessionCode, playerId, colors) =>
         post('/generate-commanders', { sessionCode, playerId, colors }, 60000),
+    selectCommander: (sessionCode, playerId, index) => post('/select-commander', { sessionCode, playerId, index }, 8000),
     lockCommander: (sessionCode, playerId, index) => post('/lock-commander', { sessionCode, playerId, index }),
     forceAdvance: (sessionCode, playerId) => post('/force-advance', { sessionCode, playerId }),
     kick: (sessionCode, playerId, kickPlayerId) => post('/kick', { sessionCode, playerId, kickPlayerId }),

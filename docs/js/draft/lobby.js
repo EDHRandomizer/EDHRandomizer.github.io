@@ -14,7 +14,7 @@ const COLOR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const NAME_KEY = 'edh_draft_name';
 const LAST_GAME_KEY = 'edh_last_game';
 
-const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 15, landSeconds: 10, buildSeconds: 60, bracket: 2,
+const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 16, landSeconds: 10, buildSeconds: 60, bracket: 2,
     includeGameChangers: false, adaptive: false, specialRounds: true };
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
 const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;    // 40 at 60 cards
@@ -478,7 +478,7 @@ function renderSettings() {
         field('Commander timer', select('set-cmd-time', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], commanderSeconds, ro)),
         field('Deck size', select('set-deck', [[60, '60 cards'], [80, '80 cards'], [100, '100 cards']], draft.deckSize, ro)),
         field('Power level', select('set-bracket', BRACKETS, draft.bracket, ro), 'Which EDHREC decks the cards come from'),
-        field('Pick timer', select('set-pick', [[10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']], draft.pickSeconds, ro)),
+        field('Pick timer', select('set-pick', [[10, '10 seconds'], [16, '16 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']], draft.pickSeconds, ro)),
         field('Card picks', el('input', { id: 'set-spells', type: 'number', min: 1, max: 99, value: draft.spellRounds, disabled: ro })),
         field('Land picks', el('input', { id: 'set-lands', type: 'number', min: 0, max: 15, value: draft.landRounds, disabled: ro })),
         field('Land pick timer', select('set-land-time', [[5, '5 seconds'], [10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [0, 'No timer']], draft.landSeconds ?? 10, ro)),
@@ -503,7 +503,7 @@ function readSettings() {
         commanderSeconds: num('#set-cmd-time', 90),
         draft: {
             deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 40), landRounds: num('#set-lands', 10),
-            pickSeconds: num('#set-pick', 15), landSeconds: num('#set-land-time', 10), buildSeconds: num('#set-build', 60),
+            pickSeconds: num('#set-pick', 16), landSeconds: num('#set-land-time', 10), buildSeconds: num('#set-build', 60),
             bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw),
             adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked, specialRounds: $('#set-special').checked,
         },
@@ -776,6 +776,8 @@ function renderChoices(stage, commanders) {
             'aria-label': `${c.name}${c.rank ? `, EDHREC rank ${c.rank}` : ''}`,
             onclick: () => {
                 L.selected = i;
+                // The server remembers it: if time runs out (even with this tab closed) this is the one locked in.
+                sessionApi.selectCommander(L.code, L.playerId, i).catch(() => {});
                 stage.querySelectorAll('.cmd-option').forEach((b) => b.classList.toggle('selected', Number(b.dataset.index) === i));
                 lockBtn.disabled = false;
                 lockBtn.textContent = `Lock in ${c.name.split(',')[0]}`;
@@ -787,6 +789,11 @@ function renderChoices(stage, commanders) {
             el('span', { class: 'muted' }, c.rank ? `#${c.rank} on EDHREC` : ''),
             el('span', { class: 'pips', html: colorPipsHtml(c.colors || [], 16) }))))),
         el('div', { class: 'cmd-actions' }, lockBtn));
+    // Back after a reload: show the commander this player had selected.
+    const prior = me()?.selectedCommanderIndex;
+    if (L.selected === null && Number.isInteger(prior) && prior >= 0 && prior < commanders.length) {
+        stage.querySelector(`.cmd-option[data-index="${prior}"]`)?.click();
+    }
 }
 
 function burst(node, count = 40) {

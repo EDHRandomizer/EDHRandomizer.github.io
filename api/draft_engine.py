@@ -74,7 +74,7 @@ DEFAULT_SETTINGS = {
     'spellRounds': 40,         # special rounds count toward these
     'landRounds': 10,
     'optionsPerRound': 3,
-    'pickSeconds': 15,         # 0 = untimed
+    'pickSeconds': 16,         # 0 = untimed
     'landSeconds': 10,         # land picks (0 = untimed)
     'buildSeconds': 60,        # 0 = untimed
     'startDelaySeconds': 5,
