@@ -1119,3 +1119,16 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
     .cmd-options .cmd-option, .cmd-options.n5 .cmd-option, .cmd-options.n6 .cmd-option,
     .cmd-options.n7 .cmd-option, .cmd-options.n8 .cmd-option { width: 100%; min-width: 0; }
 }
+
+/* Land rounds: colored mana sources panel */
+.mana-panel .mana-row { grid-template-columns: 18px 1fr auto; }
+.mana-sym { grid-row: 1 / 3; display: flex; align-items: center; }
+.mana-sym img { display: block; }
+.mana-basics { font-size: .78rem; }
+.mana-bar { position: relative; }
+.mana-bar div { position: absolute; left: 0; top: 0; height: 100%; }
+.mana-panel .mana-bar .mana-bar-basics { background: rgba(150,160,181,.45); }
+.mana-panel .ess-met .mana-bar .mana-bar-lands { background: var(--ok); }
+.mana-panel .ess-behind .mana-bar .mana-bar-lands { background: var(--warn); }
+.mana-panel .ess-short .mana-bar .mana-bar-lands { background: var(--danger); }
+.ess-short .ess-count strong { color: #f8a5a5; }

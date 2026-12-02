@@ -6,6 +6,7 @@ import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, groupByType, isConspiracy, isLand, manaCurve,
     recommendBasics, recommendedLandCount, suggestCuts, typeCounts,
 } from './deckMath.js';
+import { landHelps, landSources, manaBaseStatus } from './manaBase.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
     $, $$, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
@@ -247,6 +248,78 @@ function essentialsPanel(cards, progress) {
                 el('span', { class: 'ess-count' }, el('strong', {}, String(row.have)), row.status === 'toomany' ? ' · too many' : ` / ${row.target}`),
                 el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${pct}%` } })));
         }));
+}
+
+// ---------- land rounds: colored mana sources ----------
+const symImg = (c, size = 14) => el('img', { class: 'mana', src: manaSymbolUrl(c), alt: c, width: size, height: size });
+const fmtSources = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ''));
+
+/** Land picks still to come, counting this round if you haven't picked yet. */
+function landPicksLeft() {
+    const s = S.server;
+    if (s.roundKind !== 'land') return s.phase === 'drafting' ? s.settings.landRounds : 0;
+    const left = s.settings.landRounds - (s.roundInfo?.landNumber || 1) + 1;
+    return Math.max(0, left - (s.picks?.[s.round] ? 1 : 0));
+}
+
+function currentManaStatus(pool) {
+    const s = S.server;
+    const commander = s.you.commander;
+    if (!(commander?.colorIdentity || []).length) return null;
+    return manaBaseStatus({ commander, pool, deckSize: s.settings.deckSize, landPicksLeft: landPicksLeft() });
+}
+
+function manaPanel(pool) {
+    const status = currentManaStatus(pool);
+    if (!status) return null;
+    const s = S.server;
+    const info = 'How many lands that make each color your deck wants, so you can cast your commander on curve and your '
+        + 'colored spells on time (90% of games, counting the cards you\'ve seen by that turn). Your commander sets the minimum; '
+        + 'lots of cheap spells of a color raise it. Basics fill the rest of your '
+        + `${status.totalLands} lands and go to your weakest colors. Dual lands count for both colors, Command Tower for all, `
+        + 'conditional rainbow lands (Exotic Orchard) as 0.75, and "spend only on..." lands as 0.5.';
+    return el('section', { class: 'essentials mana-panel', 'aria-label': 'Mana sources' },
+        el('div', { class: 'panel-title' }, 'Mana sources', el('span', { class: 'info-dot', 'data-tip': info }, 'i')),
+        status.rows.map((row) => {
+            const why = [];
+            if (row.commander) why.push(`${row.commander} to cast ${s.you.commander.name.split(',')[0]} on curve`);
+            if (row.spells) why.push(`${row.spells} for your ${row.cards} early ${COLOR_NAMES[row.color] || row.color} spell${row.cards === 1 ? '' : 's'}`);
+            const tip = `${COLOR_NAMES[row.color] || row.color}: you have ${fmtSources(row.have)} source${row.have === 1 ? '' : 's'} from lands; `
+                + `the deck wants about ${row.need} (${why.join('; ') || 'at least one'}). `
+                + `With ~${row.basics} basic${row.basics === 1 ? '' : 's'} added that's ${fmtSources(row.projected)}. `
+                + (row.short > 0 ? `Short ${fmtSources(row.short)} - pick lands that make ${COLOR_NAMES[row.color] || row.color}.` : 'Covered.');
+            const pct = row.need ? Math.min(100, (row.projected / row.need) * 100) : 100;
+            const havePct = row.need ? Math.min(100, (row.have / row.need) * 100) : 100;
+            const cls = row.status === 'good' ? 'ess-met' : row.status === 'caution' ? 'ess-behind' : 'ess-short';
+            return el('div', { class: `ess-row mana-row ${cls}`, 'data-tip': tip, tabindex: '0', 'aria-label': tip },
+                el('span', { class: 'mana-sym', 'aria-hidden': 'true' }, symImg(row.color, 16)),
+                el('span', { class: 'ess-label' }, row.short > 0 ? `Need ${fmtSources(Math.ceil(row.short * 4) / 4)} more` : 'Covered',
+                    el('span', { class: 'muted mana-basics' }, ` · +${row.basics} basic${row.basics === 1 ? '' : 's'}`)),
+                el('span', { class: 'ess-count' }, el('strong', {}, fmtSources(row.have)), ` / ${row.need}`),
+                el('div', { class: 'ess-bar mana-bar', 'aria-hidden': 'true' },
+                    el('div', { class: 'mana-bar-basics', style: { width: `${pct}%` } }),
+                    el('div', { class: 'mana-bar-lands', style: { width: `${havePct}%` } })));
+        }));
+}
+
+/** Chips for a land offer: which colors it makes, highlighting the ones you're short on. */
+function landChips(card, pool) {
+    const identity = (S.server.you.commander?.colorIdentity || []);
+    const src = landSources(card, identity);
+    const colors = Object.keys(src);
+    const name = (c) => COLOR_NAMES[c] || c;
+    const desc = (c) => (src[c] === 1 ? name(c) : `${name(c)} (${src[c]})`);
+    if (!colors.length) return [{ key: 'colorless', label: 'No colors', tone: 'caution', tip: 'Makes no colored mana in your colors.' }];
+    const status = currentManaStatus(pool);
+    const helps = status ? landHelps(card, status, identity) : [];
+    const all = colors.length === identity.length && identity.length > 1;
+    const makes = all ? 'Any of your colors' : `Makes ${colors.map(desc).join(', ')}`;
+    if (helps.length) {
+        return [{ key: 'fixes', label: `Fixes ${helps.map((h) => h.color).join('')}`, tone: 'good',
+            tip: `${makes}. You're short on ${helps.map((h) => name(h.color)).join(' and ')} sources.` }];
+    }
+    return [{ key: 'makes', label: all ? 'Any color' : colors.join(''), tone: 'neutral',
+        tip: `${makes}. Those colors are already covered.` }];
 }
 
 function curvePanel(cards, fraction, title = 'Mana curve') {
@@ -654,7 +727,7 @@ function renderOffers(offers, round, mulliganed = false) {
     host.classList.toggle('five-up', offers.length >= 5);
     host.dataset.autoNotified = '';
     host.replaceChildren(...offers.map((card, i) => {
-        const chips = isLandRound ? [] : offerChips(card, pool, s.you.targets, progress);
+        const chips = isLandRound ? landChips(card, pool) : offerChips(card, pool, s.you.targets, progress);
         const flip = card.imageBack ? el('button', {
             class: 'flip-btn', type: 'button', title: 'Show other face', 'aria-label': `Show other face of ${card.name}`,
             onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('.offer').classList.toggle('flipped'); },
@@ -1026,7 +1099,7 @@ function renderSidebar(flashNewest = false) {
     side.replaceChildren(...[
         commanderHeader(s.you.commander, s.you.theme ? el('span', { class: 'tag tag-gold cmd-theme' }, `🧭 ${s.you.theme.name}`) : null),
         commanderCard(s.you.commander),
-        ...[essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)].filter(Boolean),
+        ...[s.roundKind === 'land' ? manaPanel(pool) : null, essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)].filter(Boolean),
         el('div', { class: 'side-list' }, groupByType(pool).map(([type, cards]) => el('section', { class: 'side-group' },
             el('h3', {}, `${type}`, el('span', { class: 'count' }, String(cards.length))),
             cards.map((c) => {

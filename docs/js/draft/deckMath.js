@@ -67,14 +67,45 @@ export function isRamp(card) {
     return RAMP_TEXT.test(card.oracleText || '');
 }
 
-/** Colors a land can make, limited to the commander's identity. Fetch lands count as half a source of each. */
+export const CONDITIONAL_ANY = 0.75;   // Exotic Orchard, Reflecting Pool, Thriving lands' chosen color
+export const RESTRICTED_ANY = 0.5;     // "Spend this mana only..." (Cavern of Souls, Unclaimed Territory)
+const BASIC_TYPES = { plains: 'W', island: 'U', swamp: 'B', mountain: 'R', forest: 'G' };
+
+// ---------- what a land makes ----------
+const ADD_SYMBOLS = /\{([WUBRG])\}/g;
+
+/**
+ * How much a land counts as a source of each color in `identity` (0..1 per color).
+ * Plain lands and duals: 1 for each color. Command Tower / City of Brass: 1 for every color.
+ * Conditional "any color" lands (Exotic Orchard, Reflecting Pool, a Thriving land's chosen color): 0.75.
+ * Restricted mana (Cavern of Souls): 0.5. Fetch lands: 1 for each basic type they can find.
+ */
 export function landSources(card, identity) {
     const out = {};
+    const text = card.oracleText || '';
     const produced = (card.producedMana || []).filter((c) => identity.includes(c));
+    const set = (c, v) => { if (identity.includes(c)) out[c] = Math.max(out[c] || 0, v); };
+
     if (produced.length) {
-        for (const c of produced) out[c] = 1;
-    } else if (/search your library for an? .*(?:basic )?land/i.test(card.oracleText || '')) {
-        for (const c of identity) out[c] = 0.5;
+        const anyColor = /any color|any one color|any type|chosen color|commander's color identity/i.test(text);
+        const explicit = new Set([...text.matchAll(ADD_SYMBOLS)].map((m) => m[1]));
+        if (!anyColor) {
+            for (const c of produced) set(c, 1);
+        } else {
+            const restricted = /spend this mana only|spend that mana only/i.test(text);
+            const unconditional = /commander's color identity/i.test(text)
+                || (/add one mana of any color/i.test(text) && !/could produce|chosen color|choose a color/i.test(text));
+            const anyWeight = restricted ? RESTRICTED_ANY : unconditional ? 1 : CONDITIONAL_ANY;
+            for (const c of produced) set(c, explicit.has(c) ? 1 : anyWeight);
+        }
+        return out;
+    }
+    // Fetch lands: what they can find.
+    const fetch = text.match(/search your library for ([^.]*)/i);
+    if (fetch && /land|plains|island|swamp|mountain|forest/i.test(fetch[1])) {
+        const types = [...fetch[1].matchAll(/plains|island|swamp|mountain|forest/gi)].map((m) => BASIC_TYPES[m[0].toLowerCase()]);
+        if (types.length) types.forEach((c) => set(c, 1));
+        else if (/basic land/i.test(fetch[1])) identity.forEach((c) => set(c, 1));   // Evolving Wilds, Fabled Passage
     }
     return out;
 }

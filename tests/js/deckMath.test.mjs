@@ -73,9 +73,9 @@ test('colorless commander gets Wastes', () => {
     assert.ok(out.basics.C > 0);
 });
 
-test('fetch lands count as half sources of every identity color', () => {
+test('fetch lands count as full sources of the basic types they find', () => {
     const fetch = land('Fetch', [], 'Search your library for a Plains or Island card');
-    assert.deepEqual(landSources(fetch, ['W', 'U']), { W: 0.5, U: 0.5 });
+    assert.deepEqual(landSources(fetch, ['W', 'U']), { W: 1, U: 1 });
 });
 
 test('suggested cuts remove the lowest-scoring spells to hit deck size', () => {
