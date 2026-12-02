@@ -1,0 +1,27 @@
+name: Refresh Card Cache
+
+# The draft API keeps Scryfall card data (types, prices, legality, image links) in Redis for 30 days so
+# drafts start fast. Run this by hand to throw that cache away early (e.g. after a ban list or Game Changers
+# update): it writes a new stamp to api/data/card_cache_version.txt, which is part of every cache key, and
+# the push redeploys the API. Every card is then looked up fresh on its next use; old entries expire on
+# their own.
+on:
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write a new cache stamp
+        run: date -u +'%Y-%m-%d-%H%M%S' > api/data/card_cache_version.txt
+      - name: Commit and push
+        run: |
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add api/data/card_cache_version.txt
+          git commit -m "🤖 Refresh card cache - $(date -u +'%Y-%m-%d')"
+          git pull --rebase origin main
+          git push

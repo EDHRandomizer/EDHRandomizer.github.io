@@ -60,3 +60,9 @@ def test_cache_failures_fall_back_to_fetching():
 def test_engine_gives_a_real_source_its_store():
     store = MemoryStore()
     assert de.DraftEngine(store).source.cache is store
+
+
+def test_cache_keys_carry_the_version_stamp():
+    assert de.CARD_CACHE_VERSION and de.CARD_CACHE_VERSION != 'v1'
+    assert de.CardSource._cache_key('Sol Ring') == f'sf:{de.CARD_CACHE_VERSION}:sol ring'
+    assert de.SCRYFALL_CACHE_SECONDS == 30 * 24 * 3600

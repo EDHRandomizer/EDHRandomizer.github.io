@@ -33,6 +33,7 @@ Concurrency model (safe on Redis without transactions):
 
 import json
 import math
+import os
 import random
 import re
 import string
@@ -292,7 +293,15 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
     return card
 
 
-SCRYFALL_CACHE_SECONDS = 3 * 24 * 3600   # card data barely changes; prices drift a little
+SCRYFALL_CACHE_SECONDS = 30 * 24 * 3600  # stale prices / ban lists for a while are fine
+# Part of every cache key: the "Refresh Card Cache" workflow writes a new stamp to this file, so after the
+# redeploy every card is looked up fresh (the old entries just expire).
+_CACHE_VERSION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'card_cache_version.txt')
+try:
+    with open(_CACHE_VERSION_FILE, encoding='utf-8') as _f:
+        CARD_CACHE_VERSION = _f.read().strip() or 'v1'
+except OSError:
+    CARD_CACHE_VERSION = 'v1'
 _SF_KEEP = ('name', 'mana_cost', 'cmc', 'type_line', 'colors', 'color_identity', 'produced_mana', 'oracle_text',
             'rarity', 'edhrec_rank', 'scryfall_uri', 'id', 'game_changer', 'layout', 'power', 'toughness', 'loyalty',
             'defense')
@@ -436,7 +445,7 @@ class CardSource:
 
     @staticmethod
     def _cache_key(name: str) -> str:
-        return f'sf:v1:{name.lower()}'
+        return f'sf:{CARD_CACHE_VERSION}:{name.lower()}'
 
     def _cache_get(self, names: List[str]) -> Dict[str, Dict[str, Any]]:
         """Cached Scryfall cards by requested name. Any cache trouble just means fetching them."""
