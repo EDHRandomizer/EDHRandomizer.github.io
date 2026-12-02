@@ -198,3 +198,10 @@ def test_tech_rounds_always_show_high_synergy_non_staple_tech_from_the_commander
     assert [c['name'] for c in sure] == ['A', 'D', 'Talon Gates of Madara']   # synergy first, then less played
     assert sure[0]['inclusionRate'] == 0.05                                     # the pool's copy
     assert special_rounds.tech_on_commander_page(cands, {'spells': [], 'lands': []}, 3) == []
+
+
+def test_whtz_is_never_rolled_or_offered():
+    from api import commanders
+    from api.draft_engine import card_allowed
+    assert all(r['name'] != 'Whtz, the Bibliophile' for p in ('week', 'month', '2year') for r in commanders.load_rankings(p))
+    assert not card_allowed(_card('Whtz, the Bibliophile'), list('WUBRG'), set(), True)

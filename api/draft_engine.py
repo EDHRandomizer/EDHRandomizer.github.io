@@ -45,6 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from api import commander_power, special_rounds
+from api.commanders import NOT_FOR_DRAFT
 from api.card_roles import ESSENTIALS, compute_targets, essential_counts, roles_for
 
 DRAFT_TTL = 48 * 60 * 60          # draft data lives 48h
@@ -509,7 +510,8 @@ def scryfall_finder(sf_cards: List[Dict[str, Any]]) -> Callable[[str], Optional[
 def card_allowed(card: Dict[str, Any], colors: List[str], excluded_names: set, include_gc: bool,
                  sol_ring_gc: bool = True) -> bool:
     """Can this card be offered to a deck with these colors? (commander, Command Tower, banned, GCs excluded)"""
-    if card['name'] in excluded_names or card['name'] == COMMAND_TOWER or not card['legal']:
+    if card['name'] in excluded_names or card['name'] == COMMAND_TOWER or card['name'] in NOT_FOR_DRAFT \
+            or not card['legal']:
         return False
     if (card['gameChanger'] or (sol_ring_gc and card['name'] in EXTRA_GAME_CHANGERS)) and not include_gc:
         return False

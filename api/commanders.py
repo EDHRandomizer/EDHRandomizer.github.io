@@ -27,6 +27,10 @@ MAX_RANK = 1400
 SALTY_THRESHOLD = 1.0    # EDHREC salt score (only known for the top ~100)
 COLORS = ['W', 'U', 'B', 'R', 'G']
 
+# Cards that do nothing in a 100-card draft deck: never rolled as commanders, never offered as picks
+# (api/draft_engine.card_allowed). Whtz needs a 200-card library.
+NOT_FOR_DRAFT = {'Whtz, the Bibliophile'}
+
 _ROWS: Dict[str, List[Dict[str, Any]]] = {}
 
 
@@ -36,8 +40,8 @@ def load_rankings(period: str = 'month') -> List[Dict[str, Any]]:
         path = os.path.join(ROOT, 'docs', 'data', CSV_BY_PERIOD[period])
         with open(path, encoding='utf-8') as f:
             for r in csv.DictReader(f):
-                if not r.get('Rank', '').isdigit() or ' // ' in r.get('Name', ''):
-                    continue   # partners are excluded
+                if not r.get('Rank', '').isdigit() or ' // ' in r.get('Name', '') or r.get('Name') in NOT_FOR_DRAFT:
+                    continue   # partners and NOT_FOR_DRAFT are excluded
                 try:
                     salt = float(r.get('Salt') or 0)
                 except ValueError:
