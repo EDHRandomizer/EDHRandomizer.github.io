@@ -643,7 +643,7 @@ function renderRoundInfo() {
     const next = info.nextSpecial;
     $('#round-info').innerHTML = `${chip}${count}
         <div class="progress" aria-hidden="true"><div style="width:${(100 * s.round) / s.totalRounds}%"></div></div>
-        ${next ? `<span class="next-special" title="${escapeHtml(next.description)}">Next: ${next.icon} ${escapeHtml(next.name)}</span>` : ''}`;
+        ${next ? `<span class="next-special" title="Scout: ${escapeHtml(next.description)}">🔭 ${next.inRounds === 1 ? 'Next pick' : `In ${next.inRounds} picks`}: ${next.icon} ${escapeHtml(next.name)}</span>` : ''}`;
 }
 
 /** Special rounds: a splash as they start (surprise rounds aren't announced, so they get a bigger one). */

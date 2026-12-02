@@ -654,8 +654,8 @@ def perk_players(*perk_lists):
 
 def test_draft_effects_combine_and_cap_extra_options():
     eff = draft_effects([FOURTH, FOURTH, FOURTH, MULLIGAN, DOUBLE, ARCHETYPE, {'id': 'x', 'effects': {'distributionShift': -50}}])
-    assert eff == {'archetype': True, 'archetypeRounds': 20, 'extraOptions': 2, 'rerolls': 2, 'doublePicks': 1, 'takeAll': 0}
-    assert draft_effects(None) == {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0, 'takeAll': 0}
+    assert eff == {'archetype': True, 'archetypeRounds': 20, 'extraOptions': 2, 'rerolls': 2, 'doublePicks': 1, 'takeAll': 0, 'scout': False}
+    assert draft_effects(None) == {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0, 'takeAll': 0, 'scout': False}
 
 
 def test_archetypes_come_from_taglinks_by_popularity():

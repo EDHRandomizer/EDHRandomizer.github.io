@@ -163,9 +163,12 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 def draft_effects(perks: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
     """Combined drafting-perk effects for one player."""
-    eff = {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0, 'takeAll': 0}
+    eff = {'archetype': False, 'archetypeRounds': 0, 'extraOptions': 0, 'rerolls': 0, 'doublePicks': 0, 'takeAll': 0,
+           'scout': False}
     for perk in perks or []:
         e = (perk or {}).get('effects') or {}
+        if e.get('scout'):
+            eff['scout'] = True
         if e.get('archetype'):
             eff['archetype'] = True
             eff['archetypeRounds'] = max(eff['archetypeRounds'], int(e.get('archetypeRounds') or ARCHETYPE_ROUNDS))
@@ -1229,8 +1232,17 @@ class DraftEngine:
             info['landNumber'] = sum(1 for e in before if e['kind'] == 'land') + 1
         elif entry['kind'] == 'spell':
             info['pickNumber'] = info['spellIndex'] + 1
-        info['nextSpecial'] = None          # special rounds are always a surprise
+        info['nextSpecial'] = None          # special rounds are a surprise (except to Scouts: see next_special)
         return info
+
+    def next_special(self, meta: Dict[str, Any], r: int) -> Optional[Dict[str, Any]]:
+        """The next special round after round r, for the Scout perk: what it is and how many picks away."""
+        sched = self._schedule(meta)
+        for r2 in range(r + 1, len(sched)):
+            desc = special_rounds.describe(sched[r2])
+            if desc:
+                return {**desc, 'inRounds': r2 - r}
+        return None
 
     def round_seconds(self, meta: Dict[str, Any], r: int) -> int:
         entry = self._entry(meta, r)
@@ -1638,6 +1650,8 @@ class DraftEngine:
                             'rerollsLeft': max(0, eff.get('rerolls', 0) - self._uses(draft_id, me['id'], 'reroll', eff.get('rerolls', 0))),
                             'doublePicksLeft': max(0, eff.get('doublePicks', 0) - self._uses(draft_id, me['id'], 'double', eff.get('doublePicks', 0))),
                             'takeAllLeft': max(0, eff.get('takeAll', 0) - self._uses(draft_id, me['id'], 'greedy', eff.get('takeAll', 0)))}
+            if drafting and state.get('roundInfo') and (eff.get('scout') or draft_effects(me.get('perks')).get('scout')):
+                state['roundInfo'] = {**state['roundInfo'], 'nextSpecial': self.next_special(meta, r)}
             if prepping:
                 state['you']['archetypes'] = me.get('archetypes') or []
                 state['you']['prep'] = prep_states.get(me['id'])

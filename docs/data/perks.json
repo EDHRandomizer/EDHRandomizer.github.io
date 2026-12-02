@@ -265,6 +265,24 @@
           "description": "Once per draft, take every card you're offered."
         }
       ]
+    },
+    {
+      "type": "draft_scout",
+      "name": "Draft: Scout",
+      "perks": [
+        {
+          "id": "scout",
+          "name": "Scout",
+          "rarity": "uncommon",
+          "perkPhase": "drafting",
+          "type": "draft_scout",
+          "icon": "🔭",
+          "effects": {
+            "scout": true
+          },
+          "description": "See which special round is coming next, and how many picks away it is, all draft long."
+        }
+      ]
     }
   ]
 }

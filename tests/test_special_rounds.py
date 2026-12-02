@@ -111,6 +111,20 @@ def test_special_rounds_are_never_announced_and_count_as_picks(eng):
     assert engine.get_state(d, 'p0')['phase'] == 'building'
 
 
+def test_scout_sees_the_next_special_round_and_how_far_away_it_is(eng):
+    engine, clock = eng
+    ps = players(2)
+    ps[0]['perks'] = [{'id': 'scout', 'effects': {'scout': True}}]
+    d = engine.create_draft(ps, dict(SMALL))['id']
+    force_schedule(engine, d, [{'kind': 'spell'}, {'kind': 'spell'}, {'kind': 'spell', 'special': 'blind', 'params': {}},
+                               {'kind': 'land'}])
+    engine.store.delete(engine._k_offers(d, 'p1'))
+    clock.advance(5)
+    scout = engine.get_state(d, 'p0')['roundInfo']['nextSpecial']
+    assert scout['key'] == 'blind' and scout['inRounds'] == 2
+    assert engine.get_state(d, 'p1')['roundInfo']['nextSpecial'] is None      # only the Scout sees it
+
+
 def test_reading_rounds_get_double_time(eng):
     engine, clock = eng
     for key in ('conspiracy', 'silver_border', 'banned', 'gamechangers', 'test_cards'):
