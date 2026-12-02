@@ -10,7 +10,7 @@ import { landHelps, landSources, manaBaseStatus } from './manaBase.js';
 import { icon, iconSvg, specialIcon } from './icons.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
-    $, $$, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
+    $, $$, SHOW_PRICES, attachPreview, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     scaledCurve, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
@@ -226,7 +226,7 @@ function commanderHeader(commander, extra = null) {
         el('div', { class: 'cmd-text' },
             el('div', { class: 'cmd-label' }, 'Commander'),
             el('div', { class: 'cmd-name' }, commander.name),
-            el('div', { class: 'cmd-meta', html: `${manaCostHtml(commander.manaCost, 15)}<span class="ci">${colorPipsHtml(commander.colorIdentity, 15)}</span>` })),
+            el('div', { class: 'cmd-meta', html: manaCostHtml(commander.manaCost, 15) })),
         extra);
     attachPreview(node, commander);
     return node;
@@ -267,28 +267,29 @@ function landMode(s = S.server) {
     return s?.roundKind === 'land' || LAND_SPECIALS.has(s?.roundInfo?.special?.key);
 }
 
-function landPicksLeft() {
-    const s = S.server;
-    if (s.roundKind !== 'land') return s.phase === 'drafting' ? s.settings.landRounds : 0;
-    const left = s.settings.landRounds - (s.roundInfo?.landNumber || 1) + 1;
-    return Math.max(0, left - (s.picks?.[s.round] ? 1 : 0));
-}
-
 function currentManaStatus(pool) {
     const s = S.server;
     const commander = s.you.commander;
     if (!(commander?.colorIdentity || []).length) return null;
-    return manaBaseStatus({ commander, pool, deckSize: s.settings.deckSize, landPicksLeft: landPicksLeft() });
+    // Every land slot not picked yet counts as a basic, so what's left short can only be fixed by lands that make 2+ colors.
+    return manaBaseStatus({ commander, pool, deckSize: s.settings.deckSize, landPicksLeft: 0 });
 }
 
 function manaPanel(pool) {
     const status = currentManaStatus(pool);
     if (!status) return null;
     const s = S.server;
-    const info = 'How many lands that make each color your deck wants, so you can cast your commander on curve and your '
-        + 'colored spells on time (90% of games, counting the cards you\'ve seen by that turn). Your commander sets the minimum; '
-        + 'lots of cheap spells of a color raise it. Basics fill the rest of your '
-        + `${status.totalLands} lands and go to your weakest colors. Dual lands count for both colors, Command Tower for all, `
+    const identity = s.you.commander?.colorIdentity || [];
+    const multi = {};      // sources from picked lands that make two or more of your colors
+    for (const land of pool.filter(isLand)) {
+        const src = landSources(land, identity);
+        if (Object.keys(src).length < 2) continue;
+        for (const [c, v] of Object.entries(src)) multi[c] = (multi[c] || 0) + v;
+    }
+    const info = 'Lands that make more than one of your colors. A basic only makes one color, so with several colors '
+        + 'some of your lands need to make two or more to cast your commander on curve and your colored spells on time '
+        + '(90% of games). Each row shows how many more lands that make that color and another one you should pick. '
+        + 'Dual lands count for both colors, Command Tower and fetches for each color they find, '
         + 'conditional rainbow lands (Exotic Orchard) as 0.75, and "spend only on..." lands as 0.5.';
     return el('section', { class: 'essentials mana-panel', 'aria-label': 'Mana sources' },
         el('div', { class: 'panel-title' }, 'Mana sources', el('span', { class: 'info-dot', 'data-tip': info }, 'i')),
@@ -296,21 +297,26 @@ function manaPanel(pool) {
             const why = [];
             if (row.commander) why.push(`${row.commander} to cast ${s.you.commander.name.split(',')[0]} on curve`);
             if (row.spells) why.push(`${row.spells} for your ${row.cards} early ${COLOR_NAMES[row.color] || row.color} spell${row.cards === 1 ? '' : 's'}`);
-            const tip = `${COLOR_NAMES[row.color] || row.color}: you have ${fmtSources(row.have)} source${row.have === 1 ? '' : 's'} from lands; `
-                + `the deck wants about ${row.need} (${why.join('; ') || 'at least one'}). `
-                + `With ~${row.basics} basic${row.basics === 1 ? '' : 's'} added that's ${fmtSources(row.projected)}. `
-                + (row.short > 0 ? `Short ${fmtSources(row.short)} - pick lands that make ${COLOR_NAMES[row.color] || row.color}.` : 'Covered.');
-            const pct = row.need ? Math.min(100, (row.projected / row.need) * 100) : 100;
-            const havePct = row.need ? Math.min(100, (row.have / row.need) * 100) : 100;
+            const cname = COLOR_NAMES[row.color] || row.color;
+            const more = Math.ceil(row.short);
+            // Lands that make this color, out of how many it takes (the rest of the land slots can be basics).
+            const got = Math.round((multi[row.color] || 0) * 4) / 4;
+            const target = Math.ceil(got + row.short);
+            const tip = more > 0
+                ? `${cname}: pick about ${more} more land${more === 1 ? '' : 's'} that make ${cname} and another of your colors `
+                    + `(you have ${fmtSources(got)} so far). Your deck wants about ${row.need} ${cname} sources `
+                    + `(${why.join('; ') || 'at least one'}), and your other colors compete for the same land slots.`
+                : `${cname}: covered. Your deck wants about ${row.need} ${cname} sources (${why.join('; ') || 'at least one'}) and your lands can supply them.`;
+            const pct = target ? Math.min(100, (got / target) * 100) : 100;
             const cls = row.status === 'good' ? 'ess-met' : row.status === 'caution' ? 'ess-behind' : 'ess-short';
             return el('div', { class: `ess-row mana-row ${cls}`, 'data-tip': tip, tabindex: '0', 'aria-label': tip },
                 el('span', { class: 'mana-sym', 'aria-hidden': 'true' }, symImg(row.color, 16)),
-                el('span', { class: 'ess-label' }, row.short > 0 ? `Need ${fmtSources(Math.ceil(row.short * 4) / 4)} more` : 'Covered',
-                    el('span', { class: 'muted mana-basics' }, ` · +${row.basics} basic${row.basics === 1 ? '' : 's'}`)),
-                el('span', { class: 'ess-count' }, el('strong', {}, fmtSources(row.have)), ` / ${row.need}`),
+                el('span', { class: 'ess-label' }, more > 0 ? `${more} more` : 'Covered',
+                    more > 0 ? el('span', { class: 'muted mana-basics' }, ' that also make another color') : null),
+                more > 0 ? el('span', { class: 'ess-count' }, el('strong', {}, fmtSources(got)), ` / ${target}`)
+                    : el('span', { class: 'ess-count mana-ok' }, icon('check', 15)),
                 el('div', { class: 'ess-bar mana-bar', 'aria-hidden': 'true' },
-                    el('div', { class: 'mana-bar-basics', style: { width: `${pct}%` } }),
-                    el('div', { class: 'mana-bar-lands', style: { width: `${havePct}%` } })));
+                    el('div', { class: 'mana-bar-lands', style: { width: `${pct}%` } })));
         }));
 }
 
@@ -326,6 +332,10 @@ function landChips(card, pool) {
     const helps = status ? landHelps(card, status, identity) : [];
     const all = colors.length === identity.length && identity.length > 1;
     const makes = all ? 'Any of your colors' : `Makes ${colors.map(desc).join(', ')}`;
+    if (colors.length === 1 && identity.length > 1) {
+        // A one-color land doesn't fix anything a basic couldn't, so it doesn't count toward the panel's "more" lands.
+        return [{ key: 'makes', label: `Only ${colors[0]}`, tone: 'neutral', tip: `${makes} only, like a basic.` }];
+    }
     if (helps.length) {
         return [{ key: 'fixes', label: `Fixes ${helps.map((h) => h.color).join('')}`, tone: 'good',
             tip: `${makes}. You're short on ${helps.map((h) => name(h.color)).join(' and ')} sources.` }];

@@ -1339,3 +1339,6 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .draft-layout:not(.layout-deck) .stage-banner, .draft-layout:not(.layout-deck) .tip-banner { width: 100%; }
 }
 @media (max-width: 700px) { .draft-layout:not(.layout-deck) .offers .offer { width: auto; } }
+.mana-ok { color: var(--ok); display: inline-flex; }
+.mana-panel .ess-met .mana-bar .mana-bar-lands { background: var(--ok); }
+#toasts { bottom: 76px; }
