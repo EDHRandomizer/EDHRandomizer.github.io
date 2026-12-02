@@ -56,9 +56,9 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
               'description': 'Face down: you only see type and mana value. Every card is worth $15 or more, '
                              'and Game Changers can show up.'},
     'scangtech': {'rarity': 'uncommon', 'icon': '🛠️', 'name': 'ScangTech',
-                  'description': 'Hand-picked tech from the ScangTech list.', 'list': 'scangtech'},
+                  'description': 'Hand-picked tech from the ScangTech list.', 'list': 'scangtech', 'tech': True},
     'jptech': {'rarity': 'uncommon', 'icon': '🧪', 'name': 'JpTech',
-               'description': 'Hand-picked tech from the JpTech list.', 'list': 'jptech'},
+               'description': 'Hand-picked tech from the JpTech list.', 'list': 'jptech', 'tech': True},
     'silver_border': {'rarity': 'uncommon', 'icon': '🤡', 'name': 'Silver-Border',
                       'description': 'Un-cards! Silly, silver-bordered and not tournament legal. Double time to read them.',
                       'list': 'silver_border', 'time': 2},
@@ -211,6 +211,24 @@ def list_weight(card: Dict[str, Any]) -> float:
     total chance to be seen across all decks, instead of mono cards crowding out the gold ones. Only cards
     the deck can play are candidates in the first place."""
     return float(2 ** max(0, len(card.get('colorIdentity') or []) - 1))
+
+
+TECH_GUARANTEED = 3     # tech-list cards that are also on the commander's EDHREC page: up to this many always shown
+
+
+def is_tech_round(entry: Optional[Dict[str, Any]]) -> bool:
+    """Hand-picked tech lists (ScangTech, JpTech; mark new ones with 'tech': True)."""
+    return bool((SPECIAL_ROUNDS.get((entry or {}).get('special') or '') or {}).get('tech'))
+
+
+def tech_on_commander_page(cands: List[Dict[str, Any]], pool: Dict[str, Any], limit: int) -> List[Dict[str, Any]]:
+    """Tech-list cards this commander's EDHREC decks actually play (most-played first, at most `limit`), as
+    the pool's copies so they carry the commander's inclusion and synergy."""
+    names = {c['name'] for c in cands}
+    on_page = [c for c in pool.get('spells', []) + pool.get('lands', [])
+               if c.get('source') == 'edhrec' and c['name'] in names]
+    on_page.sort(key=lambda c: -(c.get('inclusionRate') or 0))
+    return on_page[:max(0, limit)]
 
 
 def is_list_round(entry: Optional[Dict[str, Any]]) -> bool:

@@ -1400,9 +1400,13 @@ class DraftEngine:
                 if entry['special'] in ('essentials', 'mana_value'):
                     offer = offer_from(cands, used, offered_types, None, recs, k, rng)
                 elif special_rounds.is_list_round(entry):
-                    # Fixed lists: gold cards get their fair share (special_rounds.list_weight).
-                    weights = [special_rounds.list_weight(c) for c in cands]
-                    offer = [cands[i] for i in weighted_sample(cands, weights, min(k, len(cands)), rng)]
+                    # Tech lists: cards the commander's EDHREC decks play are always shown (up to 3).
+                    sure = special_rounds.tech_on_commander_page(cands, pool, min(k, special_rounds.TECH_GUARANTEED))                         if special_rounds.is_tech_round(entry) else []
+                    rest = [c for c in cands if c['name'] not in {s['name'] for s in sure}]
+                    # The other slots: gold cards get their fair share (special_rounds.list_weight).
+                    weights = [special_rounds.list_weight(c) for c in rest]
+                    offer = sure + [rest[i] for i in weighted_sample(rest, weights, min(k - len(sure), len(rest)), rng)]
+                    rng.shuffle(offer)
                 else:
                     offer = rng.sample(cands, min(k, len(cands)))
                 if len(offer) < k:      # not enough special cards: fill with ordinary ones

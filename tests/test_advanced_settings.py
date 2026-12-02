@@ -179,3 +179,17 @@ def test_list_rounds_weight_gold_cards_by_color_count():
     assert [w({'colorIdentity': list('WUBRG'[:n])}) for n in range(6)] == [1, 1, 2, 4, 8, 16]
     assert special_rounds.is_list_round({'special': 'scangtech'})
     assert not special_rounds.is_list_round({'special': 'expensive'})
+
+
+def test_tech_rounds_always_show_tech_cards_from_the_commanders_page():
+    assert special_rounds.is_tech_round({'special': 'scangtech'}) and special_rounds.is_tech_round({'special': 'jptech'})
+    assert not special_rounds.is_tech_round({'special': 'banned'})
+    cands = [_card(n) for n in ('Talon Gates of Madara', 'A', 'B', 'C', 'D', 'E')]
+    pool = {'spells': [_card('A', source='edhrec', inclusionRate=0.05), _card('B', source='edhrec', inclusionRate=0.4),
+                       _card('C', source='scryfall', inclusionRate=0), _card('D', source='edhrec', inclusionRate=0.2),
+                       _card('E', source='edhrec', inclusionRate=0.1)],
+            'lands': [_card('Talon Gates of Madara', type='Land', source='edhrec', inclusionRate=0.3)]}
+    sure = special_rounds.tech_on_commander_page(cands, pool, 3)
+    assert [c['name'] for c in sure] == ['B', 'Talon Gates of Madara', 'D']      # most-played first, at most 3
+    assert sure[0]['inclusionRate'] == 0.4                                      # the pool's copy
+    assert special_rounds.tech_on_commander_page(cands, {'spells': [], 'lands': []}, 3) == []
