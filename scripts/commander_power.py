@@ -125,8 +125,7 @@ def main():
     scale = cp.fit_scale(base)
     rows = sorted((cp.score(r, scale) for r in raws), key=lambda r: -r['power'])
     for r in rows:
-        r['fitWhy'] = cp.fit_points(r)
-        r['fit'] = cp.fit_weight(r['fitWhy'])
+        r['fit'], r['fitWhy'] = cp.draft_fit(r.get('themes') or {})
 
     os.makedirs(os.path.dirname(args.json), exist_ok=True)
     with open(args.json, 'w', encoding='utf-8') as f:
@@ -163,7 +162,7 @@ def main():
     for r in rows:
         tiers[r['tier']] = tiers.get(r['tier'], 0) + 1
     print(f'\n{len(rows)} scored, {failed} without EDHREC data. Tiers: {tiers}')
-    poor = sorted((r for r in rows if r['fit'] < 1), key=lambda r: r['fit'])
+    poor = sorted((r for r in rows if r['fit'] < 0.95), key=lambda r: r['fit'])
     print(f'\nDraft fit: {len(poor)} commanders offered less often. Worst 30:')
     for r in poor[:30]:
         why = ', '.join(f'{k} {v:g}' for k, v in sorted(r['fitWhy'].items(), key=lambda kv: -kv[1]))

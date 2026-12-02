@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from api import special_rounds  # noqa: E402
 from api.draft_engine import (DEFAULT_SETTINGS, base_weight, card_allowed, generate_offer,  # noqa: E402
-                              normalize_settings)
+                              normalize_settings, scryfall_to_card, thin_counterspells)
 
 
 def _card(name, **kw):
@@ -21,7 +21,7 @@ def test_defaults_match_the_old_behavior():
     s = normalize_settings({})
     for key in ('solRingGameChanger', 'weightInclusion', 'weightSynergy', 'weightPrice', 'typeBalance', 'rampCurve',
                 'roundVariety', 'offColorFetchFilter', 'specialExtraTime', 'commanderFit', 'popularityCurve', 'hints',
-                'noExtraTurns', 'specialRounds'):
+                'noExtraTurns', 'specialRounds', 'thinCounterspells'):
         assert s[key] is True, key
     assert s['adaptive'] is False and s['includeGameChangers'] is False
     assert s['specialFrequency'] == 'normal' and s['disabledSpecials'] == []
@@ -121,3 +121,33 @@ def test_popularity_curve_can_be_switched_off(monkeypatch):
     top = {f'T{i}' for i in range(20)}
     assert _hits(monkeypatch, rows, top) < 150                      # rank 1-20 sits far below the curve's peak
     assert _hits(monkeypatch, rows, top, curve=False) > 350         # ~450 of 900 when every rank is alike
+
+
+def test_counterspells_are_detected():
+    def card(text, t='Instant'):
+        return scryfall_to_card({'name': 'x', 'type_line': t, 'oracle_text': text})
+    assert card('Counter target spell.').get('counterspell')
+    assert card('Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 bird.').get('counterspell')
+    assert card('Counter target activated or triggered ability.').get('counterspell')
+    assert card('Flash\nWhen this enters, counter target spell with mana value 2 or less.', 'Creature').get('counterspell')
+    assert not card('Put a +1/+1 counter on target creature.').get('counterspell')
+    assert not card('Proliferate. Draw a card.').get('counterspell')
+
+
+def test_counterspells_are_thinned_to_about_five_percent():
+    pool = [_card(f'cs{i}', type='Instant', counterspell=True) for i in range(30)] + [_card(f'c{i}') for i in range(70)]
+    w = thin_counterspells(pool, [1.0] * len(pool))
+    share = sum(x for c, x in zip(pool, w) if c.get('counterspell')) / sum(w)
+    assert abs(share - 0.05) < 1e-9
+    few = [_card('cs', counterspell=True)] + [_card(f'c{i}') for i in range(99)]
+    assert thin_counterspells(few, [1.0] * 100) == [1.0] * 100        # already under the cap: untouched
+
+    # A counterspell-heavy pool with the usual mix of types: 25% counterspells, other instants, sorceries...
+    mixed = [_card(f'cs{i}', type='Instant', counterspell=True) for i in range(25)] +         [_card(f'i{i}', type='Instant') for i in range(15)] + [_card(f's{i}', type='Sorcery') for i in range(15)] +         [_card(f'a{i}', type='Artifact') for i in range(10)] + [_card(f'c{i}') for i in range(35)]
+
+    def offered(rules):
+        rng = random.Random(5)
+        return sum(c.get('counterspell', False) for _ in range(300)
+                   for c in generate_offer(mixed, set(), {}, None, None, 3, rng, rules=rules))
+    thin, full = offered({}), offered({'thinCounterspells': False})
+    assert thin < 80 and full > 150            # 900 cards offered: ~6% vs ~20%

@@ -96,13 +96,15 @@ DEFAULT_SETTINGS = {
     'specialFrequency': 'normal',  # low / normal / high
     'disabledSpecials': [],        # special round types that never come up
     'specialExtraTime': True,      # unusual special rounds get double time
-    'commanderFit': True,          # counterspell / combo commanders are offered less often
+    'thinCounterspells': True,     # counterspells are at most ~5% of offers
+    'commanderFit': True,          # commanders that can only be built as counterspells / combo... come up less
     'popularityCurve': True,       # commander choices center on mid-popularity commanders
     'hints': True,                 # offer chips and sidebar guides (client only)
 }
 BOOL_SETTINGS = ('includeGameChangers', 'adaptive', 'specialRounds', 'noExtraTurns', 'solRingGameChanger',
                  'weightInclusion', 'weightSynergy', 'weightPrice', 'typeBalance', 'rampCurve', 'roundVariety',
-                 'offColorFetchFilter', 'specialExtraTime', 'commanderFit', 'popularityCurve', 'hints')
+                 'offColorFetchFilter', 'specialExtraTime', 'commanderFit', 'popularityCurve', 'hints',
+                 'thinCounterspells')
 
 SETTING_LIMITS = {
     'deckSize': (40, 100),
@@ -237,6 +239,9 @@ def primary_type(type_line: str) -> str:
 
 # Cards whose printed mana value says little about when you cast them (kept off the mana curve):
 # self cost reduction (Chandra's Incinerator), affinity, convoke, delve, improvise.
+# Counterspells (Counterspell, Mana Drain, Swan Song, Stifle...): thinned out of offers, see generate_offer.
+_COUNTERSPELL = re.compile(r'\bcounter (?:target|up to (?:one|two|three) target|that|all|each) [^.]*?\b(?:spells?|abilit(?:y|ies))\b', re.I)
+COUNTERSPELL_SHARE = 0.05      # at most ~5% of what a player is offered is a counterspell (~6 in a 40-pick draft)
 _COST_REDUCED = re.compile(r'this spell costs [^.]*less to cast|\baffinity for\b|\bconvoke\b|\bdelve\b|\bimprovise\b', re.I)
 
 
@@ -274,6 +279,8 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
     full_text = sf.get('oracle_text') or ' '.join(f.get('oracle_text', '') for f in faces)
     if card_type != 'Land' and _COST_REDUCED.search(full_text or ''):
         card['offCurve'] = True
+    if card_type != 'Land' and _COUNTERSPELL.search(full_text or ''):
+        card['counterspell'] = True
     if extra:
         card.update(extra)
     return card
@@ -808,6 +815,8 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
 
     weights = [base_weight(c, rules) * adaptive_factor(c, recs, coverage) * type_factor(c) * ramp_factor(c)
                * commander_power.balance_factor(c, tilt) for c in candidates]
+    if rules.get('thinCounterspells', True):
+        weights = thin_counterspells(candidates, weights)
     # Oversample, then keep k with distinct types where possible (variety inside a round).
     picked = [candidates[i] for i in weighted_sample(candidates, weights, min(len(candidates), k * 4), rng)]
     offer: List[Dict[str, Any]] = []
@@ -824,6 +833,20 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
         if c not in offer:
             offer.append(c)
     return offer
+
+
+def thin_counterspells(candidates: List[Dict[str, Any]], weights: List[float],
+                       share: float = COUNTERSPELL_SHARE) -> List[float]:
+    """Scale counterspells down so they make up at most `share` of the offer weight. Commanders whose decks
+    run lots of counterspells (Eluge, Talrand) would otherwise be offered them constantly; most pools are
+    already under the cap and are left alone."""
+    total = sum(weights)
+    counter = sum(w for c, w in zip(candidates, weights) if c.get('counterspell'))
+    if not total or counter / total <= share or counter >= total:
+        return weights
+    s = counter / total
+    f = share * (1 - s) / (s * (1 - share))
+    return [w * f if c.get('counterspell') else w for c, w in zip(candidates, weights)]
 
 
 def best_offer_index(offers: List[Dict[str, Any]]) -> int:

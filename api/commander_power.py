@@ -44,7 +44,7 @@ _DRAWS = re.compile(r'\bdraws? (a|two|three|x|that many|cards?)\b', re.I)
 _SELF_REDUCE = re.compile(r'this spell costs \{?[\dx]+\}? less|costs \{1\} less to cast for each', re.I)
 _ROLE_LETTER = {'ramp': 'R', 'advantage': 'A', 'removal': 'X', 'wipe': 'W'}
 
-# ---- Draft fit: commanders that play badly in a draft (counterspell control, combo) ----
+# ---- Draft fit: commanders that can only really be built as counterspells, extra turns, combo or control ----
 _COUNTERSPELL = re.compile(r'counter target (spell|noncreature|instant|creature spell|activated|triggered)', re.I)
 _STAX = re.compile(r"(don't untap|doesn't untap|can't untap|players can't|each player can't|can't cast more than|"
                    r"costs? \{[12]\} more|skips? (their|your) (untap|draw))", re.I)
@@ -60,43 +60,51 @@ COMBO_PIECES = {
     'Gravecrawler', 'Phyrexian Delver', 'Aetherflux Reservoir', "Bolas's Citadel", "Sensei's Divining Top",
     'Paradox Engine', 'Displacer Kitten', 'Hullbreaker Horror',
 }
-FIT_HALF_AT = 3.0       # this many "unfun points" halves how often a commander is offered
-FIT_FLOOR = 0.15        # ...and it never drops below this (they still turn up now and then)
+FIT_FLOOR = 0.15        # a commander's choice weight never drops below this (they still turn up now and then)
 FIT_OVERRIDES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'commander_fit_overrides.json')
 
-
-# EDHREC tag shares (share of the commander's decks with the tag): no points up to `lo` (about the 90th
-# percentile of the top 1400 commanders), 3 points at `hi` (about the 99th), at most 4.
-# Stax isn't held against a commander, and extra turns are handled by the "Ban extra-turn cards" setting.
-FIT_TAGS = {
-    'counterspells': (('control', 'counterspells'), 0.10, 0.26),
-    'combo': (('combo',), 0.09, 0.19),     # B2 decks rarely run combo pieces, so the tag carries combo
+# Draft fit looks at how a commander's decks are actually built: EDHREC's theme tags (taglinks, a count of
+# decks per theme). An unfun build only costs a commander a lot when it is THE way to build it, i.e. it
+# clearly beats the commander's best other build. A popular unfun build with real alternatives
+# (Eluge: spellslinger; Talrand: spellslinger, tokens) only costs a little.
+#   tag: (cut when it's the only real build, cut when it's merely a popular build)
+UNFRIENDLY_BUILDS = {
+    'counterspells': (0.75, 0.15),
+    'extra-turns': (0.75, 0.15),
+    'combo': (0.70, 0.15),
+    'control': (0.30, 0.10),     # control is mostly fine: a slight nudge, even when it's the main build
 }
-FIT_MIN_POINTS = 2.0    # below this a commander isn't flagged at all
+# Themes that describe any deck rather than a way to build one: neither unfun nor an alternative.
+NOT_A_BUILD = {'good-stuff', 'midrange', 'card-draw', 'cantrips', 'removal', 'land-destruction'}
+LOCK_FROM, LOCK_FULL = 0.42, 0.72   # unfun decks / (unfun + best alternative build): 0 cut below, full cut above
+POPULAR_FROM, POPULAR_AT = 0.05, 0.20   # share of tagged decks: a build under 5% isn't popular; full small cut at 20%
+POPULAR_MAX = 0.15                  # popular-but-optional builds together cost at most this
+FIT_MIN_DECKS = 30                  # fewer tagged decks than this: too little data to judge
 
 
-def _tag_points(tags: Dict[str, float], keys, lo: float, hi: float) -> float:
-    share = sum(tags.get(k, 0) for k in keys)
-    return min(4.0, max(0.0, 3 * (share - lo) / (hi - lo)))
+def _clamp01(x: float) -> float:
+    return max(0.0, min(1.0, x))
 
 
-def fit_points(sig: Dict[str, Any]) -> Dict[str, float]:
-    """Why a commander plays badly in a draft, as points per reason (none = fine): counterspells beyond 5 and
-    known combo pieces beyond 2 in its Bracket 2 average deck (1.5 points each), plus how unusually often EDHREC
-    tags its decks control or combo. Counterspells and combo count the same."""
-    tags = sig.get('tags') or {}
-    deck = {
-        'counterspells': max(0, sig.get('counterspells', 0) - 5) * 1.5,
-        'combo': max(0, sig.get('combo_pieces', 0) - 2) * 1.5,
-    }
-    pts = {k: round(deck[k] + _tag_points(tags, *FIT_TAGS[k]), 2) for k in deck}
-    pts = {k: v for k, v in pts.items() if v >= 0.5}
-    return pts if sum(pts.values()) >= FIT_MIN_POINTS else {}
-
-
-def fit_weight(points: Dict[str, float]) -> float:
-    """How often the commander is offered as a choice, relative to a normal one (1.0)."""
-    return round(max(FIT_FLOOR, 1 / (1 + sum(points.values()) / FIT_HALF_AT)), 3)
+def draft_fit(themes: Dict[str, int]):
+    """(choice weight 0.15..1, reasons {tag: cut}) from a commander's EDHREC theme counts."""
+    total = sum(themes.values())
+    if total < FIT_MIN_DECKS:
+        return 1.0, {}
+    alt = max([c for t, c in themes.items() if t not in UNFRIENDLY_BUILDS and t not in NOT_A_BUILD] or [0])
+    weight, popular, reasons = 1.0, 0.0, {}
+    for tag, (lock_cut, popular_cut) in UNFRIENDLY_BUILDS.items():
+        c = themes.get(tag, 0)
+        if not c:
+            continue
+        lock = _clamp01((c / (c + alt) - LOCK_FROM) / (LOCK_FULL - LOCK_FROM))
+        pop = popular_cut * _clamp01((c / total - POPULAR_FROM) / (POPULAR_AT - POPULAR_FROM)) * (1 - lock)
+        weight *= 1 - lock_cut * lock
+        popular += pop
+        if lock_cut * lock + pop >= 0.03:
+            reasons[tag] = round(lock_cut * lock + pop, 3)
+    weight *= 1 - min(POPULAR_MAX, popular)
+    return round(max(FIT_FLOOR, weight), 3), reasons
 
 
 def tier_for(power: Optional[float]) -> Optional[str]:
@@ -142,6 +150,7 @@ def raw_signals(slug: str, get_json: Callable[[str], Optional[Dict[str, Any]]],
     texts = [_text(c) for c in nonland]
     tags = {t['slug']: round(t.get('count', 0) / n, 4) for t in (main.get('panels') or {}).get('taglinks') or []
             if t.get('slug') in ('control', 'counterspells', 'stax', 'prison', 'land-destruction', 'extra-turns', 'combo')}
+    themes = {t['slug']: int(t.get('count') or 0) for t in ((main.get('panels') or {}).get('taglinks') or [])[:30] if t.get('slug')}
 
     letters = {_ROLE_LETTER[r] for r in roles_for(name) if r in _ROLE_LETTER}
     cmd_text = _text(cmd)
@@ -171,7 +180,7 @@ def raw_signals(slug: str, get_json: Callable[[str], Optional[Dict[str, Any]]],
         # draft fit
         'counterspells': sum(1 for t in texts if _COUNTERSPELL.search(t)), 'stax': sum(1 for t in texts if _STAX.search(t)),
         'extra_turns': sum(1 for t in texts if _EXTRA_TURN.search(t)),
-        'combo_pieces': sum(1 for c in nonland if c['name'] in COMBO_PIECES), 'tags': tags,
+        'combo_pieces': sum(1 for c in nonland if c['name'] in COMBO_PIECES), 'tags': tags, 'themes': themes,
     }
 
 

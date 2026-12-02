@@ -150,19 +150,25 @@ def test_power_for_uses_the_table_then_the_live_cache():
 
 # ---------- draft fit: control / stax / combo commanders are offered less often ----------
 
-def test_fit_points_flag_counterspell_and_combo_decks_but_not_stax_or_extra_turns():
-    assert cp.fit_points({'counterspells': 3, 'combo_pieces': 1, 'tags': {}}) == {}
-    talrand = cp.fit_points({'counterspells': 9, 'tags': {'control': 0.08}})
-    assert talrand == {'counterspells': 6.0}
-    assert cp.fit_points({'combo_pieces': 1, 'tags': {'combo': 0.19}}) == {'combo': 3.0}      # combo tag carries combo
-    assert cp.fit_points({'stax': 9, 'extra_turns': 4, 'tags': {'stax': 0.2, 'extra-turns': 0.1}}) == {}
-    assert cp.fit_points({'counterspells': 6, 'tags': {}}) == {}          # one stray point isn't enough
+def test_draft_fit_only_hits_hard_when_the_unfun_build_is_the_only_build():
+    # Baral: counterspells is the main build, spellslinger a distant second -> big cut
+    baral, why = cp.draft_fit({'counterspells': 326, 'control': 312, 'spellslinger': 212, 'combo': 84})
+    assert baral < 0.45 and why['counterspells'] > 0.4
+    # Kinnan: combo crushes everything else -> big cut
+    assert cp.draft_fit({'combo': 972, 'ramp': 500, 'midrange': 427, 'artifacts': 186})[0] < 0.45
+    # Eluge / Talrand: popular counterspell builds, but spellslinger is bigger -> only a small nudge
+    eluge, _ = cp.draft_fit({'spellslinger': 803, 'control': 633, 'extra-turns': 306, 'counterspells': 193, 'combo': 142})
+    assert 0.8 <= eluge < 1.0
+    assert cp.draft_fit({'spellslinger': 569, 'tokens': 368, 'control': 273, 'counterspells': 137})[0] >= 0.8
 
 
-def test_fit_weight_halves_at_three_points_and_has_a_floor():
-    assert cp.fit_weight({}) == 1.0
-    assert cp.fit_weight({'combo': 3}) == 0.5
-    assert cp.fit_weight({'stax': 100}) == cp.FIT_FLOOR
+def test_draft_fit_control_is_a_slight_nudge_and_stax_is_fine():
+    control_only, _ = cp.draft_fit({'control': 500, 'voltron': 50})
+    assert 0.6 <= control_only < 0.75
+    assert cp.draft_fit({'stax': 1000, 'hatebears': 200})[0] == 1.0
+    assert cp.draft_fit({'tokens': 500, 'aristocrats': 300}) == (1.0, {})
+    assert cp.draft_fit({'combo': 20}) == (1.0, {})          # too few decks to judge
+    assert cp.draft_fit({'combo': 1000})[0] >= cp.FIT_FLOOR
 
 
 def test_offer_weight_uses_overrides_then_the_table(monkeypatch):

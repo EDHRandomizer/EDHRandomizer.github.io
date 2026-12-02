@@ -18,7 +18,7 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
     includeGameChangers: false, adaptive: false, specialRounds: true, balance: 'light', noExtraTurns: true,
     // Advanced (mirrors api/draft_engine.py DEFAULT_SETTINGS: every default is how the draft has always played)
     optionsPerRound: 3, solRingGameChanger: true, weightInclusion: true, weightSynergy: true, weightPrice: true,
-    typeBalance: true, rampCurve: true, roundVariety: true, offColorFetchFilter: true, specialFrequency: 'normal',
+    typeBalance: true, rampCurve: true, roundVariety: true, offColorFetchFilter: true, specialFrequency: 'normal', thinCounterspells: true,
     disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true };
 // Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
 const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommendations'], ['essentials', 'Essentials Round'],
@@ -496,7 +496,7 @@ const ADVANCED_FIELDS = {
     spellRounds: ['#set-spells', 'num'], landRounds: ['#set-lands', 'num'], landSeconds: ['#set-land-time', 'num'],
     buildSeconds: ['#set-build', 'num'], optionsPerRound: ['#set-options', 'num'], balance: ['#set-balance', 'value'],
     includeGameChangers: ['#set-gc', 'check'], solRingGameChanger: ['#set-solring', 'check'], noExtraTurns: ['#set-noturns', 'check'],
-    offColorFetchFilter: ['#set-fetch', 'check'], weightInclusion: ['#set-w-inclusion', 'check'], weightSynergy: ['#set-w-synergy', 'check'],
+    offColorFetchFilter: ['#set-fetch', 'check'], thinCounterspells: ['#set-counters', 'check'], weightInclusion: ['#set-w-inclusion', 'check'], weightSynergy: ['#set-w-synergy', 'check'],
     weightPrice: ['#set-w-price', 'check'], typeBalance: ['#set-w-types', 'check'], rampCurve: ['#set-w-ramp', 'check'],
     roundVariety: ['#set-w-variety', 'check'], adaptive: ['#set-adaptive', 'check'], commanderFit: ['#set-cmd-fit', 'check'],
     popularityCurve: ['#set-cmd-curve', 'check'], specialRounds: ['#set-special', 'check'], specialFrequency: ['#set-special-freq', 'value'],
@@ -547,6 +547,9 @@ function renderSettings() {
                 'Turn this off to let Sol Ring show up even with Game Changers off. Has no effect when Game Changers are allowed.'),
             advToggle('set-noturns', 'Ban extra-turn cards', draft.noExtraTurns !== false, ro,
                 'Removes every card that takes an extra turn (Time Warp, Nexus of Fate, Expropriate… about 50 cards) from every offer, including special rounds. The list is rebuilt weekly from Scryfall, so new extra-turn cards are caught automatically.'),
+            advToggle('set-counters', 'Thin out counterspells', draft.thinCounterspells !== false, ro,
+                'Some commanders\' decks run a lot of counterspells (Eluge, Talrand, Baral), so drafting straight from their EDHREC page would hand you counterspells every few picks. With this on, counterspells (anything that counters a spell or ability) are scaled down to at most about 5% of what you\'re offered, roughly 6 over a 40-pick draft. Pools that are already under that are left alone.',
+                'Off: counterspells show up as often as the commander\'s decks play them.'),
             advToggle('set-fetch', 'Hide off-color fetch lands', draft.offColorFetchFilter !== false, ro,
                 'A fetch land that searches for basic land types outside your colors (Verdant Catacombs in a red-green deck, which can only find a Forest) is mostly a worse land for you, so it is filtered out. Fetches that find any basic (Evolving Wilds, Fabled Passage) are always allowed.')),
 
@@ -576,7 +579,8 @@ function renderSettings() {
                 'Random commanders come from the top 1,400 on EDHREC (in the "Commanders from" period). By default the pick is weighted on a bell curve centered on rank 600, so you mostly see solid, playable commanders rather than the same top 50 or obscure ones. Perks can shift the center.',
                 'Off: every commander in the top 1,400 is equally likely.'),
             advToggle('set-cmd-fit', 'Show draft-unfriendly commanders less', draft.commanderFit !== false, ro,
-                'Commanders that need a specific deck to work, counterspell control and combo, play badly in a draft. Each one gets points from its EDHREC average deck (counterspells beyond 5, known combo pieces beyond 2) and how often EDHREC tags its decks control or combo. About 10% of the top 1,400 are flagged. Their chance drops in proportion: weight 1 / (1 + points/3), never below 0.15x.',
+                'Looks at how each commander\'s decks are actually built (EDHREC\'s theme tags). Counterspells, extra turns and combo only cost a commander a lot when they are THE way to build it, clearly ahead of its best other build: Baral, Kinnan or Narset come up about 40% as often, the most extreme about 30%. When there is a real alternative (Eluge and Talrand as spellslinger, Urza as artifacts), a popular unfun build costs only a little, 15% at most.',
+                'Control gets a slight nudge at most (up to 30% when a commander is nearly always built as control). Stax is not held against anyone. Of the top 1,400 commanders about 15 drop below 60% and about 50 below 80%; over 85% are untouched. Rebuilt weekly.',
                 'Off: they come up as often as their popularity says.')),
 
         advGroup('Special rounds',

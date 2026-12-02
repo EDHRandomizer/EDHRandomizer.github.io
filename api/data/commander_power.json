@@ -6,14 +6,18 @@
 "rank": 1292
 },
 "aang-at-the-crossroads": {
+"fit": 0.926,
+"fitWhy": {
+"combo": 0.074
+},
 "name": "Aang, at the Crossroads",
 "power": 0.666,
 "rank": 420
 },
 "aang-swift-savior": {
-"fit": 0.596,
+"fit": 0.944,
 "fitWhy": {
-"counterspells": 2.03
+"control": 0.056
 },
 "name": "Aang, Swift Savior",
 "power": -0.346,
@@ -45,18 +49,18 @@
 "rank": 1068
 },
 "absolute-virtue": {
-"fit": 0.297,
+"fit": 0.883,
 "fitWhy": {
-"counterspells": 7.11
+"control": 0.12
 },
 "name": "Absolute Virtue",
 "power": 0.773,
 "rank": 995
 },
 "acererak-the-archlich": {
-"fit": 0.429,
+"fit": 0.748,
 "fitWhy": {
-"combo": 4.0
+"combo": 0.27
 },
 "name": "Acererak the Archlich",
 "power": 0.334,
@@ -118,6 +122,10 @@
 "rank": 486
 },
 "agatha-of-the-vile-cauldron": {
+"fit": 0.961,
+"fitWhy": {
+"combo": 0.039
+},
 "name": "Agatha of the Vile Cauldron",
 "power": -0.254,
 "rank": 647
@@ -153,9 +161,9 @@
 "rank": 219
 },
 "alaundo-the-seer": {
-"fit": 0.587,
+"fit": 0.846,
 "fitWhy": {
-"combo": 2.11
+"combo": 0.16
 },
 "name": "Alaundo the Seer",
 "power": -0.144,
@@ -167,9 +175,9 @@
 "rank": 115
 },
 "alela-cunning-conqueror": {
-"fit": 0.321,
+"fit": 0.919,
 "fitWhy": {
-"counterspells": 6.36
+"control": 0.081
 },
 "name": "Alela, Cunning Conqueror",
 "power": 0.224,
@@ -181,6 +189,10 @@
 "rank": 642
 },
 "alesha-who-smiles-at-death": {
+"fit": 0.969,
+"fitWhy": {
+"combo": 0.031
+},
 "name": "Alesha, Who Smiles at Death",
 "power": 0.141,
 "rank": 557
@@ -226,10 +238,10 @@
 "rank": 1189
 },
 "aminatou-the-fateshifter": {
-"fit": 0.396,
+"fit": 0.867,
 "fitWhy": {
-"combo": 3.17,
-"counterspells": 1.41
+"combo": 0.071,
+"control": 0.062
 },
 "name": "Aminatou, the Fateshifter",
 "power": 0.479,
@@ -261,11 +273,19 @@
 "rank": 525
 },
 "animar-soul-of-elements": {
+"fit": 0.933,
+"fitWhy": {
+"combo": 0.067
+},
 "name": "Animar, Soul of Elements",
 "power": 1.112,
 "rank": 42
 },
 "anje-falkenrath": {
+"fit": 0.93,
+"fitWhy": {
+"combo": 0.07
+},
 "name": "Anje Falkenrath",
 "power": -0.675,
 "rank": 533
@@ -341,24 +361,28 @@
 "rank": 48
 },
 "arcanis-the-omnipotent": {
-"fit": 0.269,
+"fit": 0.289,
 "fitWhy": {
-"combo": 5.23,
-"counterspells": 2.94
+"combo": 0.596,
+"control": 0.299
 },
 "name": "Arcanis the Omnipotent",
 "power": 0.354,
 "rank": 1205
 },
 "archelos-lagoon-mystic": {
+"fit": 0.956,
+"fitWhy": {
+"combo": 0.04
+},
 "name": "Archelos, Lagoon Mystic",
 "power": -0.293,
 "rank": 684
 },
 "arcum-dagsson": {
-"fit": 0.525,
+"fit": 0.869,
 "fitWhy": {
-"combo": 2.71
+"combo": 0.131
 },
 "name": "Arcum Dagsson",
 "power": 1.491,
@@ -405,6 +429,10 @@
 "rank": 1348
 },
 "ashaya-soul-of-the-wild": {
+"fit": 0.939,
+"fitWhy": {
+"combo": 0.061
+},
 "name": "Ashaya, Soul of the Wild",
 "power": 0.329,
 "rank": 808
@@ -470,6 +498,10 @@
 "rank": 295
 },
 "athreos-shroud-veiled": {
+"fit": 0.96,
+"fitWhy": {
+"control": 0.04
+},
 "name": "Athreos, Shroud-Veiled",
 "power": -0.031,
 "rank": 1052
@@ -480,14 +512,18 @@
 "rank": 65
 },
 "atogatog": {
+"fit": 0.96,
+"fitWhy": {
+"combo": 0.04
+},
 "name": "Atogatog",
 "power": -0.689,
 "rank": 1119
 },
 "atraxa-grand-unifier": {
-"fit": 0.569,
+"fit": 0.909,
 "fitWhy": {
-"combo": 2.27
+"combo": 0.076
 },
 "name": "Atraxa, Grand Unifier",
 "power": 1.323,
@@ -504,6 +540,10 @@
 "rank": 1207
 },
 "auntie-ool-cursewretch": {
+"fit": 0.96,
+"fitWhy": {
+"combo": 0.04
+},
 "name": "Auntie Ool, Cursewretch",
 "power": -0.208,
 "rank": 70
@@ -569,10 +609,10 @@
 "rank": 378
 },
 "azami-lady-of-scrolls": {
-"fit": 0.172,
+"fit": 0.85,
 "fitWhy": {
-"combo": 4.41,
-"counterspells": 10.01
+"combo": 0.116,
+"control": 0.078
 },
 "name": "Azami, Lady of Scrolls",
 "power": 0.682,
@@ -619,9 +659,10 @@
 "rank": 1042
 },
 "baral-chief-of-compliance": {
-"fit": 0.15,
+"fit": 0.391,
 "fitWhy": {
-"counterspells": 32.5
+"control": 0.217,
+"counterspells": 0.522
 },
 "name": "Baral, Chief of Compliance",
 "power": 0.916,
@@ -633,6 +674,10 @@
 "rank": 609
 },
 "baron-helmut-zemo": {
+"fit": 0.968,
+"fitWhy": {
+"combo": 0.032
+},
 "name": "Baron Helmut Zemo",
 "power": 0.678,
 "rank": 928
@@ -683,6 +728,10 @@
 "rank": 662
 },
 "belisarius-cawl": {
+"fit": 0.96,
+"fitWhy": {
+"combo": 0.04
+},
 "name": "Belisarius Cawl",
 "power": 0.823,
 "rank": 1380
@@ -738,9 +787,9 @@
 "rank": 367
 },
 "bilbo-thief-in-the-night": {
-"fit": 0.514,
+"fit": 0.939,
 "fitWhy": {
-"combo": 2.84
+"combo": 0.061
 },
 "name": "Bilbo, Thief in the Night",
 "power": 0.504,
@@ -802,6 +851,11 @@
 "rank": 885
 },
 "brago-king-eternal": {
+"fit": 0.895,
+"fitWhy": {
+"combo": 0.055,
+"control": 0.05
+},
 "name": "Brago, King Eternal",
 "power": 0.351,
 "rank": 125
@@ -832,9 +886,9 @@
 "rank": 275
 },
 "breya-etherium-shaper": {
-"fit": 0.546,
+"fit": 0.928,
 "fitWhy": {
-"combo": 2.49
+"combo": 0.072
 },
 "name": "Breya, Etherium Shaper",
 "power": 0.739,
@@ -851,6 +905,10 @@
 "rank": 851
 },
 "brigid-clachans-heart": {
+"fit": 0.919,
+"fitWhy": {
+"combo": 0.081
+},
 "name": "Brigid, Clachan's Heart",
 "power": 0.081,
 "rank": 380
@@ -896,6 +954,10 @@
 "rank": 784
 },
 "bruvac-the-grandiloquent": {
+"fit": 0.952,
+"fitWhy": {
+"combo": 0.033
+},
 "name": "Bruvac the Grandiloquent",
 "power": 0.464,
 "rank": 387
@@ -986,6 +1048,10 @@
 "rank": 92
 },
 "captain-sisay": {
+"fit": 0.97,
+"fitWhy": {
+"combo": 0.03
+},
 "name": "Captain Sisay",
 "power": 1.089,
 "rank": 905
@@ -1011,9 +1077,9 @@
 "rank": 867
 },
 "celes-rune-knight": {
-"fit": 0.492,
+"fit": 0.902,
 "fitWhy": {
-"combo": 3.1
+"combo": 0.098
 },
 "name": "Celes, Rune Knight",
 "power": 0.773,
@@ -1050,6 +1116,10 @@
 "rank": 864
 },
 "chatterfang-squirrel-general": {
+"fit": 0.947,
+"fitWhy": {
+"combo": 0.053
+},
 "name": "Chatterfang, Squirrel General",
 "power": 0.602,
 "rank": 31
@@ -1090,24 +1160,24 @@
 "rank": 71
 },
 "chromium-the-mutable": {
-"fit": 0.353,
+"fit": 0.771,
 "fitWhy": {
-"counterspells": 5.5
+"control": 0.236
 },
 "name": "Chromium, the Mutable",
 "power": -0.171,
 "rank": 1185
 },
 "chulane-teller-of-tales": {
+"fit": 0.674,
+"fitWhy": {
+"combo": 0.341
+},
 "name": "Chulane, Teller of Tales",
 "power": 1.255,
 "rank": 264
 },
 "cirdan-the-shipwright": {
-"fit": 0.5,
-"fitWhy": {
-"combo": 3.0
-},
 "name": "C\u00edrdan the Shipwright",
 "power": -0.177,
 "rank": 818
@@ -1153,6 +1223,10 @@
 "rank": 550
 },
 "codie-vociferous-codex": {
+"fit": 0.95,
+"fitWhy": {
+"combo": 0.05
+},
 "name": "Codie, Vociferous Codex",
 "power": 0.642,
 "rank": 303
@@ -1183,9 +1257,10 @@
 "rank": 301
 },
 "cormela-glamour-thief": {
-"fit": 0.579,
+"fit": 0.877,
 "fitWhy": {
-"combo": 2.18
+"combo": 0.092,
+"control": 0.032
 },
 "name": "Cormela, Glamour Thief",
 "power": 0.443,
@@ -1202,6 +1277,10 @@
 "rank": 1423
 },
 "crystal-inhuman-princess": {
+"fit": 0.905,
+"fitWhy": {
+"combo": 0.089
+},
 "name": "Crystal, Inhuman Princess",
 "power": 1.215,
 "rank": 615
@@ -1227,10 +1306,6 @@
 "rank": 1204
 },
 "dal-rel-augment-orphan": {
-"fit": 0.476,
-"fitWhy": {
-"combo": 3.3
-},
 "name": "Dal R'El, Augment Orphan",
 "power": -0.345,
 "rank": 2954
@@ -1306,6 +1381,10 @@
 "rank": 437
 },
 "derevi-empyrial-tactician": {
+"fit": 0.792,
+"fitWhy": {
+"combo": 0.204
+},
 "name": "Derevi, Empyrial Tactician",
 "power": 0.76,
 "rank": 205
@@ -1346,6 +1425,10 @@
 "rank": 195
 },
 "doctor-doom": {
+"fit": 0.956,
+"fitWhy": {
+"combo": 0.044
+},
 "name": "Doctor Doom",
 "power": 0.124,
 "rank": 1316
@@ -1356,9 +1439,9 @@
 "rank": 172
 },
 "doctor-doom-unrivaled": {
-"fit": 0.446,
+"fit": 0.312,
 "fitWhy": {
-"combo": 3.72
+"combo": 0.69
 },
 "name": "Doctor Doom, Unrivaled",
 "power": 1.327,
@@ -1405,9 +1488,9 @@
 "rank": 966
 },
 "dragonlord-ojutai": {
-"fit": 0.442,
+"fit": 0.857,
 "fitWhy": {
-"counterspells": 3.78
+"control": 0.148
 },
 "name": "Dragonlord Ojutai",
 "power": -0.058,
@@ -1454,9 +1537,9 @@
 "rank": 2
 },
 "edric-spymaster-of-trest": {
-"fit": 0.5,
+"fit": 0.532,
 "fitWhy": {
-"counterspells": 3.0
+"extra-turns": 0.496
 },
 "name": "Edric, Spymaster of Trest",
 "power": 0.416,
@@ -1468,14 +1551,18 @@
 "rank": 179
 },
 "eight-and-a-half-tails": {
+"fit": 0.96,
+"fitWhy": {
+"control": 0.04
+},
 "name": "Eight-and-a-Half-Tails",
 "power": -0.196,
 "rank": 1305
 },
 "eirdu-carrier-of-dawn": {
-"fit": 0.363,
+"fit": 0.927,
 "fitWhy": {
-"combo": 5.27
+"combo": 0.073
 },
 "name": "Eirdu, Carrier of Dawn",
 "power": 0.419,
@@ -1557,6 +1644,10 @@
 "rank": 384
 },
 "elminster": {
+"fit": 0.961,
+"fitWhy": {
+"control": 0.037
+},
 "name": "Elminster",
 "power": -0.119,
 "rank": 487
@@ -1572,9 +1663,9 @@
 "rank": 1073
 },
 "elsha-of-the-infinite": {
-"fit": 0.487,
+"fit": 0.627,
 "fitWhy": {
-"combo": 3.16
+"combo": 0.381
 },
 "name": "Elsha of the Infinite",
 "power": 1.446,
@@ -1586,16 +1677,20 @@
 "rank": 269
 },
 "eluge-the-shoreless-sea": {
-"fit": 0.222,
+"fit": 0.851,
 "fitWhy": {
-"combo": 1.5,
-"counterspells": 9.0
+"control": 0.105,
+"extra-turns": 0.04
 },
 "name": "Eluge, the Shoreless Sea",
 "power": 0.315,
 "rank": 143
 },
 "emet-selch-of-the-third-seat": {
+"fit": 0.958,
+"fitWhy": {
+"control": 0.042
+},
 "name": "Emet-Selch of the Third Seat",
 "power": 0.24,
 "rank": 1172
@@ -1606,6 +1701,10 @@
 "rank": 641
 },
 "emiel-the-blessed": {
+"fit": 0.95,
+"fitWhy": {
+"combo": 0.05
+},
 "name": "Emiel the Blessed",
 "power": -0.009,
 "rank": 1168
@@ -1616,9 +1715,9 @@
 "rank": 522
 },
 "emry-lurker-of-the-loch": {
-"fit": 0.429,
+"fit": 0.867,
 "fitWhy": {
-"combo": 4.0
+"combo": 0.133
 },
 "name": "Emry, Lurker of the Loch",
 "power": 1.257,
@@ -1635,15 +1734,19 @@
 "rank": 124
 },
 "ephara-god-of-the-polis": {
-"fit": 0.53,
+"fit": 0.898,
 "fitWhy": {
-"counterspells": 2.66
+"control": 0.103
 },
 "name": "Ephara, God of the Polis",
 "power": 0.038,
 "rank": 1000
 },
 "erebos-god-of-the-dead": {
+"fit": 0.963,
+"fitWhy": {
+"control": 0.037
+},
 "name": "Erebos, God of the Dead",
 "power": 0.359,
 "rank": 1360
@@ -1669,6 +1772,10 @@
 "rank": 785
 },
 "eruth-tormented-prophet": {
+"fit": 0.966,
+"fitWhy": {
+"combo": 0.034
+},
 "name": "Eruth, Tormented Prophet",
 "power": 0.484,
 "rank": 1179
@@ -1699,6 +1806,10 @@
 "rank": 667
 },
 "etali-primal-conqueror": {
+"fit": 0.736,
+"fitWhy": {
+"combo": 0.282
+},
 "name": "Etali, Primal Conqueror",
 "power": 1.996,
 "rank": 110
@@ -1744,6 +1855,10 @@
 "rank": 394
 },
 "ezuri-renegade-leader": {
+"fit": 0.937,
+"fitWhy": {
+"combo": 0.063
+},
 "name": "Ezuri, Renegade Leader",
 "power": 0.008,
 "rank": 942
@@ -1759,9 +1874,9 @@
 "rank": 573
 },
 "fandaniel-telophoroi-ascian": {
-"fit": 0.569,
+"fit": 0.942,
 "fitWhy": {
-"counterspells": 2.27
+"control": 0.058
 },
 "name": "Fandaniel, Telophoroi Ascian",
 "power": 0.043,
@@ -1773,6 +1888,10 @@
 "rank": 1073
 },
 "fblthp-impossibly-lost": {
+"fit": 0.726,
+"fitWhy": {
+"combo": 0.282
+},
 "name": "Fblthp, Impossibly Lost",
 "power": 0.5,
 "rank": 1760
@@ -1808,6 +1927,10 @@
 "rank": 60
 },
 "feroz-ulgrothas-warden": {
+"fit": 0.959,
+"fitWhy": {
+"control": 0.041
+},
 "name": "Feroz, Ulgrotha's Warden",
 "power": 0.354,
 "rank": 1849
@@ -1823,6 +1946,10 @@
 "rank": 307
 },
 "fire-lord-azula": {
+"fit": 0.948,
+"fitWhy": {
+"combo": 0.052
+},
 "name": "Fire Lord Azula",
 "power": 0.871,
 "rank": 10
@@ -1848,6 +1975,10 @@
 "rank": 786
 },
 "flubs-the-fool": {
+"fit": 0.969,
+"fitWhy": {
+"combo": 0.031
+},
 "name": "Flubs, the Fool",
 "power": 0.998,
 "rank": 52
@@ -1888,10 +2019,6 @@
 "rank": 620
 },
 "galazeth-prismari": {
-"fit": 0.5,
-"fitWhy": {
-"counterspells": 3.0
-},
 "name": "Galazeth Prismari",
 "power": 0.287,
 "rank": 640
@@ -1927,6 +2054,10 @@
 "rank": 1184
 },
 "gandalf-the-white": {
+"fit": 0.953,
+"fitWhy": {
+"combo": 0.047
+},
 "name": "Gandalf the White",
 "power": 0.14,
 "rank": 907
@@ -1957,9 +2088,9 @@
 "rank": 711
 },
 "garth-one-eye": {
-"fit": 0.464,
+"fit": 0.713,
 "fitWhy": {
-"combo": 3.46
+"combo": 0.303
 },
 "name": "Garth One-Eye",
 "power": 0.248,
@@ -1971,10 +2102,10 @@
 "rank": 645
 },
 "geist-of-saint-thalia": {
-"fit": 0.156,
+"fit": 0.633,
 "fitWhy": {
-"combo": 3.55,
-"counterspells": 12.71
+"combo": 0.364,
+"control": 0.036
 },
 "name": "Geist of Saint Thalia",
 "power": 0.895,
@@ -2026,9 +2157,9 @@
 "rank": 1714
 },
 "ghave-guru-of-spores": {
-"fit": 0.494,
+"fit": 0.929,
 "fitWhy": {
-"combo": 3.07
+"combo": 0.071
 },
 "name": "Ghave, Guru of Spores",
 "power": 0.275,
@@ -2110,6 +2241,10 @@
 "rank": 762
 },
 "glarb-calamitys-augur": {
+"fit": 0.956,
+"fitWhy": {
+"combo": 0.037
+},
 "name": "Glarb, Calamity's Augur",
 "power": 0.699,
 "rank": 39
@@ -2140,15 +2275,19 @@
 "rank": 961
 },
 "godo-bandit-warlord": {
-"fit": 0.407,
+"fit": 0.619,
 "fitWhy": {
-"combo": 4.38
+"combo": 0.407
 },
 "name": "Godo, Bandit Warlord",
 "power": 1.109,
 "rank": 1209
 },
 "gogo-master-of-mimicry": {
+"fit": 0.867,
+"fitWhy": {
+"combo": 0.127
+},
 "name": "Gogo, Master of Mimicry",
 "power": 0.207,
 "rank": 796
@@ -2194,9 +2333,9 @@
 "rank": 1023
 },
 "gorma-the-gullet": {
-"fit": 0.549,
+"fit": 0.931,
 "fitWhy": {
-"combo": 2.46
+"combo": 0.069
 },
 "name": "Gorma, the Gullet",
 "power": 0.139,
@@ -2223,24 +2362,24 @@
 "rank": 742
 },
 "graha-tia-scion-reborn": {
+"fit": 0.967,
+"fitWhy": {
+"control": 0.033
+},
 "name": "G'raha Tia, Scion Reborn",
 "power": -0.24,
 "rank": 596
 },
 "grand-arbiter-augustin-iv": {
-"fit": 0.295,
+"fit": 0.914,
 "fitWhy": {
-"counterspells": 7.16
+"control": 0.086
 },
 "name": "Grand Arbiter Augustin IV",
 "power": 2.093,
 "rank": 142
 },
 "grandmother-goby": {
-"fit": 0.593,
-"fitWhy": {
-"counterspells": 2.06
-},
 "name": "Grandmother Goby",
 "power": -0.576,
 "rank": 2116
@@ -2256,15 +2395,19 @@
 "rank": 1009
 },
 "grenzo-dungeon-warden": {
-"fit": 0.557,
+"fit": 0.589,
 "fitWhy": {
-"combo": 2.39
+"combo": 0.431
 },
 "name": "Grenzo, Dungeon Warden",
 "power": -0.276,
 "rank": 558
 },
 "gretchen-titchwillow": {
+"fit": 0.827,
+"fitWhy": {
+"combo": 0.178
+},
 "name": "Gretchen Titchwillow",
 "power": 0.848,
 "rank": 1176
@@ -2320,9 +2463,9 @@
 "rank": 509
 },
 "gwenom-remorseless": {
-"fit": 0.332,
+"fit": 0.526,
 "fitWhy": {
-"combo": 6.03
+"combo": 0.499
 },
 "name": "Gwenom, Remorseless",
 "power": 1.458,
@@ -2344,6 +2487,10 @@
 "rank": 798
 },
 "gyruda-doom-of-depths": {
+"fit": 0.954,
+"fitWhy": {
+"combo": 0.046
+},
 "name": "Gyruda, Doom of Depths",
 "power": 0.353,
 "rank": 768
@@ -2374,11 +2521,19 @@
 "rank": 510
 },
 "hansk-slayer-zealot": {
+"fit": 0.954,
+"fitWhy": {
+"control": 0.033
+},
 "name": "Hansk, Slayer Zealot",
 "power": -0.047,
 "rank": 1195
 },
 "hapatra-vizier-of-poisons": {
+"fit": 0.967,
+"fitWhy": {
+"combo": 0.033
+},
 "name": "Hapatra, Vizier of Poisons",
 "power": 0.126,
 "rank": 497
@@ -2409,6 +2564,10 @@
 "rank": 287
 },
 "heartless-hidetsugu": {
+"fit": 0.938,
+"fitWhy": {
+"combo": 0.062
+},
 "name": "Heartless Hidetsugu",
 "power": 0.318,
 "rank": 1167
@@ -2424,11 +2583,19 @@
 "rank": 75
 },
 "heliod-sun-crowned": {
+"fit": 0.952,
+"fitWhy": {
+"combo": 0.048
+},
 "name": "Heliod, Sun-Crowned",
 "power": 0.318,
 "rank": 582
 },
 "heliod-the-radiant-dawn": {
+"fit": 0.949,
+"fitWhy": {
+"combo": 0.031
+},
 "name": "Heliod, the Radiant Dawn",
 "power": 0.542,
 "rank": 466
@@ -2444,9 +2611,9 @@
 "rank": 605
 },
 "hermes-overseer-of-elpis": {
-"fit": 0.353,
+"fit": 0.945,
 "fitWhy": {
-"counterspells": 5.49
+"control": 0.055
 },
 "name": "Hermes, Overseer of Elpis",
 "power": 0.292,
@@ -2458,6 +2625,10 @@
 "rank": 659
 },
 "hidetsugu-and-kairi": {
+"fit": 0.961,
+"fitWhy": {
+"combo": 0.036
+},
 "name": "Hidetsugu and Kairi",
 "power": 0.159,
 "rank": 754
@@ -2468,9 +2639,9 @@
 "rank": 91
 },
 "hinata-dawn-crowned": {
-"fit": 0.475,
+"fit": 0.923,
 "fitWhy": {
-"counterspells": 3.32
+"control": 0.077
 },
 "name": "Hinata, Dawn-Crowned",
 "power": -0.112,
@@ -2482,9 +2653,10 @@
 "rank": 1761
 },
 "hms-bounty-unlikely-timeship": {
-"fit": 0.476,
+"fit": 0.878,
 "fitWhy": {
-"combo": 3.3
+"combo": 0.089,
+"extra-turns": 0.033
 },
 "name": "H.M.S. Bounty, Unlikely Timeship",
 "power": 0.057,
@@ -2516,9 +2688,9 @@
 "rank": 856
 },
 "horobi-deaths-wail": {
-"fit": 0.528,
+"fit": 0.7,
 "fitWhy": {
-"counterspells": 2.68
+"control": 0.3
 },
 "name": "Horobi, Death's Wail",
 "power": -0.602,
@@ -2535,9 +2707,9 @@
 "rank": 1825
 },
 "hylda-of-the-icy-crown": {
-"fit": 0.43,
+"fit": 0.793,
 "fitWhy": {
-"counterspells": 3.98
+"control": 0.214
 },
 "name": "Hylda of the Icy Crown",
 "power": -0.702,
@@ -2574,9 +2746,9 @@
 "rank": 644
 },
 "inalla-archmage-ritualist": {
-"fit": 0.562,
+"fit": 0.895,
 "fitWhy": {
-"combo": 2.34
+"combo": 0.105
 },
 "name": "Inalla, Archmage Ritualist",
 "power": 0.667,
@@ -2603,10 +2775,6 @@
 "rank": 402
 },
 "inniaz-the-gale-force": {
-"fit": 0.575,
-"fitWhy": {
-"counterspells": 2.22
-},
 "name": "Inniaz, the Gale Force",
 "power": -0.805,
 "rank": 1227
@@ -2687,9 +2855,9 @@
 "rank": 107
 },
 "jace-vryns-prodigy": {
-"fit": 0.51,
+"fit": 0.942,
 "fitWhy": {
-"counterspells": 2.88
+"control": 0.051
 },
 "name": "Jace, Vryn's Prodigy",
 "power": -0.197,
@@ -2701,6 +2869,10 @@
 "rank": 1110
 },
 "jadzi-oracle-of-arcavios": {
+"fit": 0.967,
+"fitWhy": {
+"combo": 0.033
+},
 "name": "Jadzi, Oracle of Arcavios",
 "power": -0.193,
 "rank": 1107
@@ -2711,14 +2883,18 @@
 "rank": 2789
 },
 "jalira-master-polymorphist": {
+"fit": 0.961,
+"fitWhy": {
+"control": 0.039
+},
 "name": "Jalira, Master Polymorphist",
 "power": -0.588,
 "rank": 1260
 },
 "jan-jansen-chaos-crafter": {
-"fit": 0.6,
+"fit": 0.951,
 "fitWhy": {
-"combo": 2.0
+"combo": 0.049
 },
 "name": "Jan Jansen, Chaos Crafter",
 "power": 0.652,
@@ -2795,14 +2971,18 @@
 "rank": 944
 },
 "jhoira-of-the-ghitu": {
+"fit": 0.923,
+"fitWhy": {
+"extra-turns": 0.062
+},
 "name": "Jhoira of the Ghitu",
 "power": -0.248,
 "rank": 646
 },
 "jhoira-weatherlight-captain": {
-"fit": 0.591,
+"fit": 0.93,
 "fitWhy": {
-"combo": 2.08
+"combo": 0.07
 },
 "name": "Jhoira, Weatherlight Captain",
 "power": 1.105,
@@ -2814,19 +2994,20 @@
 "rank": 2308
 },
 "jin-gitaxias": {
-"fit": 0.248,
+"fit": 0.294,
 "fitWhy": {
-"combo": 3.45,
-"counterspells": 5.64
+"combo": 0.449,
+"control": 0.266,
+"extra-turns": 0.296
 },
 "name": "Jin-Gitaxias",
 "power": 1.047,
 "rank": 722
 },
 "jin-gitaxias-progress-tyrant": {
-"fit": 0.353,
+"fit": 0.909,
 "fitWhy": {
-"counterspells": 5.5
+"control": 0.06
 },
 "name": "Jin-Gitaxias, Progress Tyrant",
 "power": 1.247,
@@ -2898,6 +3079,10 @@
 "rank": 9
 },
 "kadena-slinking-sorcerer": {
+"fit": 0.958,
+"fitWhy": {
+"control": 0.042
+},
 "name": "Kadena, Slinking Sorcerer",
 "power": -0.84,
 "rank": 392
@@ -3008,10 +3193,9 @@
 "rank": 1408
 },
 "katara-waterbending-master": {
-"fit": 0.231,
+"fit": 0.73,
 "fitWhy": {
-"combo": 1.5,
-"counterspells": 8.5
+"control": 0.263
 },
 "name": "Katara, Waterbending Master",
 "power": 0.985,
@@ -3038,15 +3222,15 @@
 "rank": 920
 },
 "kaza-roil-chaser": {
-"fit": 0.5,
-"fitWhy": {
-"counterspells": 3.0
-},
 "name": "Kaza, Roil Chaser",
 "power": -0.356,
 "rank": 1371
 },
 "kefka-court-mage": {
+"fit": 0.919,
+"fitWhy": {
+"combo": 0.058
+},
 "name": "Kefka, Court Mage",
 "power": 1.659,
 "rank": 20
@@ -3072,11 +3256,19 @@
 "rank": 511
 },
 "kenrith-the-returned-king": {
+"fit": 0.813,
+"fitWhy": {
+"combo": 0.193
+},
 "name": "Kenrith, the Returned King",
 "power": 1.054,
 "rank": 23
 },
 "kess-dissident-mage": {
+"fit": 0.94,
+"fitWhy": {
+"combo": 0.052
+},
 "name": "Kess, Dissident Mage",
 "power": 0.848,
 "rank": 319
@@ -3087,6 +3279,10 @@
 "rank": 1038
 },
 "ketramose-the-new-dawn": {
+"fit": 0.949,
+"fitWhy": {
+"control": 0.033
+},
 "name": "Ketramose, the New Dawn",
 "power": 0.128,
 "rank": 232
@@ -3112,6 +3308,10 @@
 "rank": 838
 },
 "kilo-apogee-mind": {
+"fit": 0.968,
+"fitWhy": {
+"combo": 0.032
+},
 "name": "Kilo, Apogee Mind",
 "power": -0.066,
 "rank": 76
@@ -3122,18 +3322,18 @@
 "rank": 593
 },
 "king-tchalla": {
-"fit": 0.443,
+"fit": 0.771,
 "fitWhy": {
-"counterspells": 3.77
+"control": 0.228
 },
 "name": "King T'Challa",
 "power": 1.094,
 "rank": 967
 },
 "kinnan-bonder-prodigy": {
-"fit": 0.34,
+"fit": 0.425,
 "fitWhy": {
-"combo": 5.83
+"combo": 0.591
 },
 "name": "Kinnan, Bonder Prodigy",
 "power": 3.38,
@@ -3195,6 +3395,10 @@
 "rank": 2770
 },
 "koma-cosmos-serpent": {
+"fit": 0.952,
+"fitWhy": {
+"control": 0.048
+},
 "name": "Koma, Cosmos Serpent",
 "power": 0.847,
 "rank": 373
@@ -3215,6 +3419,10 @@
 "rank": 3015
 },
 "korvold-fae-cursed-king": {
+"fit": 0.963,
+"fitWhy": {
+"combo": 0.037
+},
 "name": "Korvold, Fae-Cursed King",
 "power": 1.521,
 "rank": 62
@@ -3255,9 +3463,9 @@
 "rank": 251
 },
 "kraven-the-hunter": {
-"fit": 0.548,
+"fit": 0.917,
 "fitWhy": {
-"counterspells": 2.47
+"control": 0.083
 },
 "name": "Kraven the Hunter",
 "power": -0.242,
@@ -3289,14 +3497,18 @@
 "rank": 1198
 },
 "kroxa-titan-of-deaths-hunger": {
+"fit": 0.965,
+"fitWhy": {
+"combo": 0.035
+},
 "name": "Kroxa, Titan of Death's Hunger",
 "power": 0.43,
 "rank": 986
 },
 "krrik-son-of-yawgmoth": {
-"fit": 0.454,
+"fit": 0.669,
 "fitWhy": {
-"combo": 3.61
+"combo": 0.355
 },
 "name": "K'rrik, Son of Yawgmoth",
 "power": 1.323,
@@ -3333,9 +3545,9 @@
 "rank": 694
 },
 "kwain-itinerant-meddler": {
-"fit": 0.415,
+"fit": 0.968,
 "fitWhy": {
-"counterspells": 4.23
+"control": 0.032
 },
 "name": "Kwain, Itinerant Meddler",
 "power": 0.408,
@@ -3352,6 +3564,10 @@
 "rank": 148
 },
 "kykar-zephyr-awakener": {
+"fit": 0.942,
+"fitWhy": {
+"control": 0.058
+},
 "name": "Kykar, Zephyr Awakener",
 "power": -0.014,
 "rank": 745
@@ -3372,6 +3588,10 @@
 "rank": 977
 },
 "lady-octopus-inspired-inventor": {
+"fit": 0.961,
+"fitWhy": {
+"combo": 0.038
+},
 "name": "Lady Octopus, Inspired Inventor",
 "power": 0.821,
 "rank": 589
@@ -3382,15 +3602,19 @@
 "rank": 1114
 },
 "lagomos-hand-of-hatred": {
+"fit": 0.956,
+"fitWhy": {
+"combo": 0.044
+},
 "name": "Lagomos, Hand of Hatred",
 "power": 0.363,
 "rank": 1425
 },
 "lagrella-the-magpie": {
-"fit": 0.5,
+"fit": 0.888,
 "fitWhy": {
-"combo": 2.12,
-"counterspells": 0.88
+"combo": 0.072,
+"control": 0.04
 },
 "name": "Lagrella, the Magpie",
 "power": 0.002,
@@ -3422,9 +3646,9 @@
 "rank": 398
 },
 "lavinia-azorius-renegade": {
-"fit": 0.325,
+"fit": 0.894,
 "fitWhy": {
-"counterspells": 6.24
+"control": 0.1
 },
 "name": "Lavinia, Azorius Renegade",
 "power": 1.365,
@@ -3436,15 +3660,19 @@
 "rank": 870
 },
 "lazav-the-multifarious": {
-"fit": 0.528,
+"fit": 0.834,
 "fitWhy": {
-"combo": 2.68
+"combo": 0.172
 },
 "name": "Lazav, the Multifarious",
 "power": 0.46,
 "rank": 1310
 },
 "legolas-master-archer": {
+"fit": 0.965,
+"fitWhy": {
+"control": 0.035
+},
 "name": "Legolas, Master Archer",
 "power": -0.436,
 "rank": 877
@@ -3465,6 +3693,10 @@
 "rank": 1300
 },
 "liberator-urzas-battlethopter": {
+"fit": 0.969,
+"fitWhy": {
+"combo": 0.031
+},
 "name": "Liberator, Urza's Battlethopter",
 "power": 0.04,
 "rank": 973
@@ -3490,10 +3722,10 @@
 "rank": 165
 },
 "lieutenant-commander-data": {
-"fit": 0.427,
+"fit": 0.876,
 "fitWhy": {
-"combo": 2.59,
-"counterspells": 1.43
+"combo": 0.083,
+"control": 0.041
 },
 "name": "Lieutenant Commander Data",
 "power": 0.266,
@@ -3560,6 +3792,10 @@
 "rank": 1257
 },
 "lonis-cryptozoologist": {
+"fit": 0.967,
+"fitWhy": {
+"combo": 0.033
+},
 "name": "Lonis, Cryptozoologist",
 "power": 0.195,
 "rank": 612
@@ -3580,9 +3816,9 @@
 "rank": 726
 },
 "loot-the-pathfinder": {
-"fit": 0.328,
+"fit": 0.873,
 "fitWhy": {
-"combo": 6.14
+"combo": 0.127
 },
 "name": "Loot, the Pathfinder",
 "power": 1.378,
@@ -3609,6 +3845,10 @@
 "rank": 213
 },
 "lotho-corrupt-shirriff": {
+"fit": 0.859,
+"fitWhy": {
+"combo": 0.146
+},
 "name": "Lotho, Corrupt Shirriff",
 "power": 1.651,
 "rank": 1194
@@ -3624,11 +3864,19 @@
 "rank": 970
 },
 "lumra-bellow-of-the-woods": {
+"fit": 0.92,
+"fitWhy": {
+"combo": 0.08
+},
 "name": "Lumra, Bellow of the Woods",
 "power": 1.22,
 "rank": 291
 },
 "lurrus-of-the-dream-den": {
+"fit": 0.961,
+"fitWhy": {
+"combo": 0.039
+},
 "name": "Lurrus of the Dream-Den",
 "power": 0.275,
 "rank": 927
@@ -3654,10 +3902,6 @@
 "rank": 1343
 },
 "lyra-tolarian-archangel": {
-"fit": 0.5,
-"fitWhy": {
-"counterspells": 3.0
-},
 "name": "Lyra, Tolarian Archangel",
 "power": 0.219,
 "rank": 1504
@@ -3698,6 +3942,10 @@
 "rank": 427
 },
 "magda-brazen-outlaw": {
+"fit": 0.912,
+"fitWhy": {
+"combo": 0.088
+},
 "name": "Magda, Brazen Outlaw",
 "power": 1.531,
 "rank": 98
@@ -3708,10 +3956,6 @@
 "rank": 1964
 },
 "magnus-the-red": {
-"fit": 0.5,
-"fitWhy": {
-"counterspells": 3.0
-},
 "name": "Magnus the Red",
 "power": 0.186,
 "rank": 498
@@ -3722,6 +3966,10 @@
 "rank": 130
 },
 "maha-its-feathers-night": {
+"fit": 0.923,
+"fitWhy": {
+"control": 0.077
+},
 "name": "Maha, Its Feathers Night",
 "power": 0.051,
 "rank": 477
@@ -3732,15 +3980,19 @@
 "rank": 1210
 },
 "mairsil-the-pretender": {
-"fit": 0.429,
+"fit": 0.299,
 "fitWhy": {
-"combo": 4.0
+"combo": 0.7
 },
 "name": "Mairsil, the Pretender",
 "power": 0.256,
 "rank": 1039
 },
 "malik-grim-manipulator": {
+"fit": 0.963,
+"fitWhy": {
+"control": 0.037
+},
 "name": "Malik, Grim Manipulator",
 "power": 0.497,
 "rank": 715
@@ -3751,25 +4003,29 @@
 "rank": 40
 },
 "maralen-of-the-mornsong": {
-"fit": 0.426,
+"fit": 0.288,
 "fitWhy": {
-"combo": 3.49,
-"counterspells": 0.56
+"combo": 0.653,
+"control": 0.188
 },
 "name": "Maralen of the Mornsong",
 "power": 0.871,
 "rank": 974
 },
 "marath-will-of-the-wild": {
-"fit": 0.47,
+"fit": 0.882,
 "fitWhy": {
-"combo": 3.38
+"combo": 0.118
 },
 "name": "Marath, Will of the Wild",
 "power": 0.873,
 "rank": 779
 },
 "marchesa-dealer-of-death": {
+"fit": 0.866,
+"fitWhy": {
+"control": 0.137
+},
 "name": "Marchesa, Dealer of Death",
 "power": 0.19,
 "rank": 444
@@ -3790,6 +4046,10 @@
 "rank": 397
 },
 "marneus-calgar": {
+"fit": 0.951,
+"fitWhy": {
+"combo": 0.044
+},
 "name": "Marneus Calgar",
 "power": 0.653,
 "rank": 102
@@ -3805,6 +4065,10 @@
 "rank": 278
 },
 "marwyn-the-nurturer": {
+"fit": 0.916,
+"fitWhy": {
+"combo": 0.084
+},
 "name": "Marwyn, the Nurturer",
 "power": 0.512,
 "rank": 339
@@ -3815,11 +4079,19 @@
 "rank": 999
 },
 "massacre-girl": {
+"fit": 0.963,
+"fitWhy": {
+"control": 0.035
+},
 "name": "Massacre Girl",
 "power": 0.033,
 "rank": 1116
 },
 "massacre-girl-known-killer": {
+"fit": 0.968,
+"fitWhy": {
+"control": 0.032
+},
 "name": "Massacre Girl, Known Killer",
 "power": -0.203,
 "rank": 527
@@ -3875,19 +4147,15 @@
 "rank": 572
 },
 "melek-reforged-researcher": {
-"fit": 0.31,
-"fitWhy": {
-"counterspells": 6.69
-},
 "name": "Melek, Reforged Researcher",
 "power": -0.484,
 "rank": 1066
 },
 "memnarch": {
-"fit": 0.408,
+"fit": 0.914,
 "fitWhy": {
-"combo": 0.99,
-"counterspells": 3.37
+"combo": 0.035,
+"control": 0.051
 },
 "name": "Memnarch",
 "power": 0.574,
@@ -3909,15 +4177,18 @@
 "rank": 55
 },
 "meria-scholar-of-antiquity": {
+"fit": 0.961,
+"fitWhy": {
+"combo": 0.039
+},
 "name": "Meria, Scholar of Antiquity",
 "power": 0.553,
 "rank": 776
 },
 "merieke-ri-berit": {
-"fit": 0.397,
+"fit": 0.846,
 "fitWhy": {
-"combo": 1.5,
-"counterspells": 3.05
+"control": 0.145
 },
 "name": "Merieke Ri Berit",
 "power": 0.411,
@@ -3934,9 +4205,9 @@
 "rank": 30
 },
 "mikaeus-the-unhallowed": {
-"fit": 0.303,
+"fit": 0.718,
 "fitWhy": {
-"combo": 6.89
+"combo": 0.298
 },
 "name": "Mikaeus, the Unhallowed",
 "power": 0.505,
@@ -4023,19 +4294,18 @@
 "rank": 469
 },
 "mizzix-of-the-izmagnus": {
-"fit": 0.548,
+"fit": 0.96,
 "fitWhy": {
-"combo": 0.97,
-"counterspells": 1.5
+"combo": 0.04
 },
 "name": "Mizzix of the Izmagnus",
 "power": 0.677,
 "rank": 531
 },
 "mmmenon-the-right-hand": {
-"fit": 0.406,
+"fit": 0.899,
 "fitWhy": {
-"combo": 4.39
+"combo": 0.101
 },
 "name": "Mm'menon, the Right Hand",
 "power": 1.011,
@@ -4052,9 +4322,9 @@
 "rank": 633
 },
 "mohiam-imperial-truthsayer": {
-"fit": 0.429,
+"fit": 0.7,
 "fitWhy": {
-"counterspells": 4.0
+"control": 0.3
 },
 "name": "Mohiam, Imperial Truthsayer",
 "power": -0.084,
@@ -4071,10 +4341,9 @@
 "rank": 849
 },
 "momir-vig-simic-visionary": {
-"fit": 0.493,
+"fit": 0.837,
 "fitWhy": {
-"combo": 1.59,
-"counterspells": 1.5
+"combo": 0.17
 },
 "name": "Momir Vig, Simic Visionary",
 "power": 0.105,
@@ -4091,9 +4360,9 @@
 "rank": 903
 },
 "monk-gyatso": {
-"fit": 0.429,
+"fit": 0.61,
 "fitWhy": {
-"combo": 4.0
+"combo": 0.416
 },
 "name": "Monk Gyatso",
 "power": 0.246,
@@ -4135,9 +4404,9 @@
 "rank": 1002
 },
 "mr-spock-science-officer": {
-"fit": 0.5,
+"fit": 0.812,
 "fitWhy": {
-"counterspells": 3.0
+"combo": 0.17
 },
 "name": "Mr. Spock, Science Officer",
 "power": 0.429,
@@ -4154,6 +4423,10 @@
 "rank": 1821
 },
 "muaddib-prophet-foretold": {
+"fit": 0.959,
+"fitWhy": {
+"combo": 0.041
+},
 "name": "Muad'Dib, Prophet Foretold",
 "power": 0.59,
 "rank": 1318
@@ -4174,6 +4447,10 @@
 "rank": 38
 },
 "muxus-goblin-grandee": {
+"fit": 0.953,
+"fitWhy": {
+"combo": 0.047
+},
 "name": "Muxus, Goblin Grandee",
 "power": 0.137,
 "rank": 988
@@ -4199,6 +4476,10 @@
 "rank": 451
 },
 "najeela-the-blade-blossom": {
+"fit": 0.932,
+"fitWhy": {
+"combo": 0.068
+},
 "name": "Najeela, the Blade-Blossom",
 "power": 1.352,
 "rank": 156
@@ -4209,9 +4490,9 @@
 "rank": 945
 },
 "namor-the-sub-mariner": {
-"fit": 0.237,
+"fit": 0.939,
 "fitWhy": {
-"counterspells": 9.64
+"control": 0.061
 },
 "name": "Namor the Sub-Mariner",
 "power": 0.493,
@@ -4228,6 +4509,10 @@
 "rank": 245
 },
 "narset-enlightened-master": {
+"fit": 0.376,
+"fitWhy": {
+"extra-turns": 0.635
+},
 "name": "Narset, Enlightened Master",
 "power": 1.16,
 "rank": 489
@@ -4248,6 +4533,10 @@
 "rank": 585
 },
 "neerdiv-devious-diver": {
+"fit": 0.969,
+"fitWhy": {
+"combo": 0.031
+},
 "name": "Neerdiv, Devious Diver",
 "power": -0.19,
 "rank": 896
@@ -4308,6 +4597,10 @@
 "rank": 1145
 },
 "nick-fury-agent-of-shield": {
+"fit": 0.833,
+"fitWhy": {
+"combo": 0.175
+},
 "name": "Nick Fury, Agent of S.H.I.E.L.D.",
 "power": 0.552,
 "rank": 461
@@ -4318,6 +4611,10 @@
 "rank": 1865
 },
 "nicol-bolas-the-ravager": {
+"fit": 0.934,
+"fitWhy": {
+"control": 0.066
+},
 "name": "Nicol Bolas, the Ravager",
 "power": 0.709,
 "rank": 257
@@ -4343,6 +4640,10 @@
 "rank": 637
 },
 "nissa-resurgent-animist": {
+"fit": 0.963,
+"fitWhy": {
+"combo": 0.037
+},
 "name": "Nissa, Resurgent Animist",
 "power": 1.066,
 "rank": 1361
@@ -4353,6 +4654,10 @@
 "rank": 1008
 },
 "niv-mizzet-ghost-counsel": {
+"fit": 0.934,
+"fitWhy": {
+"combo": 0.066
+},
 "name": "Niv-Mizzet, Ghost Counsel",
 "power": 0.786,
 "rank": 463
@@ -4363,10 +4668,9 @@
 "rank": 731
 },
 "niv-mizzet-parun": {
-"fit": 0.437,
+"fit": 0.89,
 "fitWhy": {
-"combo": 2.05,
-"counterspells": 1.81
+"combo": 0.089
 },
 "name": "Niv-Mizzet, Parun",
 "power": 1.215,
@@ -4383,9 +4687,9 @@
 "rank": 1050
 },
 "niv-mizzet-visionary": {
-"fit": 0.5,
+"fit": 0.968,
 "fitWhy": {
-"counterspells": 3.0
+"combo": 0.032
 },
 "name": "Niv-Mizzet, Visionary",
 "power": 0.772,
@@ -4397,9 +4701,9 @@
 "rank": 594
 },
 "noctis-prince-of-lucis": {
-"fit": 0.509,
+"fit": 0.887,
 "fitWhy": {
-"combo": 2.89
+"combo": 0.113
 },
 "name": "Noctis, Prince of Lucis",
 "power": 0.822,
@@ -4421,11 +4725,19 @@
 "rank": 84
 },
 "numot-the-devastator": {
+"fit": 0.948,
+"fitWhy": {
+"control": 0.052
+},
 "name": "Numot, the Devastator",
 "power": 0.664,
 "rank": 1273
 },
 "ob-nixilis-captive-kingpin": {
+"fit": 0.715,
+"fitWhy": {
+"combo": 0.302
+},
 "name": "Ob Nixilis, Captive Kingpin",
 "power": 1.387,
 "rank": 234
@@ -4436,6 +4748,10 @@
 "rank": 1674
 },
 "obeka-brute-chronologist": {
+"fit": 0.87,
+"fitWhy": {
+"extra-turns": 0.115
+},
 "name": "Obeka, Brute Chronologist",
 "power": -0.046,
 "rank": 305
@@ -4456,10 +4772,6 @@
 "rank": 782
 },
 "obyra-dreaming-duelist": {
-"fit": 0.5,
-"fitWhy": {
-"counterspells": 3.0
-},
 "name": "Obyra, Dreaming Duelist",
 "power": -0.584,
 "rank": 845
@@ -4500,6 +4812,10 @@
 "rank": 1090
 },
 "old-stickfingers": {
+"fit": 0.967,
+"fitWhy": {
+"combo": 0.033
+},
 "name": "Old Stickfingers",
 "power": -0.06,
 "rank": 852
@@ -4575,10 +4891,10 @@
 "rank": 2550
 },
 "oona-queen-of-the-fae": {
-"fit": 0.275,
+"fit": 0.895,
 "fitWhy": {
-"combo": 2.03,
-"counterspells": 5.88
+"combo": 0.06,
+"control": 0.044
 },
 "name": "Oona, Queen of the Fae",
 "power": 0.291,
@@ -4595,9 +4911,9 @@
 "rank": 772
 },
 "orvar-the-all-form": {
-"fit": 0.456,
+"fit": 0.894,
 "fitWhy": {
-"combo": 3.58
+"combo": 0.086
 },
 "name": "Orvar, the All-Form",
 "power": 0.48,
@@ -4614,9 +4930,9 @@
 "rank": 924
 },
 "oswald-fiddlebender": {
-"fit": 0.509,
+"fit": 0.915,
 "fitWhy": {
-"combo": 2.89
+"combo": 0.085
 },
 "name": "Oswald Fiddlebender",
 "power": 0.846,
@@ -4668,6 +4984,11 @@
 "rank": 413
 },
 "phage-the-untouchable": {
+"fit": 0.91,
+"fitWhy": {
+"combo": 0.06,
+"control": 0.031
+},
 "name": "Phage the Untouchable",
 "power": -0.0,
 "rank": 812
@@ -4678,6 +4999,10 @@
 "rank": 1483
 },
 "phelddagrif": {
+"fit": 0.929,
+"fitWhy": {
+"combo": 0.059
+},
 "name": "Phelddagrif",
 "power": -0.123,
 "rank": 780
@@ -4703,9 +5028,9 @@
 "rank": 1064
 },
 "pia-aether-ascetic": {
-"fit": 0.545,
+"fit": 0.853,
 "fitWhy": {
-"combo": 2.5
+"combo": 0.152
 },
 "name": "Pia, Aether Ascetic",
 "power": 0.436,
@@ -4732,6 +5057,10 @@
 "rank": 925
 },
 "pramikon-sky-rampart": {
+"fit": 0.964,
+"fitWhy": {
+"control": 0.036
+},
 "name": "Pramikon, Sky Rampart",
 "power": 0.018,
 "rank": 382
@@ -4742,14 +5071,18 @@
 "rank": 1111
 },
 "preston-the-vanisher": {
+"fit": 0.962,
+"fitWhy": {
+"combo": 0.038
+},
 "name": "Preston, the Vanisher",
 "power": 0.285,
 "rank": 884
 },
 "prime-speaker-vannifar": {
-"fit": 0.396,
+"fit": 0.888,
 "fitWhy": {
-"combo": 4.57
+"combo": 0.112
 },
 "name": "Prime Speaker Vannifar",
 "power": 0.853,
@@ -4761,16 +5094,19 @@
 "rank": 705
 },
 "princess-irulan-corrino": {
-"fit": 0.452,
+"fit": 0.854,
 "fitWhy": {
-"combo": 0.71,
-"counterspells": 2.92
+"control": 0.133
 },
 "name": "Princess Irulan Corrino",
 "power": 0.565,
 "rank": 1617
 },
 "princess-yue": {
+"fit": 0.954,
+"fitWhy": {
+"combo": 0.041
+},
 "name": "Princess Yue",
 "power": -0.447,
 "rank": 1164
@@ -4791,6 +5127,10 @@
 "rank": 150
 },
 "prossh-skyraider-of-kher": {
+"fit": 0.941,
+"fitWhy": {
+"combo": 0.059
+},
 "name": "Prossh, Skyraider of Kher",
 "power": 0.539,
 "rank": 425
@@ -4801,6 +5141,10 @@
 "rank": 630
 },
 "q-stacking-the-deck": {
+"fit": 0.965,
+"fitWhy": {
+"combo": 0.035
+},
 "name": "Q, Stacking the Deck",
 "power": -0.046,
 "rank": 1162
@@ -4831,10 +5175,9 @@
 "rank": 68
 },
 "queza-augur-of-agonies": {
-"fit": 0.391,
+"fit": 0.927,
 "fitWhy": {
-"combo": 3.11,
-"counterspells": 1.57
+"combo": 0.058
 },
 "name": "Queza, Augur of Agonies",
 "power": 0.849,
@@ -4861,10 +5204,6 @@
 "rank": 1025
 },
 "raffine-scheming-seer": {
-"fit": 0.4,
-"fitWhy": {
-"counterspells": 4.5
-},
 "name": "Raffine, Scheming Seer",
 "power": 0.601,
 "rank": 240
@@ -4880,6 +5219,10 @@
 "rank": 886
 },
 "raggadragga-goreguts-boss": {
+"fit": 0.961,
+"fitWhy": {
+"combo": 0.039
+},
 "name": "Raggadragga, Goreguts Boss",
 "power": -0.274,
 "rank": 296
@@ -4900,18 +5243,18 @@
 "rank": 228
 },
 "rakdos-the-muscle": {
-"fit": 0.541,
+"fit": 0.862,
 "fitWhy": {
-"combo": 2.55
+"combo": 0.142
 },
 "name": "Rakdos, the Muscle",
 "power": 0.81,
 "rank": 606
 },
 "ral-monsoon-mage": {
-"fit": 0.573,
+"fit": 0.879,
 "fitWhy": {
-"combo": 2.24
+"combo": 0.121
 },
 "name": "Ral, Monsoon Mage",
 "power": 2.596,
@@ -4933,6 +5276,10 @@
 "rank": 797
 },
 "raph-mikey-troublemakers": {
+"fit": 0.966,
+"fitWhy": {
+"combo": 0.034
+},
 "name": "Raph & Mikey, Troublemakers",
 "power": 1.091,
 "rank": 318
@@ -4948,9 +5295,9 @@
 "rank": 708
 },
 "rashmi-eternities-crafter": {
-"fit": 0.334,
+"fit": 0.707,
 "fitWhy": {
-"counterspells": 5.99
+"control": 0.279
 },
 "name": "Rashmi, Eternities Crafter",
 "power": 0.631,
@@ -4962,6 +5309,10 @@
 "rank": 536
 },
 "ratadrabik-of-urborg": {
+"fit": 0.963,
+"fitWhy": {
+"combo": 0.037
+},
 "name": "Ratadrabik of Urborg",
 "power": 0.397,
 "rank": 478
@@ -4987,9 +5338,9 @@
 "rank": 889
 },
 "redshift-rocketeer-chief": {
-"fit": 0.507,
+"fit": 0.666,
 "fitWhy": {
-"combo": 2.92
+"combo": 0.358
 },
 "name": "Redshift, Rocketeer Chief",
 "power": 0.516,
@@ -5006,9 +5357,9 @@
 "rank": 712
 },
 "reverend-mother-jessica": {
-"fit": 0.353,
+"fit": 0.932,
 "fitWhy": {
-"counterspells": 5.5
+"control": 0.069
 },
 "name": "Reverend Mother Jessica",
 "power": -0.084,
@@ -5025,10 +5376,6 @@
 "rank": 1291
 },
 "rielle-the-everwise": {
-"fit": 0.5,
-"fitWhy": {
-"counterspells": 3.0
-},
 "name": "Rielle, the Everwise",
 "power": -0.014,
 "rank": 981
@@ -5039,10 +5386,6 @@
 "rank": 1328
 },
 "riku-of-many-paths": {
-"fit": 0.4,
-"fitWhy": {
-"counterspells": 4.5
-},
 "name": "Riku of Many Paths",
 "power": -0.405,
 "rank": 456
@@ -5058,6 +5401,10 @@
 "rank": 37
 },
 "rionya-fire-dancer": {
+"fit": 0.969,
+"fitWhy": {
+"combo": 0.031
+},
 "name": "Rionya, Fire Dancer",
 "power": 0.393,
 "rank": 825
@@ -5083,6 +5430,10 @@
 "rank": 682
 },
 "rocco-cabaretti-caterer": {
+"fit": 0.556,
+"fitWhy": {
+"combo": 0.462
+},
 "name": "Rocco, Cabaretti Caterer",
 "power": 0.813,
 "rank": 252
@@ -5093,6 +5444,10 @@
 "rank": 157
 },
 "rona-herald-of-invasion": {
+"fit": 0.939,
+"fitWhy": {
+"combo": 0.054
+},
 "name": "Rona, Herald of Invasion",
 "power": 0.551,
 "rank": 919
@@ -5113,9 +5468,9 @@
 "rank": 1216
 },
 "rowan-scion-of-war": {
-"fit": 0.583,
+"fit": 0.921,
 "fitWhy": {
-"combo": 2.15
+"combo": 0.079
 },
 "name": "Rowan, Scion of War",
 "power": 0.85,
@@ -5137,6 +5492,10 @@
 "rank": 923
 },
 "rukarumel-biologist": {
+"fit": 0.956,
+"fitWhy": {
+"combo": 0.044
+},
 "name": "Rukarumel, Biologist",
 "power": -0.283,
 "rank": 658
@@ -5192,6 +5551,10 @@
 "rank": 1146
 },
 "saheeli-the-suns-brilliance": {
+"fit": 0.964,
+"fitWhy": {
+"combo": 0.036
+},
 "name": "Saheeli, the Sun's Brilliance",
 "power": 0.531,
 "rank": 1228
@@ -5217,6 +5580,10 @@
 "rank": 1866
 },
 "sami-wildcat-captain": {
+"fit": 0.966,
+"fitWhy": {
+"combo": 0.034
+},
 "name": "Sami, Wildcat Captain",
 "power": 0.574,
 "rank": 523
@@ -5247,9 +5614,9 @@
 "rank": 793
 },
 "sanar-unfinished-genius": {
-"fit": 0.525,
+"fit": 0.932,
 "fitWhy": {
-"combo": 2.71
+"combo": 0.068
 },
 "name": "Sanar, Unfinished Genius",
 "power": 0.429,
@@ -5266,11 +5633,19 @@
 "rank": 1254
 },
 "sarulf-realm-eater": {
+"fit": 0.941,
+"fitWhy": {
+"control": 0.059
+},
 "name": "Sarulf, Realm Eater",
 "power": 0.266,
 "rank": 814
 },
 "saruman-of-many-colors": {
+"fit": 0.945,
+"fitWhy": {
+"control": 0.055
+},
 "name": "Saruman of Many Colors",
 "power": 0.189,
 "rank": 512
@@ -5291,6 +5666,10 @@
 "rank": 331
 },
 "satoru-the-infiltrator": {
+"fit": 0.965,
+"fitWhy": {
+"combo": 0.035
+},
 "name": "Satoru, the Infiltrator",
 "power": 0.398,
 "rank": 1171
@@ -5321,16 +5700,28 @@
 "rank": 599
 },
 "scarlet-witch-chaotic-avenger": {
+"fit": 0.946,
+"fitWhy": {
+"extra-turns": 0.054
+},
 "name": "Scarlet Witch, Chaotic Avenger",
 "power": 0.174,
 "rank": 1340
 },
 "scientist-supreme-of-aim": {
+"fit": 0.967,
+"fitWhy": {
+"combo": 0.033
+},
 "name": "Scientist Supreme of A.I.M.",
 "power": 0.588,
 "rank": 1933
 },
 "scion-of-the-ur-dragon": {
+"fit": 0.925,
+"fitWhy": {
+"combo": 0.075
+},
 "name": "Scion of the Ur-Dragon",
 "power": 1.148,
 "rank": 520
@@ -5361,10 +5752,6 @@
 "rank": 1217
 },
 "selenia-the-cursed-heart": {
-"fit": 0.585,
-"fitWhy": {
-"combo": 2.13
-},
 "name": "Selenia, the Cursed Heart",
 "power": 0.096,
 "rank": 2053
@@ -5375,19 +5762,27 @@
 "rank": 1398
 },
 "selvala-explorer-returned": {
+"fit": 0.867,
+"fitWhy": {
+"combo": 0.138
+},
 "name": "Selvala, Explorer Returned",
 "power": 1.025,
 "rank": 636
 },
 "selvala-heart-of-the-wilds": {
+"fit": 0.804,
+"fitWhy": {
+"combo": 0.206
+},
 "name": "Selvala, Heart of the Wilds",
 "power": 1.432,
 "rank": 472
 },
 "sen-triplets": {
-"fit": 0.468,
+"fit": 0.839,
 "fitWhy": {
-"counterspells": 3.41
+"control": 0.168
 },
 "name": "Sen Triplets",
 "power": 1.066,
@@ -5399,6 +5794,10 @@
 "rank": 1059
 },
 "sephiroth-fabled-soldier": {
+"fit": 0.958,
+"fitWhy": {
+"combo": 0.042
+},
 "name": "Sephiroth, Fabled SOLDIER",
 "power": 1.261,
 "rank": 21
@@ -5409,6 +5808,10 @@
 "rank": 739
 },
 "sephiroth-planets-heir": {
+"fit": 0.896,
+"fitWhy": {
+"control": 0.107
+},
 "name": "Sephiroth, Planet's Heir",
 "power": 0.085,
 "rank": 771
@@ -5429,6 +5832,10 @@
 "rank": 1043
 },
 "seton-krosan-protector": {
+"fit": 0.905,
+"fitWhy": {
+"combo": 0.095
+},
 "name": "Seton, Krosan Protector",
 "power": 0.002,
 "rank": 1497
@@ -5439,15 +5846,19 @@
 "rank": 1148
 },
 "seven-of-nine": {
-"fit": 0.271,
+"fit": 0.857,
 "fitWhy": {
-"counterspells": 8.09
+"control": 0.148
 },
 "name": "Seven of Nine",
 "power": -0.445,
 "rank": 1905
 },
 "shadow-the-hedgehog": {
+"fit": 0.964,
+"fitWhy": {
+"combo": 0.036
+},
 "name": "Shadow the Hedgehog",
 "power": 1.108,
 "rank": 191
@@ -5463,6 +5874,10 @@
 "rank": 821
 },
 "shalai-and-hallar": {
+"fit": 0.937,
+"fitWhy": {
+"combo": 0.063
+},
 "name": "Shalai and Hallar",
 "power": 0.171,
 "rank": 273
@@ -5473,9 +5888,9 @@
 "rank": 1644
 },
 "shang-chi-master-of-kung-fu": {
-"fit": 0.489,
+"fit": 0.413,
 "fitWhy": {
-"combo": 3.13
+"combo": 0.602
 },
 "name": "Shang-Chi, Master of Kung Fu",
 "power": 1.367,
@@ -5497,10 +5912,9 @@
 "rank": 1199
 },
 "sharuum-the-hegemon": {
-"fit": 0.508,
+"fit": 0.933,
 "fitWhy": {
-"combo": 2.35,
-"counterspells": 0.56
+"combo": 0.05
 },
 "name": "Sharuum the Hegemon",
 "power": 0.262,
@@ -5512,6 +5926,10 @@
 "rank": 1084
 },
 "shay-cormac": {
+"fit": 0.909,
+"fitWhy": {
+"control": 0.092
+},
 "name": "Shay Cormac",
 "power": -0.625,
 "rank": 1147
@@ -5532,9 +5950,9 @@
 "rank": 194
 },
 "shigeki-jukai-visionary": {
-"fit": 0.497,
+"fit": 0.774,
 "fitWhy": {
-"combo": 3.04
+"combo": 0.217
 },
 "name": "Shigeki, Jukai Visionary",
 "power": 0.204,
@@ -5546,6 +5964,10 @@
 "rank": 244
 },
 "shiko-paragon-of-the-way": {
+"fit": 0.956,
+"fitWhy": {
+"combo": 0.036
+},
 "name": "Shiko, Paragon of the Way",
 "power": 0.237,
 "rank": 736
@@ -5606,14 +6028,18 @@
 "rank": 428
 },
 "sisay-weatherlight-captain": {
+"fit": 0.901,
+"fitWhy": {
+"combo": 0.099
+},
 "name": "Sisay, Weatherlight Captain",
 "power": 1.699,
 "rank": 78
 },
 "sivitri-dragon-master": {
-"fit": 0.51,
+"fit": 0.949,
 "fitWhy": {
-"counterspells": 2.88
+"control": 0.051
 },
 "name": "Sivitri, Dragon Master",
 "power": -0.192,
@@ -5670,16 +6096,28 @@
 "rank": 663
 },
 "sliver-overlord": {
+"fit": 0.911,
+"fitWhy": {
+"combo": 0.089
+},
 "name": "Sliver Overlord",
 "power": 0.4,
 "rank": 223
 },
 "sliver-queen": {
+"fit": 0.881,
+"fitWhy": {
+"combo": 0.119
+},
 "name": "Sliver Queen",
 "power": 0.42,
 "rank": 1088
 },
 "smaug-the-impenetrable": {
+"fit": 0.944,
+"fitWhy": {
+"combo": 0.056
+},
 "name": "Smaug the Impenetrable",
 "power": 0.767,
 "rank": 344
@@ -5710,10 +6148,9 @@
 "rank": 193
 },
 "sokrates-athenian-teacher": {
-"fit": 0.408,
+"fit": 0.953,
 "fitWhy": {
-"combo": 1.5,
-"counterspells": 2.85
+"control": 0.047
 },
 "name": "Sokrates, Athenian Teacher",
 "power": 0.225,
@@ -5800,9 +6237,9 @@
 "rank": 1289
 },
 "stella-lee-wild-card": {
-"fit": 0.518,
+"fit": 0.851,
 "fitWhy": {
-"combo": 2.79
+"combo": 0.149
 },
 "name": "Stella Lee, Wild Card",
 "power": 1.067,
@@ -5834,6 +6271,10 @@
 "rank": 741
 },
 "super-skrull": {
+"fit": 0.791,
+"fitWhy": {
+"combo": 0.211
+},
 "name": "Super-Skrull",
 "power": 1.045,
 "rank": 1121
@@ -5859,9 +6300,9 @@
 "rank": 879
 },
 "sygg-river-cutthroat": {
-"fit": 0.45,
+"fit": 0.737,
 "fitWhy": {
-"counterspells": 3.66
+"control": 0.266
 },
 "name": "Sygg, River Cutthroat",
 "power": 0.09,
@@ -5923,18 +6364,19 @@
 "rank": 563
 },
 "talion-the-kindly-lord": {
-"fit": 0.355,
+"fit": 0.627,
 "fitWhy": {
-"counterspells": 5.45
+"combo": 0.141,
+"control": 0.276
 },
 "name": "Talion, the Kindly Lord",
 "power": 1.225,
 "rank": 362
 },
 "talrand-sky-summoner": {
-"fit": 0.256,
+"fit": 0.926,
 "fitWhy": {
-"counterspells": 8.74
+"control": 0.057
 },
 "name": "Talrand, Sky Summoner",
 "power": 0.099,
@@ -5946,16 +6388,21 @@
 "rank": 248
 },
 "tameshi-reality-architect": {
-"fit": 0.378,
+"fit": 0.883,
 "fitWhy": {
-"combo": 3.62,
-"counterspells": 1.32
+"combo": 0.082,
+"control": 0.035
 },
 "name": "Tameshi, Reality Architect",
 "power": 0.843,
 "rank": 816
 },
 "tamiyo-inquisitive-student": {
+"fit": 0.468,
+"fitWhy": {
+"combo": 0.467,
+"control": 0.138
+},
 "name": "Tamiyo, Inquisitive Student",
 "power": 1.318,
 "rank": 561
@@ -5986,10 +6433,10 @@
 "rank": 517
 },
 "tasigur-the-golden-fang": {
-"fit": 0.547,
+"fit": 0.856,
 "fitWhy": {
-"combo": 1.87,
-"counterspells": 0.61
+"combo": 0.105,
+"control": 0.042
 },
 "name": "Tasigur, the Golden Fang",
 "power": 1.379,
@@ -6021,9 +6468,9 @@
 "rank": 1444
 },
 "tayam-luminous-enigma": {
-"fit": 0.479,
+"fit": 0.837,
 "fitWhy": {
-"combo": 3.26
+"combo": 0.17
 },
 "name": "Tayam, Luminous Enigma",
 "power": 1.019,
@@ -6035,6 +6482,10 @@
 "rank": 911
 },
 "tazri-stalwart-survivor": {
+"fit": 0.916,
+"fitWhy": {
+"combo": 0.084
+},
 "name": "Tazri, Stalwart Survivor",
 "power": -0.183,
 "rank": 1081
@@ -6045,9 +6496,9 @@
 "rank": 578
 },
 "tecton-malignant-ruin": {
-"fit": 0.53,
+"fit": 0.927,
 "fitWhy": {
-"combo": 2.66
+"combo": 0.073
 },
 "name": "Tecton, Malignant Ruin",
 "power": 0.65,
@@ -6064,10 +6515,6 @@
 "rank": 1029
 },
 "tellah-great-sage": {
-"fit": 0.5,
-"fitWhy": {
-"counterspells": 3.0
-},
 "name": "Tellah, Great Sage",
 "power": 0.269,
 "rank": 1034
@@ -6088,14 +6535,18 @@
 "rank": 61
 },
 "terra-magical-adept": {
+"fit": 0.948,
+"fitWhy": {
+"combo": 0.052
+},
 "name": "Terra, Magical Adept",
 "power": 0.559,
 "rank": 77
 },
 "teshar-ancestors-apostle": {
-"fit": 0.429,
+"fit": 0.853,
 "fitWhy": {
-"combo": 4.0
+"combo": 0.147
 },
 "name": "Teshar, Ancestor's Apostle",
 "power": 0.187,
@@ -6137,9 +6588,9 @@
 "rank": 909
 },
 "teysa-orzhov-scion": {
-"fit": 0.577,
+"fit": 0.927,
 "fitWhy": {
-"combo": 2.2
+"combo": 0.073
 },
 "name": "Teysa, Orzhov Scion",
 "power": 0.794,
@@ -6196,6 +6647,10 @@
 "rank": 749
 },
 "the-cabbage-merchant": {
+"fit": 0.964,
+"fitWhy": {
+"combo": 0.036
+},
 "name": "The Cabbage Merchant",
 "power": 0.623,
 "rank": 669
@@ -6206,9 +6661,9 @@
 "rank": 723
 },
 "the-caretaker": {
-"fit": 0.172,
+"fit": 0.939,
 "fitWhy": {
-"counterspells": 14.41
+"control": 0.042
 },
 "name": "The Caretaker",
 "power": -0.621,
@@ -6220,9 +6675,9 @@
 "rank": 820
 },
 "the-council-of-four": {
-"fit": 0.493,
+"fit": 0.91,
 "fitWhy": {
-"counterspells": 3.08
+"control": 0.092
 },
 "name": "The Council of Four",
 "power": 0.466,
@@ -6264,15 +6719,15 @@
 "rank": 83
 },
 "the-ghoul-gunslinger": {
-"fit": 0.492,
-"fitWhy": {
-"combo": 3.1
-},
 "name": "The Ghoul, Gunslinger",
 "power": 0.586,
 "rank": 933
 },
 "the-gitrog-monster": {
+"fit": 0.935,
+"fitWhy": {
+"combo": 0.065
+},
 "name": "The Gitrog Monster",
 "power": 1.412,
 "rank": 247
@@ -6308,6 +6763,10 @@
 "rank": 317
 },
 "the-jolly-balloon-man": {
+"fit": 0.941,
+"fitWhy": {
+"combo": 0.059
+},
 "name": "The Jolly Balloon Man",
 "power": 0.228,
 "rank": 246
@@ -6318,6 +6777,10 @@
 "rank": 1848
 },
 "the-locust-god": {
+"fit": 0.967,
+"fitWhy": {
+"combo": 0.033
+},
 "name": "The Locust God",
 "power": 0.946,
 "rank": 439
@@ -6328,10 +6791,6 @@
 "rank": 416
 },
 "the-lord-of-the-eagles": {
-"fit": 0.594,
-"fitWhy": {
-"counterspells": 2.05
-},
 "name": "The Lord of the Eagles",
 "power": -0.566,
 "rank": 1855
@@ -6417,9 +6876,9 @@
 "rank": 1056
 },
 "the-reality-chip": {
-"fit": 0.452,
+"fit": 0.879,
 "fitWhy": {
-"combo": 3.63
+"combo": 0.114
 },
 "name": "The Reality Chip",
 "power": 0.744,
@@ -6461,6 +6920,10 @@
 "rank": 1557
 },
 "the-unbeatable-squirrel-girl": {
+"fit": 0.954,
+"fitWhy": {
+"combo": 0.046
+},
 "name": "The Unbeatable Squirrel Girl",
 "power": 0.542,
 "rank": 298
@@ -6491,15 +6954,18 @@
 "rank": 1344
 },
 "the-wandering-minstrel": {
+"fit": 0.963,
+"fitWhy": {
+"combo": 0.037
+},
 "name": "The Wandering Minstrel",
 "power": 0.232,
 "rank": 57
 },
 "the-watcher-in-the-water": {
-"fit": 0.545,
+"fit": 0.959,
 "fitWhy": {
-"combo": 1.5,
-"counterspells": 1.0
+"control": 0.041
 },
 "name": "The Watcher in the Water",
 "power": 0.318,
@@ -6541,9 +7007,9 @@
 "rank": 1283
 },
 "thranduil-the-elvenking": {
-"fit": 0.591,
+"fit": 0.908,
 "fitWhy": {
-"combo": 2.08
+"combo": 0.092
 },
 "name": "Thranduil, the Elvenking",
 "power": 0.746,
@@ -6580,6 +7046,10 @@
 "rank": 791
 },
 "tiamat": {
+"fit": 0.941,
+"fitWhy": {
+"combo": 0.059
+},
 "name": "Tiamat",
 "power": 0.33,
 "rank": 154
@@ -6640,6 +7110,12 @@
 "rank": 1244
 },
 "tivit-seller-of-secrets": {
+"fit": 0.659,
+"fitWhy": {
+"combo": 0.205,
+"control": 0.108,
+"extra-turns": 0.079
+},
 "name": "Tivit, Seller of Secrets",
 "power": 1.345,
 "rank": 181
@@ -6705,10 +7181,10 @@
 "rank": 1231
 },
 "toshiro-umezawa": {
-"fit": 0.391,
+"fit": 0.857,
 "fitWhy": {
-"combo": 0.68,
-"counterspells": 4.0
+"combo": 0.035,
+"control": 0.11
 },
 "name": "Toshiro Umezawa",
 "power": 0.117,
@@ -6725,6 +7201,10 @@
 "rank": 120
 },
 "toxrill-the-corrosive": {
+"fit": 0.933,
+"fitWhy": {
+"control": 0.067
+},
 "name": "Toxrill, the Corrosive",
 "power": 1.539,
 "rank": 285
@@ -6735,9 +7215,9 @@
 "rank": 1049
 },
 "trazyn-the-infinite": {
-"fit": 0.429,
+"fit": 0.85,
 "fitWhy": {
-"combo": 4.0
+"combo": 0.15
 },
 "name": "Trazyn the Infinite",
 "power": 0.335,
@@ -6764,6 +7244,10 @@
 "rank": 187
 },
 "trostani-three-whispers": {
+"fit": 0.931,
+"fitWhy": {
+"control": 0.07
+},
 "name": "Trostani, Three Whispers",
 "power": -0.135,
 "rank": 1272
@@ -6789,9 +7273,9 @@
 "rank": 32
 },
 "uldaros-theorix": {
-"fit": 0.587,
+"fit": 0.97,
 "fitWhy": {
-"combo": 2.11
+"combo": 0.03
 },
 "name": "Uldaros Theorix",
 "power": 0.266,
@@ -6863,15 +7347,19 @@
 "rank": 111
 },
 "urza-lord-high-artificer": {
-"fit": 0.462,
+"fit": 0.869,
 "fitWhy": {
-"combo": 3.5
+"combo": 0.106
 },
 "name": "Urza, Lord High Artificer",
 "power": 2.917,
 "rank": 73
 },
 "urza-lord-protector": {
+"fit": 0.934,
+"fitWhy": {
+"combo": 0.049
+},
 "name": "Urza, Lord Protector",
 "power": 1.034,
 "rank": 706
@@ -6892,14 +7380,18 @@
 "rank": 528
 },
 "vadrik-astral-archmage": {
+"fit": 0.934,
+"fitWhy": {
+"combo": 0.066
+},
 "name": "Vadrik, Astral Archmage",
 "power": 0.582,
 "rank": 781
 },
 "vadrok-apex-of-thunder": {
-"fit": 0.461,
+"fit": 0.941,
 "fitWhy": {
-"combo": 3.51
+"combo": 0.059
 },
 "name": "Vadrok, Apex of Thunder",
 "power": -0.354,
@@ -6926,6 +7418,10 @@
 "rank": 809
 },
 "valki-god-of-lies": {
+"fit": 0.969,
+"fitWhy": {
+"control": 0.031
+},
 "name": "Valki, God of Lies",
 "power": 0.795,
 "rank": 1319
@@ -6956,9 +7452,9 @@
 "rank": 1108
 },
 "varragoth-bloodsky-sire": {
-"fit": 0.576,
+"fit": 0.484,
 "fitWhy": {
-"combo": 2.21
+"combo": 0.532
 },
 "name": "Varragoth, Bloodsky Sire",
 "power": 0.703,
@@ -7015,25 +7511,37 @@
 "rank": 603
 },
 "vito-thorn-of-the-dusk-rose": {
+"fit": 0.966,
+"fitWhy": {
+"combo": 0.034
+},
 "name": "Vito, Thorn of the Dusk Rose",
 "power": 0.329,
 "rank": 625
 },
 "vivi-ornitier": {
+"fit": 0.942,
+"fitWhy": {
+"combo": 0.058
+},
 "name": "Vivi Ornitier",
 "power": 2.166,
 "rank": 6
 },
 "vnwxt-verbose-host": {
+"fit": 0.931,
+"fitWhy": {
+"control": 0.06
+},
 "name": "Vnwxt, Verbose Host",
 "power": 0.166,
 "rank": 289
 },
 "vohar-vodalian-desecrator": {
-"fit": 0.485,
+"fit": 0.902,
 "fitWhy": {
-"combo": 2.05,
-"counterspells": 1.13
+"combo": 0.061,
+"control": 0.037
 },
 "name": "Vohar, Vodalian Desecrator",
 "power": 0.5,
@@ -7075,11 +7583,19 @@
 "rank": 255
 },
 "vraska-the-silencer": {
+"fit": 0.968,
+"fitWhy": {
+"control": 0.032
+},
 "name": "Vraska, the Silencer",
 "power": -0.065,
 "rank": 1079
 },
 "vren-the-relentless": {
+"fit": 0.916,
+"fitWhy": {
+"control": 0.085
+},
 "name": "Vren, the Relentless",
 "power": -0.008,
 "rank": 178
@@ -7090,20 +7606,19 @@
 "rank": 895
 },
 "wan-shi-tong-all-knowing": {
-"fit": 0.353,
+"fit": 0.818,
 "fitWhy": {
-"combo": 1.5,
-"counterspells": 4.0
+"control": 0.189
 },
 "name": "Wan Shi Tong, All-Knowing",
 "power": -0.336,
 "rank": 1058
 },
 "wan-shi-tong-librarian": {
-"fit": 0.304,
+"fit": 0.397,
 "fitWhy": {
-"combo": 4.33,
-"counterspells": 2.53
+"combo": 0.455,
+"control": 0.289
 },
 "name": "Wan Shi Tong, Librarian",
 "power": 1.329,
@@ -7125,11 +7640,6 @@
 "rank": 1390
 },
 "whtz-the-bibliophile": {
-"fit": 0.25,
-"fitWhy": {
-"combo": 1.5,
-"counterspells": 7.5
-},
 "name": "Whtz, the Bibliophile",
 "power": 1.1,
 "rank": 345
@@ -7145,6 +7655,10 @@
 "rank": 806
 },
 "wilhelt-the-rotcleaver": {
+"fit": 0.955,
+"fitWhy": {
+"combo": 0.045
+},
 "name": "Wilhelt, the Rotcleaver",
 "power": 0.133,
 "rank": 51
@@ -7240,9 +7754,9 @@
 "rank": 1377
 },
 "xanathar-guild-kingpin": {
-"fit": 0.407,
+"fit": 0.908,
 "fitWhy": {
-"counterspells": 4.38
+"control": 0.092
 },
 "name": "Xanathar, Guild Kingpin",
 "power": -0.389,
@@ -7299,18 +7813,18 @@
 "rank": 748
 },
 "yawgmoth-thran-physician": {
-"fit": 0.432,
+"fit": 0.901,
 "fitWhy": {
-"combo": 3.95
+"combo": 0.099
 },
 "name": "Yawgmoth, Thran Physician",
 "power": 1.342,
 "rank": 401
 },
 "yedora-grave-gardener": {
-"fit": 0.467,
+"fit": 0.907,
 "fitWhy": {
-"combo": 3.42
+"combo": 0.093
 },
 "name": "Yedora, Grave Gardener",
 "power": -0.424,
@@ -7322,11 +7836,19 @@
 "rank": 735
 },
 "yennett-cryptic-sovereign": {
+"fit": 0.959,
+"fitWhy": {
+"control": 0.033
+},
 "name": "Yennett, Cryptic Sovereign",
 "power": -0.026,
 "rank": 361
 },
 "yeva-natures-herald": {
+"fit": 0.756,
+"fitWhy": {
+"combo": 0.25
+},
 "name": "Yeva, Nature's Herald",
 "power": 0.25,
 "rank": 1192
@@ -7342,43 +7864,46 @@
 "rank": 241
 },
 "yisan-the-wanderer-bard": {
-"fit": 0.484,
+"fit": 0.77,
 "fitWhy": {
-"combo": 3.2
+"combo": 0.245
 },
 "name": "Yisan, the Wanderer Bard",
 "power": 1.472,
 "rank": 1040
 },
 "yorion-sky-nomad": {
+"fit": 0.912,
+"fitWhy": {
+"control": 0.059
+},
 "name": "Yorion, Sky Nomad",
 "power": -0.153,
 "rank": 980
 },
 "yshtola-nights-blessed": {
-"fit": 0.523,
+"fit": 0.786,
 "fitWhy": {
-"counterspells": 2.74
+"control": 0.221
 },
 "name": "Y'shtola, Night's Blessed",
 "power": 0.834,
 "rank": 1
 },
 "yshtola-rhul": {
-"fit": 0.548,
+"fit": 0.95,
 "fitWhy": {
-"combo": 1.5,
-"counterspells": 0.97
+"control": 0.05
 },
 "name": "Y'shtola Rhul",
 "power": 0.067,
 "rank": 947
 },
 "yue-the-moon-spirit": {
-"fit": 0.554,
+"fit": 0.746,
 "fitWhy": {
-"combo": 1.5,
-"counterspells": 0.92
+"control": 0.111,
+"extra-turns": 0.153
 },
 "name": "Yue, the Moon Spirit",
 "power": 0.051,
@@ -7395,6 +7920,10 @@
 "rank": 1877
 },
 "yuna-grand-summoner": {
+"fit": 0.959,
+"fitWhy": {
+"combo": 0.041
+},
 "name": "Yuna, Grand Summoner",
 "power": 0.363,
 "rank": 186
@@ -7425,6 +7954,10 @@
 "rank": 799
 },
 "zacama-primal-calamity": {
+"fit": 0.92,
+"fitWhy": {
+"combo": 0.08
+},
 "name": "Zacama, Primal Calamity",
 "power": 0.075,
 "rank": 639
@@ -7470,6 +8003,10 @@
 "rank": 649
 },
 "zethi-arcane-blademaster": {
+"fit": 0.967,
+"fitWhy": {
+"control": 0.033
+},
 "name": "Zethi, Arcane Blademaster",
 "power": -0.036,
 "rank": 447
@@ -7525,9 +8062,9 @@
 "rank": 108
 },
 "zirda-the-dawnwaker": {
-"fit": 0.429,
+"fit": 0.647,
 "fitWhy": {
-"combo": 4.0
+"combo": 0.378
 },
 "name": "Zirda, the Dawnwaker",
 "power": 0.866,
@@ -7569,6 +8106,10 @@
 "rank": 464
 },
 "zur-the-enchanter": {
+"fit": 0.934,
+"fitWhy": {
+"control": 0.042
+},
 "name": "Zur the Enchanter",
 "power": 1.116,
 "rank": 106
@@ -7599,7 +8140,7 @@
 "rank": 770
 }
 },
-"generatedAt": "2026-12-02T20:42:40Z",
+"generatedAt": "2026-12-02T21:09:58Z",
 "scale": {
 "prior": 2.8785690287389905,
 "saltMean": 0.4773446871838515,
