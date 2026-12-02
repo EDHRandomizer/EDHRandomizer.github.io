@@ -14,7 +14,7 @@ const NAME_KEY = 'edh_draft_name';
 const LAST_GAME_KEY = 'edh_last_game';
 
 const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 15, landSeconds: 10, buildSeconds: 60, bracket: 2,
-    includeGameChangers: false, adaptive: true, specialRounds: true };
+    includeGameChangers: false, adaptive: false, specialRounds: true };
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
 const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;    // 40 at 60 cards
 const PERIODS = [['week', 'This week'], ['month', 'This month'], ['2year', 'Last 2 years']];
@@ -481,7 +481,7 @@ function renderSettings() {
         field('Land pick timer', select('set-land-time', [[5, '5 seconds'], [10, '10 seconds'], [15, '15 seconds'], [20, '20 seconds'], [30, '30 seconds'], [0, 'No timer']], draft.landSeconds ?? 10, ro)),
         field('Deck building', select('set-build', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], draft.buildSeconds, ro)),
         el('div', { class: 'toggles' },
-            toggle('set-adaptive', 'Offers adapt to your picks', draft.adaptive !== false, ro, 'Uses Recommander to lean later offers toward what you\'ve drafted'),
+            toggle('set-adaptive', 'Offers adapt to your picks', draft.adaptive === true, ro, 'Uses Recommander to lean later offers toward what you\'ve drafted'),
             toggle('set-special', 'Special rounds', draft.specialRounds !== false, ro, 'Surprise rounds ($$$, Blind Pick, New Cards…) for the whole table at once. They count as card picks; the last pick is always the Final Round.'),
             toggle('set-gc', 'Allow Game Changers', !!draft.includeGameChangers, ro, 'Includes the official Game Changers list (and Sol Ring)')));
     if (host) {

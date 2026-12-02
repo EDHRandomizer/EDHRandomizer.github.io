@@ -106,7 +106,7 @@ def draft_to_building(engine, clock, d, n=1, rounds=7):
 
 def test_settings_defaults_are_fast_rounds():
     s = normalize_settings({})
-    assert s['pickSeconds'] == 15 and s['spellRounds'] == 40 and s['landSeconds'] == 10 and s['buildSeconds'] == 60 and s['deckSize'] == 60 and s['adaptive'] is True
+    assert s['pickSeconds'] == 15 and s['spellRounds'] == 40 and s['landSeconds'] == 10 and s['buildSeconds'] == 60 and s['deckSize'] == 60 and s['adaptive'] is False
 
 
 def test_settings_are_clamped():
@@ -261,7 +261,7 @@ def test_offers_are_stable_across_repeated_reads(setup):
 
 def test_every_third_pick_refreshes_recommander_scores(setup):
     engine, clock, store = setup
-    d = start(engine, clock, n=1)
+    d = start(engine, clock, n=1, settings=dict(SMALL, adaptive=True))
     for r in range(2):
         engine.submit_pick(d, 'p0', r, 1)
         clock.advance(1.5)
@@ -289,7 +289,7 @@ def test_rate_limit_response_backs_off_for_everyone(setup):
             self.rate_limited = True
             return None
     engine.source = Limited()
-    d = start(engine, clock, n=1)
+    d = start(engine, clock, n=1, settings=dict(SMALL, adaptive=True))
     for r in range(3):
         engine.submit_pick(d, 'p0', r, 0)
         clock.advance(1.5)

@@ -74,7 +74,7 @@ DEFAULT_SETTINGS = {
     'startDelaySeconds': 5,
     'bracket': 2,
     'includeGameChangers': False,
-    'adaptive': True,          # re-rank offers with Recommander after each pick
+    'adaptive': False,         # re-rank offers with Recommander after each pick (off: it widened skill gaps)
     'specialRounds': True,     # themed + surprise rounds (api/special_rounds.py)
 }
 
@@ -1252,7 +1252,7 @@ class DraftEngine:
             for c in json.loads(raw):
                 used.add(c['name'])
                 offered_types[c['type']] = offered_types.get(c['type'], 0) + 1
-        recs_raw = self.store.get(self._k_recs(meta['id'], player_id)) if meta['settings'].get('adaptive', True) else None
+        recs_raw = self.store.get(self._k_recs(meta['id'], player_id)) if meta['settings'].get('adaptive', False) else None
         recs = json.loads(recs_raw) if recs_raw else None
         rng = random.Random(f'{meta["seed"]}:{player_id}:{r}{salt}')
         k = me.get('options') or meta['settings']['optionsPerRound']
@@ -1409,7 +1409,7 @@ class DraftEngine:
 
     def refresh_recs(self, meta: Dict[str, Any], player_id: str) -> None:
         """Ask Recommander how well the remaining pool fits this player's picks (used for later offers)."""
-        if not meta['settings'].get('adaptive', True):
+        if not meta['settings'].get('adaptive', False):
             return
         me = self._player(meta, player_id)
         picked = self._picked_cards(meta['id'], player_id)
