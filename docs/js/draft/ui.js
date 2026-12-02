@@ -51,6 +51,28 @@ export function colorPipsHtml(colors, size = 18) {
     return list.map((c) => `<img class="mana" src="${manaSymbolUrl(c)}" alt="${c}" width="${size}" height="${size}">`).join('');
 }
 
+/** Fetch and decode images ahead of showing them, so cards appear whole instead of painting in.
+ * Resolves when they're all ready, or after `waitMs` at the latest (a slow image never holds things up). */
+const preloaded = new Map();
+export function preloadImages(urls, waitMs = 0) {
+    const jobs = [];
+    for (const url of urls) {
+        if (!url) continue;
+        let job = preloaded.get(url);
+        if (!job) {
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = url;
+            job = (img.decode ? img.decode() : new Promise((ok) => { img.onload = ok; img.onerror = ok; })).catch(() => {});
+            job.img = img;                  // keep the decoded image alive while it's likely to be shown
+            preloaded.set(url, job);
+            if (preloaded.size > 80) preloaded.delete(preloaded.keys().next().value);
+        }
+        jobs.push(job);
+    }
+    return Promise.race([Promise.all(jobs), new Promise((ok) => setTimeout(ok, waitMs))]);
+}
+
 export function formatPrice(price) {
     if (price === null || price === undefined || price === '') return '';
     const n = Number(price);

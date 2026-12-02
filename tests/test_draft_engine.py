@@ -209,7 +209,9 @@ def test_next_round_has_gap_and_new_offers(setup):
     d = start(engine, clock, n=1)
     first = engine.get_state(d, 'p0')['offers']
     s = engine.submit_pick(d, 'p0', 0, 0)
-    assert s['round'] == 1 and 'offers' not in s     # inside the reveal gap
+    assert s['round'] == 1 and s['offers']           # sent during the gap so the page can preload images...
+    with pytest.raises(DraftError):
+        engine.submit_pick(d, 'p0', 1, 0)               # ...but not pickable before the round starts
     clock.advance(1.5)
     second = engine.get_state(d, 'p0')['offers']
     assert {c['name'] for c in first}.isdisjoint({c['name'] for c in second})

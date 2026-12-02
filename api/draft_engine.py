@@ -53,6 +53,8 @@ DECK_TTL = 90 * 24 * 60 * 60      # shared decks live 90 days
 PICK_GRACE_SECONDS = 1.5          # accept picks this long after the deadline
 BUILD_GRACE_SECONDS = 2.0         # accept a finished deck this long after the build deadline
 ROUND_GAP_SECONDS = 1.2           # pause between rounds for the pick animation
+REVEAL_AHEAD_SECONDS = 1.5        # offers are sent this early so the page can load their images during the
+                                  # gap; they're shown and pickable only once the round starts
 RECS_EVERY_PICKS = 3              # refresh a player's Recommander scores every N picks
 RECS_CALLS_PER_MINUTE = 12        # global cap on Recommander calls (their public API is rate limited)
 PREP_SECONDS = 30                 # archetype choice window, the same for everyone
@@ -290,6 +292,31 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
     return card
 
 
+SCRYFALL_CACHE_SECONDS = 3 * 24 * 3600   # card data barely changes; prices drift a little
+_SF_KEEP = ('name', 'mana_cost', 'cmc', 'type_line', 'colors', 'color_identity', 'produced_mana', 'oracle_text',
+            'rarity', 'edhrec_rank', 'scryfall_uri', 'id', 'game_changer', 'layout', 'power', 'toughness', 'loyalty',
+            'defense')
+_SF_IMAGES = ('normal', 'large', 'art_crop')
+
+
+def slim_scryfall(sf: Dict[str, Any]) -> Dict[str, Any]:
+    """The part of a Scryfall card the app reads (about a fifth of the full record), for the cache."""
+    def images(obj):
+        return {k: v for k, v in (obj.get('image_uris') or {}).items() if k in _SF_IMAGES}
+
+    out = {k: sf[k] for k in _SF_KEEP if k in sf}
+    if sf.get('image_uris'):
+        out['image_uris'] = images(sf)
+    if sf.get('prices'):
+        out['prices'] = {'usd': sf['prices'].get('usd')}
+    if sf.get('legalities'):
+        out['legalities'] = {'commander': sf['legalities'].get('commander')}
+    if sf.get('card_faces'):
+        out['card_faces'] = [{**{k: f[k] for k in _SF_KEEP if k in f}, **({'image_uris': images(f)} if f.get('image_uris') else {})}
+                             for f in sf['card_faces']]
+    return out
+
+
 class CardSource:
     """Network access (EDHRec, Scryfall, Recommander). Swapped for a fake in tests."""
 
@@ -298,6 +325,7 @@ class CardSource:
     _scryfall_lock = threading.Lock()
     _last_scryfall = 0.0
     _recs_backoff_until = 0.0
+    cache = None        # a kvstore (set by DraftEngine): Scryfall cards are kept for SCRYFALL_CACHE_SECONDS
 
     def _open(self, url: str, data: Optional[bytes] = None, timeout: float = 10):
         headers = {'User-Agent': self.USER_AGENT, 'Accept': 'application/json'}
@@ -374,21 +402,70 @@ class CardSource:
         return {'typeWeights': {k: v / total for k, v in counts.items()} if total else None, 'cards': names}
 
     def scryfall_collection(self, names: List[str]) -> Tuple[List[Dict[str, Any]], List[str]]:
-        found: List[Dict[str, Any]] = []
-        missing: List[str] = []
-        for i in range(0, len(names), 75):
-            chunk = names[i:i + 75]
+        """Scryfall cards by name, 75 per request. The requests run in parallel (each one still waits its
+        turn in _throttle_scryfall, so they start 0.1s apart): a 360-name pool takes about as long as its
+        slowest request instead of the sum of five."""
+        def fetch(chunk: List[str]) -> Tuple[List[Dict[str, Any]], List[str]]:
             body = json.dumps({'identifiers': [{'name': n} for n in chunk]}).encode('utf-8')
             self._throttle_scryfall()
             try:
                 data = self._open('https://api.scryfall.com/cards/collection', data=body, timeout=15)
             except Exception as e:  # noqa: BLE001
                 print(f'[draft] Scryfall collection failed: {e}')
-                missing.extend(chunk)
-                continue
-            found.extend(data.get('data', []))
-            missing.extend(nf.get('name', '') for nf in data.get('not_found', []))
+                return [], list(chunk)
+            return data.get('data', []), [nf.get('name', '') for nf in data.get('not_found', [])]
+
+        names = list(dict.fromkeys(n for n in names if n))
+        cached = self._cache_get(names)
+        todo = [n for n in names if n not in cached]
+        chunks = [todo[i:i + 75] for i in range(0, len(todo), 75)]
+        if len(chunks) <= 1:
+            results = [fetch(c) for c in chunks]
+        else:
+            with ThreadPoolExecutor(max_workers=min(6, len(chunks))) as ex:
+                results = list(ex.map(fetch, chunks))
+        fetched = [c for f, _ in results for c in f]
+        missing = [n for _, m in results for n in m]
+        self._cache_put(todo, fetched)
+        seen_ids, found = set(), []
+        for c in list(cached.values()) + fetched:
+            if c.get('id') not in seen_ids or not c.get('id'):
+                seen_ids.add(c.get('id'))
+                found.append(c)
         return found, missing
+
+    @staticmethod
+    def _cache_key(name: str) -> str:
+        return f'sf:v1:{name.lower()}'
+
+    def _cache_get(self, names: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Cached Scryfall cards by requested name. Any cache trouble just means fetching them."""
+        if self.cache is None or not names:
+            return {}
+        out: Dict[str, Dict[str, Any]] = {}
+        try:
+            for i in range(0, len(names), 200):
+                batch = names[i:i + 200]
+                for n, raw in zip(batch, self.cache.multi_get([self._cache_key(n) for n in batch]) or []):
+                    if raw:
+                        out[n] = json.loads(raw)
+        except Exception as e:  # noqa: BLE001
+            print(f'[draft] Scryfall cache read failed: {e}')
+        return out
+
+    def _cache_put(self, names: List[str], cards: List[Dict[str, Any]]) -> None:
+        if self.cache is None or not cards:
+            return
+        find = scryfall_finder(cards)
+        mapping = {}
+        for n in names:
+            sf = find(n)
+            if sf:
+                mapping[self._cache_key(n)] = json.dumps(slim_scryfall(sf), separators=(',', ':'))
+        try:
+            self.cache.set_many(mapping, ex=SCRYFALL_CACHE_SECONDS)
+        except Exception as e:  # noqa: BLE001
+            print(f'[draft] Scryfall cache write failed: {e}')
 
     def scryfall_search(self, query: str, max_cards: int = 350) -> List[Dict[str, Any]]:
         url = 'https://api.scryfall.com/cards/search?' + urllib.parse.urlencode(
@@ -1109,6 +1186,8 @@ class DraftEngine:
                  power_lookup: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None):
         self.store = store
         self.source = source or CardSource()
+        if isinstance(self.source, CardSource) and self.source.cache is None:
+            self.source.cache = store
         self.clock = clock
         self.pool_builder = pool_builder or build_player_pool
         self.theme_builder = theme_builder or build_theme_pool
@@ -1823,8 +1902,8 @@ class DraftEngine:
                 # player waits for the round to end, instead of eating into the next round's timer.
                 self.ensure_offers(meta, me['id'], r + 1)
             if drafting:
-                offers = self.ensure_offers(meta, me['id'], r)   # generated during the gap, revealed at start
-                if now >= meta['roundStartedAt'] - 0.3:
+                offers = self.ensure_offers(meta, me['id'], r)   # generated during the gap, shown at start
+                if now >= meta['roundStartedAt'] - REVEAL_AHEAD_SECONDS:
                     state['offers'] = offers
                     info = state['roundInfo']
                     state['themeRound'] = info['kind'] == 'spell' and not info['special'] and info['spellIndex'] < (me.get('themeRounds') or 0)

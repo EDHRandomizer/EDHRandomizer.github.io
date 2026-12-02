@@ -11,3 +11,12 @@ function resolveApiBase() {
 }
 
 export const API_BASE = resolveApiBase();
+
+// Open the connection to the API while the page is still starting up, so the first request doesn't pay for it.
+if (typeof document !== 'undefined' && /^https?:/.test(API_BASE)) {
+    const link = document.createElement('link');
+    link.rel = 'preconnect';
+    link.href = new URL(API_BASE).origin;
+    link.crossOrigin = 'anonymous';
+    document.head.append(link);
+}

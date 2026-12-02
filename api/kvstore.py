@@ -94,6 +94,10 @@ class MemoryStore:
     def multi_hget(self, pairs: List[Tuple[str, str]]) -> List[Optional[str]]:
         return [self.hget(k, f) for k, f in pairs]
 
+    def set_many(self, mapping: Dict[str, str], ex: Optional[int] = None) -> None:
+        for k, v in mapping.items():
+            self.set(k, v, ex=ex)
+
     def multi_get(self, keys: List[str]) -> List[Optional[str]]:
         return [self.get(k) for k in keys]
 
@@ -145,6 +149,13 @@ class RedisStore:
         if not keys:
             return []
         return self._r.mget(keys)
+
+    def set_many(self, mapping, ex=None):
+        if mapping:
+            pipe = self._r.pipeline(transaction=False)
+            for k, v in mapping.items():
+                pipe.set(k, v, ex=ex)
+            pipe.execute()
 
 
 class UpstashRestStore:
@@ -224,6 +235,11 @@ class UpstashRestStore:
         if not keys:
             return []
         return self._cmd('MGET', *keys)
+
+    def set_many(self, mapping, ex=None):
+        items = list(mapping.items())
+        for i in range(0, len(items), 100):      # keep each request well under Upstash's size limit
+            self._pipeline([['SET', k, v] + (['EX', int(ex)] if ex else []) for k, v in items[i:i + 100]])
 
 
 _STORE = None

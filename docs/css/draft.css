@@ -1463,3 +1463,44 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 /* Locked-in screen debug readout (press D): power and balancing multipliers */
 .launch-debug { margin-top: .35rem; width: fit-content; max-width: 100%; text-align: left; font: 500 .72rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
   color: var(--muted); background: rgba(0, 0, 0, .35); border: 1px dashed var(--line-2); border-radius: 6px; padding: .3rem .45rem; }
+
+/* ======================================================================
+   Smoothness pass: looping animations only change transform/opacity, so they run on the GPU
+   instead of repainting a whole card every frame.
+   ====================================================================== */
+/* selected offer: a steady gold ring with a softly pulsing glow on top */
+.offer.selected .offer-card { animation: none; box-shadow: var(--shadow), 0 0 0 3px var(--gold); }
+.offer.selected .offer-card::before {
+    content: ''; position: absolute; inset: 0; border-radius: var(--card-radius); pointer-events: none;
+    box-shadow: 0 0 0 3px var(--gold-2), 0 0 22px 3px rgba(226, 179, 65, .38);
+    animation: ring-pulse 1.6s ease-in-out infinite alternate;
+}
+@keyframes ring-pulse { from { opacity: .15; } to { opacity: 1; } }
+/* commander choice: a steady gold ring (an img has no ::before for the pulse) */
+.cmd-option.selected img { animation: none; box-shadow: var(--shadow), 0 0 0 3px var(--gold); }
+/* card backs: the glow is an overlay fading in and out, not a brightness filter */
+.card-back { position: relative; animation: none; }
+.card-back::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(circle at 50% 45%, rgba(255, 228, 160, .22), rgba(255, 228, 160, .06) 60%);
+    opacity: 0; animation: back-glow 1.6s ease-in-out infinite alternate;
+}
+.card-back-stack .card-back:nth-child(2)::before { animation-delay: .25s; }
+.card-back-stack .card-back:nth-child(3)::before { animation-delay: .5s; }
+@keyframes back-glow { to { opacity: 1; } }
+.card-back-stack.shuffling .card-back { animation: riffle 2.4s cubic-bezier(.55, .05, .3, 1) infinite; animation-delay: calc(var(--i) * -0.48s); }
+/* live dot: a ripple that scales out, not a growing box-shadow */
+.pulse-dot { position: relative; animation: none; }
+.pulse-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: rgba(201, 164, 92, .55);
+    animation: ripple 1.4s ease-out infinite; }
+@keyframes ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
+/* the timer bar is moved every frame by script; a transition on top only made it trail behind */
+.timer-fill { transition: background .3s; will-change: transform; }
+/* card slots hold their shape while an image loads, and the image fades in when it's ready */
+.offer-card { background: #15171c; }
+.offer-card img.img-wait { opacity: 0; }
+.offer-card img.face.front { transition: opacity .18s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+    .offer.selected .offer-card::before, .card-back::before, .pulse-dot::after { animation: none; }
+    .offer.selected .offer-card::before { opacity: 1; }
+}

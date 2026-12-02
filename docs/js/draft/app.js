@@ -11,7 +11,7 @@ import { icon, iconSvg, specialIcon } from './icons.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
     $, $$, SHOW_PRICES, attachPreview, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
-    scaledCurve, toast,
+    preloadImages, scaledCurve, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
 import { gameLink, perkChips, startLobby } from './lobby.js';
@@ -157,7 +157,11 @@ function applyState(s) {
         showError('You are not in this draft', 'Open the link from your own lobby or start a new draft.');
         return;
     }
-    if (s.offers) S.offers.set(s.round, s.offers);
+    if (s.offers) {
+        S.offers.set(s.round, s.offers);
+        // Sent a moment before the round starts: load the images now so the cards appear whole.
+        if (s.round !== S.renderedRound) preloadImages(s.offers.flatMap((c) => [c.image, c.imageBack]));
+    }
     if (s.deck) rememberDeck(s.deck);           // past decks list on the home page
     if (s.pool) {
         S.poolCards.clear();
@@ -687,17 +691,33 @@ function specialSplash(sp) {
 /** Cards lean toward the pointer with a glossy shine (desktop only). */
 function attachTilt(node) {
     if (matchMedia('(hover: none)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    node.addEventListener('pointermove', (e) => {
-        if (node.disabled) return;
-        const r = node.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width;
-        const py = (e.clientY - r.top) / r.height;
+    // The card's box is measured once on enter (not on every move, which forced a layout per event) and
+    // the style is written at most once per frame.
+    let rect = null;
+    let last = null;
+    let frame = 0;
+    const paint = () => {
+        frame = 0;
+        if (!last || !rect) return;
+        const px = Math.min(1, Math.max(0, (last.x - rect.left) / rect.width));
+        const py = Math.min(1, Math.max(0, (last.y - rect.top) / rect.height));
         node.style.setProperty('--ry', `${(px - 0.5) * 14}deg`);
         node.style.setProperty('--rx', `${(0.5 - py) * 12}deg`);
         node.style.setProperty('--sx', `${px * 100}%`);
         node.style.setProperty('--sy', `${py * 100}%`);
+    };
+    node.addEventListener('pointerenter', () => { rect = node.getBoundingClientRect(); });
+    node.addEventListener('pointermove', (e) => {
+        if (node.disabled) return;
+        rect ||= node.getBoundingClientRect();
+        last = { x: e.clientX, y: e.clientY };
+        if (!frame) frame = requestAnimationFrame(paint);
     });
     node.addEventListener('pointerleave', () => {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        rect = null;
+        last = null;
         node.style.setProperty('--rx', '0deg');
         node.style.setProperty('--ry', '0deg');
     });
@@ -770,6 +790,14 @@ function renderOffers(offers, round, mulliganed = false) {
         el('div', { class: 'offer-meta' }, ...(blind ? [] : cardBadges(card, chips))),
         flip);
         attachTilt(offerBtn);
+        // An image that isn't ready yet (slow connection) fades in once it is, instead of painting in.
+        const front = offerBtn.querySelector('.face.front');
+        if (front && !front.complete) {
+            front.classList.add('img-wait');
+            const done = () => front.classList.remove('img-wait');
+            front.addEventListener('load', done, { once: true });
+            front.addEventListener('error', done, { once: true });
+        }
         return offerBtn;
     }));
     requestAnimationFrame(paintSelection);

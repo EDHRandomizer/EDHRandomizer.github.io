@@ -2,7 +2,7 @@
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
 import { draftApi } from './api.js';
 import { sessionApi } from './sessionApi.js';
-import { $, colorPipsHtml, copyText, el, manaSymbolUrl, toast } from './ui.js';
+import { $, copyText, el, manaSymbolUrl, preloadImages, toast } from './ui.js';
 import { deckHistory, forgetDeck } from './history.js';
 import { icon, perkIcon } from './icons.js';
 
@@ -886,7 +886,11 @@ async function generate(colors) {
     stage.dataset.mode = '';
     updateCommander();
     try {
-        apply(await sessionApi.generateCommanders(L.code, L.playerId, colors));
+        const res = await sessionApi.generateCommanders(L.code, L.playerId, colors);
+        // Keep shuffling until the commanders' images are ready (at most 1.5s), so they deal in whole.
+        const mine = (res.players || []).find((p) => p.id === L.playerId);
+        await preloadImages((mine?.commanders || []).flatMap((c) => [commanderImage(c), c.image_back]), 1500);
+        apply(res);
     } catch (e) {
         L.genError = true;
         stage.dataset.mode = 'error';
