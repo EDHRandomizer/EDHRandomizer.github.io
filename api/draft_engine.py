@@ -1099,7 +1099,8 @@ class DraftEngine:
             results = list(ex.map(build, players))
 
         # Special rounds are rolled once for the whole table, so everyone gets them at the same time.
-        schedule = special_rounds.build_schedule(settings, random.Random(f'{seed}:schedule'))
+        schedule = special_rounds.build_schedule(settings, random.Random(f'{seed}:schedule'),
+                                                 [((r or {}).get('commander') or {}).get('cmc') for r in results])
         total_rounds = len(schedule)
         now = self.clock()
         meta_players = []

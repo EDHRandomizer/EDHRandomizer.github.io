@@ -54,7 +54,7 @@ def offers_for(engine, clock, entry, perks=None, settings=None):
 
 def test_special_rounds_count_as_picks_end_with_the_final_round_and_conspiracy_happens_once():
     settings = normalize_settings(dict(SPECIAL, spellRounds=45, landRounds=10))
-    conspiracy_drafts = 0
+    conspiracy_drafts = back_to_back = total = 0
     for seed in range(400):
         sched = sr.build_schedule(settings, random.Random(seed))
         assert len(sched) == 55 and all(e['kind'] in ('spell', 'land') for e in sched)   # no extra rounds
@@ -62,11 +62,13 @@ def test_special_rounds_count_as_picks_end_with_the_final_round_and_conspiracy_h
         assert sched[44]['special'] == 'final'
         assert not any(e.get('special') for e in sched[:sr.FIRST_SPECIAL_PICK])
         specials = [i for i, e in enumerate(sched) if e.get('special') and e['special'] != 'final']
-        assert all(b - a >= 2 for a, b in zip(specials, specials[1:]))                       # never back to back
+        back_to_back += sum(1 for a, b in zip(specials, specials[1:]) if b - a == 1)
+        total += max(0, len(specials) - 1)
         n = sum(1 for e in sched if e.get('special') == 'conspiracy')
         assert n <= 1
         conspiracy_drafts += n
     assert 0.2 < conspiracy_drafts / 400 < 0.6                        # the cap doesn't make it rarer
+    assert 0.1 < back_to_back / total < 0.4                            # back-to-back specials happen, less often
 
 
 def test_rarity_sets_how_often_each_special_round_appears():
@@ -74,9 +76,28 @@ def test_rarity_sets_how_often_each_special_round_appears():
     counts = Counter(e['special'] for seed in range(400) for e in sr.build_schedule(settings, random.Random(seed)) if e.get('special'))
     assert counts['essentials'] > counts['expensive'] > counts['conspiracy'] > counts['banned']   # common > uncommon > rare > mythic
     assert 'budget' not in counts and 'speed' not in counts                   # Speed Round is disabled
-    assert counts['high_synergy'] > counts['scangtech'] > counts['test_cards'] > counts['gamechangers']
-    per_draft = sum(counts.values()) / 400
-    assert 9 <= per_draft <= 16
+    assert counts['high_synergy'] > counts['scangtech'] > counts['gamechangers'] > counts['banned']   # Game Changer is rare now
+    assert counts['commander_staples'] > counts['scangtech']
+    per_draft = sum(counts.values()) / 400 - 1                       # not counting the Final Round
+    assert 15 <= per_draft <= 18
+
+
+def test_n_drop_rounds_favor_cheap_cards_and_avoid_the_tables_commander_costs():
+    assert max(sr.MV_WEIGHTS, key=sr.MV_WEIGHTS.get) == 2 and sr.MV_WEIGHTS[4] == min(sr.MV_WEIGHTS.values())
+    w = sr.mv_weights([3, 3.0, 7])
+    assert w[3] == sr.MV_WEIGHTS[3] * sr.TABLE_COMMANDER_MV_FACTOR and w[5] == sr.MV_WEIGHTS[5] * sr.TABLE_COMMANDER_MV_FACTOR
+    assert w[1] == sr.MV_WEIGHTS[1]
+    settings = normalize_settings(dict(SPECIAL, spellRounds=40, landRounds=0))
+    mvs = Counter(e['params']['mv'] for seed in range(600) for e in sr.build_schedule(settings, random.Random(seed), [2])
+                  if e.get('special') == 'mana_value')
+    assert mvs[1] > mvs[2] and mvs[2] < mvs[3]                         # a 2-drop commander makes 2-drop rounds rare
+
+
+def test_commander_staples_are_cheap_and_not_game_changers():
+    staples = sr.special_lists()['commander_staples']
+    assert len(staples) > 200 and 'Arcane Signet' in {c['name'] for c in staples}
+    assert all(float(c['price']) < 10 for c in staples if c.get('price'))
+    assert not any(c.get('gameChanger') for c in staples) and not any(c['type'] == 'Land' for c in staples)
 
 
 def test_special_rounds_can_be_turned_off_and_skip_speed_when_untimed():

@@ -17,7 +17,12 @@ import random
 from typing import Any, Dict, List, Optional
 
 RARITY_WEIGHTS = {'common': 44, 'uncommon': 29, 'rare': 17, 'mythic': 8}
-SPECIAL_CHANCE = 0.45       # chance that an eligible card pick becomes a special round (~13 per 45-pick draft)
+SPECIAL_CHANCE = 0.55       # chance that a card pick becomes a special round (~16-17 per 40-pick draft)
+AFTER_SPECIAL_CHANCE = 0.33  # ...lower right after another special round, so back-to-back ones are less common
+# N-Drop rounds favor cheap cards and steer away from commander costs: popular commanders (EDHREC top 100,
+# by decks) are 4 MV 40%, 3 MV 23%, 5 MV 16%, 2 MV 9% (average 4.05). 5 means 5+.
+MV_WEIGHTS = {1: 3, 2: 4, 3: 2, 4: 0.5, 5: 1}
+TABLE_COMMANDER_MV_FACTOR = 0.3    # a mana value matching a commander at the table is this much less likely
 FIRST_SPECIAL_PICK = 2      # the first couple of picks are always normal
 SPEED_SECONDS = 5
 EXPENSIVE_MIN_PRICE = 10.0  # $$$ Round
@@ -36,6 +41,8 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
                    'description': 'Every card is {role}.'},
     'mana_value': {'rarity': 'common', 'icon': '🔢', 'name': '{mv}-Drop Round',
                    'description': 'Every card costs exactly {mv} mana.'},
+    'commander_staples': {'rarity': 'common', 'icon': '📌', 'name': 'Commander Staples',
+                          'description': 'Popular Commander staples in your colors, all under $10.', 'list': 'commander_staples'},
     'high_synergy': {'rarity': 'common', 'icon': '✨', 'name': 'High Synergy',
                      'description': 'The highest-synergy cards for your commander.'},
     'premium_lands': {'rarity': 'common', 'icon': '🏰', 'name': 'Premium Lands',
@@ -62,7 +69,7 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
                    'description': "A secret Conspiracy that starts the game in your command zone. It doesn't count "
                                   'toward your deck size. Double time to read them.',
                    'list': 'conspiracy', 'any_color': True, 'time': 2},
-    'gamechangers': {'rarity': 'mythic', 'icon': '💥', 'name': 'Game Changer',
+    'gamechangers': {'rarity': 'rare', 'icon': '💥', 'name': 'Game Changer',
                      'description': 'Game Changers in your colors - even if they are turned off for this draft. Double time.',
                      'list': 'gamechangers', 'time': 2},
     'banned': {'rarity': 'mythic', 'icon': '🚫', 'name': 'Banned!',
@@ -97,20 +104,29 @@ def _choose_type(rng: random.Random, exclude: set) -> str:
     return rng.choices(keys, weights=[RARITY_WEIGHTS[SPECIAL_ROUNDS[k]['rarity']] for k in keys])[0]
 
 
-def _params(key: str, rng: random.Random) -> Dict[str, Any]:
+def mv_weights(commander_mvs: Optional[List[float]] = None) -> Dict[int, float]:
+    """N-Drop round odds, steered away from the mana values of the table's commanders."""
+    table = {min(5, int(mv or 0)) for mv in commander_mvs or []}
+    return {mv: w * (TABLE_COMMANDER_MV_FACTOR if mv in table else 1) for mv, w in MV_WEIGHTS.items()}
+
+
+def _params(key: str, rng: random.Random, commander_mvs: Optional[List[float]] = None) -> Dict[str, Any]:
     if key == 'essentials':
         return {'role': rng.choice(list(ROLE_NAMES))}
     if key == 'mana_value':
-        return {'mv': rng.choices([1, 2, 3, 4, 5], weights=[1, 3, 3, 2, 1])[0]}
+        weights = mv_weights(commander_mvs)
+        return {'mv': rng.choices(list(weights), weights=list(weights.values()))[0]}
     return {}
 
 
-def build_schedule(settings: Dict[str, Any], rng: random.Random) -> List[Dict[str, Any]]:
+def build_schedule(settings: Dict[str, Any], rng: random.Random,
+                   commander_mvs: Optional[List[float]] = None) -> List[Dict[str, Any]]:
     """Every round in order: {'kind': 'spell'|'land', 'special'?: key, 'params'?: {}}.
 
-    Every eligible card pick (not the first two, not right after another special round)
-    has a SPECIAL_CHANCE of being special; the type is drawn by rarity. Conspiracy happens at
-    most once per draft. The last card pick is the Final Round.
+    Every card pick after the first two has a SPECIAL_CHANCE of being special (AFTER_SPECIAL_CHANCE
+    right after another special round); the type is drawn by rarity. Conspiracy happens at most once
+    per draft. The last card pick is the Final Round. `commander_mvs` (the table's commanders) steer
+    N-Drop rounds away from those mana values.
     """
     spell, land = settings['spellRounds'], settings['landRounds']
     enabled = settings.get('specialRounds', True)
@@ -121,9 +137,10 @@ def build_schedule(settings: Dict[str, Any], rng: random.Random) -> List[Dict[st
         entry: Dict[str, Any] = {'kind': 'spell'}
         if enabled and i == spell - 1 and spell >= 3:
             entry.update(special='final', params={})
-        elif enabled and i >= FIRST_SPECIAL_PICK and i - last >= 2 and i < spell - 1 and rng.random() < SPECIAL_CHANCE:
+        elif enabled and i >= FIRST_SPECIAL_PICK and i < spell - 1 \
+                and rng.random() < (AFTER_SPECIAL_CHANCE if i - last == 1 else SPECIAL_CHANCE):
             key = _choose_type(rng, exclude)
-            entry.update(special=key, params=_params(key, rng))
+            entry.update(special=key, params=_params(key, rng, commander_mvs))
             last = i
             if key in ONCE_PER_DRAFT:
                 exclude.add(key)
