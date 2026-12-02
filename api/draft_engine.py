@@ -1183,7 +1183,11 @@ class DraftEngine:
             mine = dict(settings, optionsPerRound=settings['optionsPerRound'] + effects[p['id']]['extraOptions'])
             return self.pool_builder(self.source, p['commanderSlug'], p.get('commanderName'), mine, rng)
 
+        balancing = len(players) > 1 and commander_power.BALANCE_LEVELS.get(settings['balance'], 0) > 0
+
         def power(p):
+            if not balancing:            # alone, or balancing off: power isn't needed (and can be slow)
+                return None
             try:
                 return self.power_lookup(p.get('commanderSlug') or '')
             except Exception as e:  # noqa: BLE001  (balancing is optional: never block a draft on it)

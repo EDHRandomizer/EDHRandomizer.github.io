@@ -916,7 +916,16 @@ function renderChoices(stage, commanders) {
             },
             ondblclick: () => { L.selected = i; lockIn(); },
         },
-        el('img', { src: commanderImage(c), alt: c.name, draggable: 'false' }),
+        c.image_back ? el('div', { class: 'cmd-faces' },
+            el('img', { class: 'face front', src: commanderImage(c), alt: c.name, draggable: 'false' }),
+            el('img', { class: 'face back', src: c.image_back, alt: `${c.name} (back face)`, draggable: 'false' }),
+            // A span, not a button: it sits inside the commander's own button.
+            el('span', { class: 'flip-btn', role: 'button', tabindex: '0', title: 'Show other face', 'aria-label': `Show other face of ${c.name}`,
+                onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('.cmd-option').classList.toggle('flipped'); },
+                ondblclick: (e) => e.stopPropagation(),
+                onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); e.currentTarget.click(); } },
+            }, icon('refresh', 15)))
+            : el('img', { src: commanderImage(c), alt: c.name, draggable: 'false' }),
         el('div', { class: 'cmd-option-meta' },
             el('span', { class: 'muted' }, c.rank ? `#${c.rank} on EDHREC` : ''),
             el('span', { class: 'pips', html: colorPipsHtml(c.colors || [], 16) }))))),
@@ -1086,14 +1095,16 @@ function tickLaunch(started) {
         fill.style.width = `${Math.min(100, (1 - left / LAUNCH_COUNTDOWN_MS) * 100).toFixed(1)}%`;
         count.textContent = `Draft starts in ${Math.ceil(left / 1000)}`;
         note.textContent = ready ? ' · card pools ready' : ' · building card pools from EDHREC';
-    } else if (launchAt && !ready) {
+    } else if (launchAt && !ready && activePlayers().length > 1) {
         fill.style.width = '100%';
         count.textContent = 'Almost ready';
-        note.textContent = ' · finishing the card pools';
-    } else if (!launchAt) {
-        fill.style.width = `${(Math.min(0.95, 1 - Math.exp(-(performance.now() - started) / LAUNCH_EASE_MS)) * 100).toFixed(1)}%`;
+        note.textContent = -left > 20000 ? ' · EDHREC is slow right now, hang on…' : ' · finishing the card pools';
+    } else if (!ready) {
+        // Alone (no countdown): the bar eases toward the end while the pools build (usually 5-15 seconds).
+        const elapsed = performance.now() - started;
+        fill.style.width = `${(Math.min(0.95, 1 - Math.exp(-elapsed / LAUNCH_EASE_MS)) * 100).toFixed(1)}%`;
         count.textContent = '';
-        note.textContent = 'Building card pools from EDHREC';
+        note.textContent = elapsed > 20000 ? 'Still building card pools, EDHREC is slow right now…' : 'Building card pools from EDHREC';
     }
     // Archetype Focus games go straight to choosing archetypes (that screen has its own timer).
     if (ready && (left <= 0 || ready.phase === 'prep')) {
@@ -1104,12 +1115,17 @@ function tickLaunch(started) {
 }
 
 function updateLaunch() {
+    // The server already has the draft (maybe our own start request is stuck on a dropped connection,
+    // e.g. a phone that was in the background): the regular session poll is enough to go.
+    if (!L.draftReady && L.session?.draftId) L.draftReady = { draftId: L.session.draftId, phase: null };
     if (!L.draftReady) startDraft();
 }
 
+const START_STALL_MS = 30000;      // a start request this old is presumed lost: send another one
 async function startDraft(attempt = 0) {
-    if (L.launching || L.draftReady) return;
+    if (L.draftReady || (L.launching && Date.now() - L.launchSent < START_STALL_MS)) return;
     L.launching = true;
+    L.launchSent = Date.now();
     try {
         const res = await draftApi.startFromSession(L.code, L.playerId);
         L.launching = false;

@@ -131,6 +131,8 @@ def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[Li
                 continue
             faces = sf.get('card_faces') or []
             images = sf.get('image_uris') or (faces[0].get('image_uris') if faces else {}) or {}
+            # Two-sided cards (transform, MDFC) have an image per face: the back can be flipped to.
+            back = (faces[1].get('image_uris') or {}) if len(faces) > 1 and not sf.get('image_uris') else {}
             from api.draft import commander_slug   # local import: avoid a cycle at module load
             picked.append({
                 'name': sf.get('name', r['name']),
@@ -140,6 +142,7 @@ def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[Li
                 'typeLine': sf.get('type_line', ''),
                 'image_url': images.get('normal', ''),
                 'art_crop': images.get('art_crop', ''),
+                **({'image_back': back['normal']} if back.get('normal') else {}),
                 'edhrec_url': f"https://edhrec.com/commanders/{commander_slug(sf.get('name', r['name']))}",
             })
             if len(picked) >= quantity:

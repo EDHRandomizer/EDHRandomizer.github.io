@@ -1424,3 +1424,9 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .special-types .check { display: flex; align-items: center; gap: .45rem; font-size: .85rem; cursor: pointer; }
 .special-types input { accent-color: var(--gold); }
 @media (max-width: 560px) { .special-types { grid-template-columns: 1fr; } }
+
+/* Choose your commander: two-sided commanders can be flipped */
+.cmd-faces { position: relative; }
+.cmd-faces .face.back { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; }
+.cmd-option.flipped .cmd-faces .face.back { opacity: 1; }
+.cmd-faces .flip-btn { right: -10px; top: 44%; display: grid; place-items: center; z-index: 2; }

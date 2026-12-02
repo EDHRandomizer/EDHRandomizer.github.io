@@ -151,3 +151,24 @@ def test_counterspell_heavy_pools_are_thinned_to_the_average():
                    for c in generate_offer(mixed, set(), {}, None, None, 3, rng, rules=rules))
     thin, full = offered({}), offered({'thinCounterspells': False})
     assert thin < 80 and full > 150            # 900 cards offered: ~6% vs ~20%
+
+
+def test_two_sided_commanders_carry_their_back_face(monkeypatch):
+    from api import commanders as gen
+    rows = [{'name': 'Esika, God of the Tree // The Prismatic Bridge', 'rank': 600, 'salt': 0},
+            {'name': 'Atraxa', 'rank': 600, 'salt': 0}]
+    monkeypatch.setattr(gen, 'load_rankings', lambda period='month': rows)
+
+    class Source:
+        def scryfall_collection(self, names):
+            dfc = {'name': names[0] if 'Esika' in names[0] else names[1], 'legalities': {'commander': 'legal'},
+                   'color_identity': ['G'], 'card_faces': [{'image_uris': {'normal': 'front.jpg'}},
+                                                           {'image_uris': {'normal': 'back.jpg'}}]}
+            plain = {'name': 'Atraxa', 'legalities': {'commander': 'legal'}, 'color_identity': ['G'],
+                     'image_uris': {'normal': 'atraxa.jpg'}}
+            return [dfc, plain], []
+
+    picked = {c['name']: c for c in gen.generate_commanders(Source(), [], rng=random.Random(1))}
+    esika = next(c for n, c in picked.items() if 'Esika' in n)
+    assert esika['image_url'] == 'front.jpg' and esika['image_back'] == 'back.jpg'
+    assert 'image_back' not in picked['Atraxa']
