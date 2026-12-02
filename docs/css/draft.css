@@ -1392,7 +1392,9 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 
 /* Locked-in screen: power + balancing hide in a small dot on the card's bottom-left corner */
 .launch-card { position: relative; }
-.launch-power { position: absolute; left: 7%; bottom: 3.2%; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+.launch-under { display: flex; justify-content: flex-start; min-height: 18px; margin-top: .3rem; }
+.launch-under + figcaption { margin-top: .1rem; }
+.launch-power { position: relative; flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
   font-size: .66rem; font-weight: 700; font-style: italic; cursor: help; color: #111; background: rgba(200, 200, 205, .55);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); opacity: .75; transition: opacity .15s; }
 .launch-power:hover, .launch-power:focus-visible { opacity: 1; }
@@ -1402,7 +1404,7 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .launch-power.tier-below-average { background: rgba(143, 181, 217, .8); }
 .launch-power.tier-weak { background: rgba(126, 192, 160, .8); }
 .launch-power[data-tip]:hover::after, .launch-power[data-tip]:focus-visible::after {
-  left: 0; right: auto; top: auto; bottom: calc(100% + 6px); width: 230px; font-style: normal; font-weight: 400; text-align: left; }
+  left: 0; right: auto; top: calc(100% + 6px); bottom: auto; width: 230px; font-style: normal; font-weight: 400; text-align: left; }
 
 /* Settings: simple basics, everything else in Advanced with a full explanation per option */
 .advanced-settings { grid-column: 1 / -1; border-top: 1px solid var(--line, rgba(255,255,255,.08)); padding-top: .6rem; }
