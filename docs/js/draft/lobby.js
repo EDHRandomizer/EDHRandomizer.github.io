@@ -765,7 +765,10 @@ async function generate(colors) {
 function renderChoices(stage, commanders) {
     const lockBtn = el('button', { class: 'btn btn-gold btn-big', id: 'lock-commander', type: 'button', disabled: true, onclick: lockIn }, 'Choose a commander');
     stage.replaceChildren(
-        el('div', { class: `cmd-options n${Math.min(commanders.length, 8)}` }, commanders.map((c, i) => el('button', {
+        el('div', { class: `cmd-options n${Math.min(commanders.length, 8)}`,
+            // one row up to 5 cards, two rows beyond (extra-choice perks); CSS sizes the cards to fill the space
+            style: { '--cols': String(commanders.length <= 5 ? commanders.length : Math.ceil(commanders.length / 2)),
+                     '--rows': String(commanders.length <= 5 ? 1 : 2) } }, commanders.map((c, i) => el('button', {
             class: 'cmd-option', type: 'button', style: { animationDelay: `${i * 110}ms` }, 'data-index': String(i),
             'aria-label': `${c.name}${c.rank ? `, EDHREC rank ${c.rank}` : ''}`,
             onclick: () => {
