@@ -1342,3 +1342,18 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .mana-ok { color: var(--ok); display: inline-flex; }
 .mana-panel .ess-met .mana-bar .mana-bar-lands { background: var(--ok); }
 #toasts { bottom: 76px; }
+
+/* Launch (everyone locked in): commanders as large as the screen allows, plus a progress bar */
+.launch-main { gap: .8rem; padding: 1rem 1.5rem 1.5rem; min-height: calc(100vh - 110px); }
+.launch-main h1 { font-size: 1.7rem; }
+.launch-lineup { gap: clamp(12px, 1.6vw, 28px); margin: .25rem 0 .5rem; flex-wrap: nowrap; }
+.launch-player { width: clamp(150px, min(calc((100vw - 6rem) / var(--n, 1) - 28px), calc((100vh - 330px) * 0.716)), 360px); }
+.launch-player figcaption { text-align: center; }
+.launch-progress { width: min(520px, 90vw); display: flex; flex-direction: column; gap: .45rem; text-align: center; }
+.launch-progress-label { font-size: .85rem; }
+.launch-bar { height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.launch-bar > div { height: 100%; width: 0; background: var(--gold); transition: width .25s linear; }
+@media (max-width: 700px) {
+    .launch-lineup { flex-wrap: wrap; }
+    .launch-player { width: calc(50vw - 2rem); }
+}

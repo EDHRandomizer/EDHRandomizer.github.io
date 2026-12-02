@@ -861,13 +861,27 @@ function mountLaunch() {
         steps(3),
         el('main', { class: 'center-screen launch-main' },
             el('h1', {}, activePlayers().length > 1 ? 'Everyone\'s locked in' : 'Locked in'),
-            el('div', { class: 'launch-lineup', id: 'launch-lineup' }),
-            el('div', { class: 'waiting-line', id: 'launch-status' }, el('span', { class: 'spinner small' }), ' Building card pools from EDHREC…'),
+            el('div', { class: 'launch-lineup', id: 'launch-lineup', style: { '--n': String(Math.max(1, activePlayers().length)) } }),
+            el('div', { class: 'launch-progress', id: 'launch-status' },
+                el('div', { class: 'launch-progress-label muted' }, 'Building card pools from EDHREC'),
+                el('div', { class: 'launch-bar', role: 'progressbar', 'aria-label': 'Building card pools' }, el('div', { id: 'launch-fill' }))),
             el('div', { id: 'launch-error' }))));
     $('#launch-lineup').replaceChildren(...activePlayers().map((p, i) => el('figure', {
         class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
     el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }),
     el('figcaption', {}, el('strong', {}, p.id === L.playerId ? 'You' : p.name), el('span', { class: 'muted small' }, p.commanderData?.name || '')))));
+    tickLaunchBar(performance.now());
+}
+
+// The server doesn't report progress, so the bar eases toward the end over the usual build time
+// (~1 - e^(-t/6s), never past 95%) and fills completely when the draft is ready.
+const LAUNCH_EASE_MS = 6000;
+function tickLaunchBar(started) {
+    const fill = $('#launch-fill');
+    if (!fill || L.view !== 'launch') return;
+    const p = Math.min(0.95, 1 - Math.exp(-(performance.now() - started) / LAUNCH_EASE_MS));
+    fill.style.width = `${(p * 100).toFixed(1)}%`;
+    requestAnimationFrame(() => tickLaunchBar(started));
 }
 
 function updateLaunch() {
@@ -895,6 +909,8 @@ async function startDraft(attempt = 0) {
 
 function handOff(draftId) {
     if (L.view === 'draft') return;
+    const fill = $('#launch-fill');
+    if (fill) fill.style.width = '100%';
     L.view = 'draft';
     stopPoll();
     stopHeartbeat();
