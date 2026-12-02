@@ -113,7 +113,7 @@ def test_special_rounds_are_never_announced_and_count_as_picks(eng):
 
 def test_reading_rounds_get_double_time(eng):
     engine, clock = eng
-    for key in ('conspiracy', 'silver_border', 'banned', 'gamechangers'):
+    for key in ('conspiracy', 'silver_border', 'banned', 'gamechangers', 'test_cards'):
         d, s = offers_for(engine, clock, {'kind': 'spell', 'special': key, 'params': {}})
         assert s['roundSeconds'] == 2 * SMALL['pickSeconds'], key
     d, s = offers_for(engine, clock, {'kind': 'spell', 'special': 'high_synergy', 'params': {}})

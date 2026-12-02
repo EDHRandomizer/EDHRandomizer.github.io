@@ -57,7 +57,7 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
     'speed': {'rarity': 'rare', 'icon': '⚡', 'name': 'Speed Round', 'disabled': True,
               'description': f'{SPEED_SECONDS} cards, {SPEED_SECONDS} seconds.'},
     'test_cards': {'rarity': 'rare', 'icon': '🧾', 'name': 'Playtest Cards',
-                   'description': 'Cards from the playtest list.', 'list': 'test_cards'},
+                   'description': 'Cards from the playtest list. Double time to read them.', 'list': 'test_cards', 'time': 2},
     'conspiracy': {'rarity': 'rare', 'icon': '🕵️', 'name': 'Conspiracy',
                    'description': "A secret Conspiracy that starts the game in your command zone. It doesn't count "
                                   'toward your deck size. Double time to read them.',
