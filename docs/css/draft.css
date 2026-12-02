@@ -1309,3 +1309,33 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .build-main { grid-template-columns: 1fr; }
     .build-side { border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+/* Card view: round banner spans the card row (left-aligned); perks docked in a bar along the bottom */
+.draft-layout:not(.layout-deck) .stage {
+    --offer-gap: clamp(14px, 1.8vw, 40px);
+    --offer-w: clamp(150px, min(calc((100vw - var(--side-w) - 120px) / var(--n, 3)), calc((100vh - 270px) * 0.716)), 560px);
+    padding-bottom: 0;
+}
+.draft-layout:not(.layout-deck) .offers { gap: var(--offer-gap); }
+.draft-layout:not(.layout-deck) .offers .offer { width: var(--offer-w); }
+.draft-layout:not(.layout-deck) .stage-banner, .draft-layout:not(.layout-deck) .tip-banner {
+    align-self: center; width: min(100%, calc(var(--n, 3) * var(--offer-w) + (var(--n, 3) - 1) * var(--offer-gap)));
+    text-align: left;
+}
+.draft-layout:not(.layout-deck) .stage-banner { font-size: 1.08rem; }
+.draft-layout:not(.layout-deck) .special-banner { display: flex; justify-content: flex-start; width: 100%; max-width: none; padding: .6rem 1rem; gap: .7rem; }
+.draft-layout:not(.layout-deck) .special-banner strong { font-size: 1.2rem; font-weight: 650; }
+.draft-layout:not(.layout-deck) .theme-banner { font-size: 1.1rem; }
+.draft-layout:not(.layout-deck) .stage::before, .draft-layout:not(.layout-deck) .stage::after { content: ''; flex: 1 0 0; }
+.draft-layout:not(.layout-deck) .stage::after { order: 9; }
+.draft-layout:not(.layout-deck) .stage > .perk-bar {
+    order: 10; align-self: stretch; margin: 0 -1.5rem; padding: .5rem 1.5rem; justify-content: flex-start;
+    border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); flex-shrink: 0;
+}
+.draft-layout:not(.layout-deck) .stage > .perk-bar .perk-panel-items { justify-content: flex-start; }
+@media (max-width: 980px) {
+    .draft-layout:not(.layout-deck) .stage { padding-bottom: 0; }
+    .draft-layout:not(.layout-deck) .stage > .perk-bar { margin: 0 -.75rem; padding: .5rem .75rem; }
+    .draft-layout:not(.layout-deck) .stage-banner, .draft-layout:not(.layout-deck) .tip-banner { width: 100%; }
+}
+@media (max-width: 700px) { .draft-layout:not(.layout-deck) .offers .offer { width: auto; } }

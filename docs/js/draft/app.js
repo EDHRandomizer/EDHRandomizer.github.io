@@ -733,6 +733,7 @@ function renderOffers(offers, round, mulliganed = false) {
     $('.stage')?.setAttribute('data-special', special?.key || '');
     if (special && !mulliganed) specialSplash(special);
     host.style.setProperty('--n', String(offers.length));
+    host.closest('.stage')?.style.setProperty('--n', String(offers.length));   // the round banner spans the row
     host.classList.toggle('mulliganed', mulliganed);
     host.classList.toggle('choosing-two', S.doubleArmed);
     host.classList.toggle('four-up', offers.length === 4);
@@ -764,7 +765,7 @@ function renderOffers(offers, round, mulliganed = false) {
     }));
     requestAnimationFrame(paintSelection);
     $('#stage-banner').innerHTML = special
-        ? `<span class="special-banner rarity-${special.rarity}">${specialIcon(special, 16)}<strong>${escapeHtml(special.name)}</strong><span class="special-desc">${escapeHtml(special.description)}</span></span>`
+        ? `<span class="special-banner rarity-${special.rarity}">${specialIcon(special, 22)}<strong>${escapeHtml(special.name)}</strong><span class="special-desc">${escapeHtml(special.description)}</span></span>`
         : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>` : ''));
     const banner = $('#tip-banner');
     if (tip) {
