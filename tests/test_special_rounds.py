@@ -324,3 +324,14 @@ def test_land_picks_use_their_own_timer(eng):
     clock.advance(5)
     s = engine.get_state(d, 'p0')
     assert s['roundSeconds'] == 7 and s['deadline'] == s['roundStartedAt'] + 7
+
+
+def test_mdfc_lands_are_spells_with_a_land_back_not_land_land_cards():
+    import json
+    from pathlib import Path
+    lists = json.loads((Path(__file__).resolve().parent.parent / 'api' / 'data' / 'special_lists.json').read_text(encoding='utf-8'))['lists']
+    cards = lists['mdfc_lands']
+    assert cards
+    for c in cards:
+        front, _, back = c['typeLine'].partition(' // ')
+        assert 'Land' not in front and 'Land' in back, c['name']

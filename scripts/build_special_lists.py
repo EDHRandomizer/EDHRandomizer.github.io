@@ -136,6 +136,8 @@ def main():
         if only not in (None, key):
             continue
         sf = scryfall_search(query)
+        if key == 'mdfc_lands':     # spells with a land back face only, not land // land (Pathways)
+            sf = [c for c in sf if 'Land' not in ((c.get('card_faces') or [{}])[0].get('type_line') or '')]
         if EXTRA.get(key):
             sf += scryfall_by([{'name': n} for n in EXTRA[key]])
         lists[key] = records(sf, key)
