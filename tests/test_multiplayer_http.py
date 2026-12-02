@@ -606,3 +606,21 @@ def test_solo_games_skip_the_launch_countdown(api, monkeypatch):
     _, res = api.call('/api/draft/start', {'sessionCode': code, 'playerId': ids[0]})
     _, st = api.state(res['draftId'], ids[0])
     assert st['roundStartedAt'] <= time.time() + 0.5
+
+
+def test_commander_info_returns_the_most_played_themes(api, monkeypatch):
+    from api import draft as draft_api
+    engine = draft_api.get_engine()
+    calls = []
+
+    def page(slug, bracket, budget):
+        calls.append(slug)
+        return {'_taglinks': [{'slug': 'tokens', 'value': 'Tokens', 'count': 900}, {'slug': 'voltron', 'value': 'Voltron', 'count': 1200},
+                              {'slug': 'rare', 'value': 'Rare', 'count': 2}, {'slug': 'blink', 'value': 'Blink', 'count': 300},
+                              {'slug': 'lands', 'value': 'Lands', 'count': 100}]}
+    monkeypatch.setattr(engine.source, 'edhrec_page', page, raising=False)
+    status, info = api.call('/api/draft/commander-info?commander=' + 'https://edhrec.com/commanders/kotis-the-fangkeeper')
+    assert status == 200 and info == {'slug': 'kotis-the-fangkeeper', 'themes': ['Voltron', 'Tokens', 'Blink']}
+    api.call('/api/draft/commander-info?commander=Kotis%2C%20the%20Fangkeeper')     # same commander by name: cached
+    assert calls == ['kotis-the-fangkeeper']
+    assert api.call('/api/draft/commander-info?commander=')[0] == 400

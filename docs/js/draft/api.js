@@ -8,6 +8,7 @@ const q = (playerId) => `?player=${encodeURIComponent(playerId || '')}`;
 export const draftApi = {
     startFromSession: (sessionCode, playerId) =>
         request('/start', { method: 'POST', body: { sessionCode, playerId }, timeout: 90000 }),
+    commanderInfo: (commander) => request(`/commander-info?commander=${encodeURIComponent(commander || '')}`, { timeout: 12000 }),
     state: (draftId, playerId, includePool = false) =>
         request(`/state/${draftId}${q(playerId)}${includePool ? '&pool=1' : ''}`),
     prep: (draftId, playerId, archetype) =>

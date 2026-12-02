@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
-from api.draft_engine import DraftEngine, DraftError
+from api.draft_engine import DraftEngine, DraftError, archetypes_from_taglinks
 from api.kvstore import get_store
 
 _ENGINE: Optional[DraftEngine] = None
@@ -60,6 +60,28 @@ def commander_slug(url_or_name: str) -> Optional[str]:
     base = ''.join(ch for ch in base if unicodedata.category(ch) != 'Mn').lower()
     base = re.sub(r'[^a-z0-9\s-]', '', base).strip()
     return re.sub(r'[\s-]+', '-', base) or None
+
+
+COMMANDER_INFO_TTL = 7 * 86400
+
+
+def commander_info(engine: DraftEngine, commander: str) -> Dict[str, Any]:
+    """What a commander's decks usually do: its most-played EDHREC themes (for the locked-in screen)."""
+    slug = commander_slug(commander or '')
+    if not slug:
+        raise DraftError('Unknown commander', 400)
+    key = f'cmdinfo:{slug}'
+    cached = engine.store.get(key)
+    if cached:
+        return json.loads(cached)
+    try:
+        page = engine.source.edhrec_page(slug, None, '')
+    except AttributeError:          # card sources without EDHREC pages (tests)
+        page = None
+    info = {'slug': slug, 'themes': [a['name'] for a in archetypes_from_taglinks((page or {}).get('_taglinks'))][:3]}
+    if page is not None:
+        engine.store.set(key, json.dumps(info), ex=COMMANDER_INFO_TTL)
+    return info
 
 
 def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
@@ -126,6 +148,8 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
     try:
         if method == 'POST' and parts == ['start']:
             return _start_from_session(engine, body)
+        if method == 'GET' and parts == ['commander-info']:
+            return 200, commander_info(engine, query.get('commander', ''))
         if method == 'GET' and len(parts) == 2 and parts[0] == 'state':
             return 200, engine.get_state(parts[1].upper(), query.get('player'), include_pool=query.get('pool') == '1')
         if method == 'POST' and parts == ['prep']:

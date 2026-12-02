@@ -863,18 +863,35 @@ function mountLaunch() {
         brandBar(el('div', { class: 'code-badge' }, L.code)),
         steps(3),
         el('main', { class: 'center-screen launch-main' },
-            el('h1', {}, solo ? 'Locked in' : 'Everyone\'s locked in'),
-            el('div', { class: 'launch-lineup', id: 'launch-lineup', style: { '--n': String(Math.max(1, activePlayers().length)) } }),
-            el('div', { class: 'launch-progress', id: 'launch-status' },
-                el('div', { class: 'launch-progress-label' },
-                    el('span', { id: 'launch-count' }), el('span', { class: 'muted', id: 'launch-note' }, 'Building card pools from EDHREC')),
-                el('div', { class: 'launch-bar', role: 'progressbar', 'aria-label': 'Draft starting' }, el('div', { id: 'launch-fill' }))),
-            el('div', { id: 'launch-error' }))));
-    $('#launch-lineup').replaceChildren(...activePlayers().map((p, i) => el('figure', {
-        class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
-    el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }),
-    el('figcaption', {}, el('strong', {}, p.id === L.playerId ? 'You' : p.name), el('span', { class: 'muted small' }, p.commanderData?.name || '')))));
+            // Title and countdown sit above the cards, so nothing covers the commanders or their notes.
+            el('div', { class: 'launch-head' },
+                el('h1', {}, solo ? 'Locked in' : 'Everyone\'s locked in'),
+                el('div', { class: 'launch-progress', id: 'launch-status' },
+                    el('div', { class: 'launch-progress-label' },
+                        el('span', { id: 'launch-count' }), el('span', { class: 'muted', id: 'launch-note' }, 'Building card pools from EDHREC')),
+                    el('div', { class: 'launch-bar', role: 'progressbar', 'aria-label': 'Draft starting' }, el('div', { id: 'launch-fill' })))),
+            el('div', { id: 'launch-error' }),
+            el('div', { class: 'launch-lineup', id: 'launch-lineup', style: { '--n': String(Math.max(1, activePlayers().length)) } }))));
+    $('#launch-lineup').replaceChildren(...activePlayers().map((p, i) => {
+        const themes = el('div', { class: 'launch-themes' }, el('span', { class: 'muted small' }, 'Loading…'));
+        loadThemes(p, themes);
+        return el('figure', { class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
+            el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }),
+            el('figcaption', {}, el('strong', {}, p.id === L.playerId ? 'You' : p.name), themes));
+    }));
     tickLaunch(performance.now());
+}
+
+/** "What does this deck do": the commander's most-played EDHREC themes, e.g. Voltron · Theft · Equipment. */
+async function loadThemes(player, host) {
+    const commander = player.commanderUrl || player.commanderData?.edhrec_url || player.commanderData?.name || '';
+    let themes = [];
+    try {
+        themes = (await draftApi.commanderInfo(commander)).themes || [];
+    } catch { /* leave it empty */ }
+    host.replaceChildren(...(themes.length
+        ? [el('span', { class: 'launch-themes-label muted' }, 'Usually built as'), el('div', { class: 'launch-theme-tags' }, themes.map((t) => el('span', { class: 'launch-theme' }, t)))]
+        : [el('span', { class: 'muted small' }, 'No common themes on EDHREC')]));
 }
 
 // Server time (the launch countdown is the same for everyone).

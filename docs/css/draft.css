@@ -1357,3 +1357,18 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .launch-lineup { flex-wrap: wrap; }
     .launch-player { width: calc(50vw - 2rem); }
 }
+
+/* Launch: title + countdown on top, commanders below with what their decks usually do */
+.launch-main { justify-content: flex-start; gap: .9rem; padding-top: 1.2rem; }
+.launch-head { display: flex; flex-direction: column; align-items: center; gap: .55rem; }
+.launch-head h1 { font-size: 1.6rem; }
+.launch-player { width: clamp(150px, min(calc((100vw - 6rem) / var(--n, 1) - 28px), calc((100vh - 390px) * 0.716)), 360px); }
+.launch-player figcaption { gap: .35rem; align-items: center; }
+.launch-themes { display: flex; flex-direction: column; align-items: center; gap: .3rem; min-height: 2.6rem; }
+.launch-themes-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .1em; }
+.launch-theme-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; }
+.launch-theme { font-size: .8rem; font-weight: 600; padding: .15rem .5rem; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line-2); }
+.launch-player.you .launch-theme { border-color: rgba(201,164,92,.5); }
+.launch-main { width: 100%; }
+.launch-lineup { width: 100%; justify-content: center; }
+.center-screen.launch-main { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; place-content: normal; }
