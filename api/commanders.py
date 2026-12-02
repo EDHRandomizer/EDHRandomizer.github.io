@@ -97,23 +97,23 @@ def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[Li
     quantity = BASE_CHOICES + eff['commanderQuantity']
     period = period if period in CSV_BY_PERIOD else DEFAULT_PERIOD
     rows = [r for r in load_rankings(period) if r['rank'] <= MAX_RANK and r['name'] not in (exclude or set())]
-    if eff['saltMode'] == 'salty':
-        rows = [r for r in rows if r['salt'] >= SALTY_THRESHOLD] or rows
+    salty = eff['saltMode'] == 'salty'
     center = PERIOD_CENTER[period] + eff['distributionShift']
     width = 300
 
     def weight(r):
         return math.exp(-((r['rank'] - center) ** 2) / (2 * width ** 2)) + 1e-6
 
-    pool = list(rows)
+    # Weighted sampling without replacement (salty commanders first for the Salty perk; if a color
+    # filter leaves too few of them, the rest of the list fills in), then verify with Scryfall.
+    key = lambda r: (salty and r['salt'] >= SALTY_THRESHOLD, rng.random() ** (1.0 / weight(r)))
+    pool = sorted(rows, key=key, reverse=True)
     picked: List[Dict[str, Any]] = []
-    for _batch in range(5):
+    for _batch in range(12 if eff['colorFilterMode'] else 5):   # narrow color filters need more looks
         if len(picked) >= quantity or not pool:
             break
-        # Weighted sampling without replacement, then verify with Scryfall.
-        keyed = sorted(pool, key=lambda r: rng.random() ** (1.0 / weight(r)), reverse=True)
-        batch = keyed[:60]
-        pool = keyed[60:]
+        batch = pool[:60]
+        pool = pool[60:]
         found, _missing = source.scryfall_collection([r['name'] for r in batch])
         by_name = {c.get('name'): c for c in found}
         by_name.update({c.get('name', '').split(' // ')[0]: c for c in found})

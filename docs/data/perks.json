@@ -5,7 +5,7 @@
     "common": 44,
     "uncommon": 29,
     "rare": 12,
-    "mythic": 1.2
+    "mythic": 2.4
   },
   "perkTypes": [
     {
@@ -79,25 +79,9 @@
       "name": "Color Filtering",
       "perks": [
         {
-          "id": "color_restrict",
-          "name": "Restrict 1 Color",
-          "rarity": "common",
-          "weightMultiplier": 1.5,
-          "perkPhase": "commander_selection",
-          "effects": {
-            "colorFilterMode": "exclude",
-            "colorFilterCount": 1
-          },
-          "extended_description": "Choose one color, your commander options WILL NOT include commanders that have that color in their color identity.",
-          "emoji": "🚫",
-          "description": "Exclude one color from commander pool",
-          "icon": "🎨"
-        },
-        {
           "id": "color_include_1",
           "name": "Include 1 Color",
-          "rarity": "common",
-          "weightMultiplier": 1.5,
+          "rarity": "uncommon",
           "perkPhase": "commander_selection",
           "effects": {
             "colorFilterMode": "include",
@@ -109,9 +93,23 @@
           "icon": "🎨"
         },
         {
+          "id": "color_include_2",
+          "name": "Include 2 Colors",
+          "rarity": "rare",
+          "perkPhase": "commander_selection",
+          "effects": {
+            "colorFilterMode": "include",
+            "colorFilterCount": 2
+          },
+          "extended_description": "Choose two colors, your commander options WILL include commanders that have both of those colors in their color identity.",
+          "emoji": "🎨",
+          "description": "Pick 2 colors to include in commander",
+          "icon": "🎨"
+        },
+        {
           "id": "color_exact",
           "name": "Exact Color Selection",
-          "rarity": "rare",
+          "rarity": "mythic",
           "perkPhase": "commander_selection",
           "effects": {
             "colorFilterMode": "exact"

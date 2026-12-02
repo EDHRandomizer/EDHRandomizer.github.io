@@ -323,7 +323,7 @@ def colors_for(perks):
     for p in perks:
         e = p.get('effects') or {}
         if e.get('colorFilterMode'):
-            return ['G'] if e.get('colorFilterCount') in (None, 1) else ['G', 'U']
+            return ['G'] if e.get('colorFilterCount') in (None, 1) else ['R', 'G']
     return []
 
 
