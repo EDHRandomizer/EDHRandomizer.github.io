@@ -837,9 +837,10 @@ function updateCommander() {
         }
         if (stage.dataset.mode !== 'rolling') {
             stage.dataset.mode = 'rolling';
-            stage.replaceChildren(el('div', { class: 'rolling' }, el('div', { class: 'card-back-stack' },
-                el('div', { class: 'card-back' }), el('div', { class: 'card-back' }), el('div', { class: 'card-back' })),
-            el('p', {}, 'Rolling your commanders…')));
+            // Five card backs riffle through a fan (pure CSS): commanders being shuffled and dealt.
+            stage.replaceChildren(el('div', { class: 'rolling' }, el('div', { class: 'card-back-stack shuffling' },
+                ...Array.from({ length: 5 }, (_, i) => el('div', { class: 'card-back', style: { '--i': String(i) } }))),
+            el('p', { class: 'rolling-text' }, 'Rolling your commanders', el('span', { class: 'dots' }, el('i'), el('i'), el('i')))));
         }
         if (!rule) generate([]);
         return;
@@ -1017,16 +1018,16 @@ function mountLaunch() {
     $('#launch-lineup').replaceChildren(...activePlayers().map((p, i) => {
         const themes = el('div', { class: 'launch-themes' }, el('span', { class: 'muted small' }, 'Loading…'));
         const standing = el('div', { class: 'launch-standing' });
-        // Power and balancing stay out of the way: a small dot on the card, details on hover.
-        const dot = el('span', { class: 'launch-power', tabindex: '0', 'aria-label': 'Commander power' }, 'i');
-        dot.hidden = true;
-        balanceNotes.push(dot);
+        // Power and balancing are debug information: hidden unless the player presses D.
+        const debug = el('div', { class: 'launch-debug' });
+        debug.hidden = !L.debug;
+        balanceNotes.push(debug);
         infos.push(loadThemes(p, themes, standing));
         return el('figure', { class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
             el('div', { class: 'launch-name' }, p.id === L.playerId ? 'You' : p.name),
             el('div', { class: 'launch-card' },
                 el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' })),
-            el('div', { class: 'launch-under' }, dot),          // just below the card's bottom-left corner
+            debug,                                              // under the card, left-aligned
             el('figcaption', {}, standing, themes));
     }));
     Promise.all(infos).then((list) => showBalance(list, balanceNotes));
@@ -1039,24 +1040,34 @@ function balanceTilts(powers, level) {
     const known = powers.filter((p) => p != null);
     if (!strength || known.length < 2) return powers.map(() => 0);
     const mean = known.reduce((a, b) => a + b, 0) / known.length;
-    return powers.map((p) => (p == null ? 0 : -strength * Math.max(-1.5, Math.min(1.5, p - mean))));
+    return powers.map((p) => (p == null ? 0 : -strength * (p - mean)));
 }
 
-function showBalance(infos, dots) {
+function showBalance(infos, boxes) {
     const level = currentSettings().draft.balance || 'light';
-    const tilts = balanceTilts(infos.map((info) => info?.power ?? null), level);
+    const powers = infos.map((info) => info?.power ?? null);
+    const known = powers.filter((p) => p != null);
+    const mean = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
+    const tilts = balanceTilts(powers, level);
+    const num = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}`;
     infos.forEach((info, i) => {
-        if (!info?.tier) return;
         const tilt = tilts[i];
-        const offers = level === 'off' ? 'Balancing is off.'
-            : Math.abs(tilt) < 0.15 ? 'Card offers: no change.'
-                : tilt > 0 ? 'Card offers lean toward this commander\'s more popular, pricier cards.'
-                    : 'Card offers lean toward this commander\'s less played, cheaper cards.';
-        dots[i].dataset.tip = `Power: ${info.tier}. ${offers}`;
-        dots[i].classList.add(`tier-${info.tier.toLowerCase().replace(/\s+/g, '-')}`);
-        dots[i].hidden = false;
+        // Card offer weight is multiplied by e^(tilt x card quality), quality -1 (fringe, cheap) .. +1 (top, pricey).
+        boxes[i].replaceChildren(
+            el('div', {}, `power ${info?.power == null ? 'unknown' : num(info.power)}`,
+                mean == null ? '' : ` · table avg ${num(mean)}`),
+            el('div', {}, `balance ${level} · tilt ${num(tilt)}`),
+            el('div', {}, `top cards ×${Math.exp(tilt).toFixed(2)} · fringe ×${Math.exp(-tilt).toFixed(2)}`));
     });
 }
+
+// Debug information (commander power and balancing multipliers) on the locked-in screen: press D.
+document.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'd' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    L.debug = !L.debug;
+    document.querySelectorAll('.launch-debug').forEach((box) => { box.hidden = !L.debug; });
+});
 
 /** "What does this deck do": the commander's most-played EDHREC themes (e.g. Voltron · Theft · Equipment),
  *  its EDHREC popularity rank and its power tier. Resolves to the info (or null). */

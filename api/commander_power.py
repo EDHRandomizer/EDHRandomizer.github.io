@@ -298,14 +298,13 @@ def offer_weight(name: str) -> float:
 # ---------- balancing the card pool ----------
 
 BALANCE_LEVELS = {'off': 0.0, 'light': 0.5, 'full': 1.0}
-BALANCE_MAX_GAP = 1.5           # power gaps beyond this count as this much
-BALANCE_SHOWN_AT = 0.15         # tilts smaller than this aren't worth mentioning on the locked-in screen
 
 
 def balance_tilts(powers: Iterable[Optional[float]], level: str) -> List[float]:
     """Per player: + leans their offers toward stronger cards, - toward humbler ones.
 
-    Relative to the table's average power; players whose commander couldn't be scored count as average.
+    Relative to the table's average power, with no thresholds or caps: tilt = -strength x (power - table
+    average). Players whose commander couldn't be scored count as average.
     """
     powers = list(powers)
     strength = BALANCE_LEVELS.get(level, 0.0)
@@ -313,8 +312,7 @@ def balance_tilts(powers: Iterable[Optional[float]], level: str) -> List[float]:
     if not strength or len(known) < 2:
         return [0.0] * len(powers)
     mean = sum(known) / len(known)
-    return [0.0 if p is None else round(-strength * max(-BALANCE_MAX_GAP, min(BALANCE_MAX_GAP, p - mean)), 3)
-            for p in powers]
+    return [0.0 if p is None else round(-strength * (p - mean), 3) for p in powers]
 
 
 INCLUSION_NEUTRAL = 0.2     # inclusion rate on the commander's page that counts as an ordinary card

@@ -202,6 +202,21 @@ def _at_least(cards: List[Dict[str, Any]], min_price: float, enough: int = 6) ->
     return sorted((c for c in cards if _price(c)), key=lambda c: -_price(c))[:max(enough, len(pricey))]
 
 
+def list_weight(card: Dict[str, Any]) -> float:
+    """Offer weight for a card from a fixed list (ScangTech, JpTech, Banned...): 2^(colors - 1), so 1 for
+    colorless and mono, 2 for two colors, 4 for three, 8 for four, 16 for five.
+
+    Why: a card with c colors is only legal in 2^(5-c) of the 32 color identities (a mono card in 16, a
+    five-color card in 1). Weighting by the inverse of that gives every colored card on a list the same
+    total chance to be seen across all decks, instead of mono cards crowding out the gold ones. Only cards
+    the deck can play are candidates in the first place."""
+    return float(2 ** max(0, len(card.get('colorIdentity') or []) - 1))
+
+
+def is_list_round(entry: Optional[Dict[str, Any]]) -> bool:
+    return bool((SPECIAL_ROUNDS.get((entry or {}).get('special') or '') or {}).get('list'))
+
+
 def candidates(entry: Dict[str, Any], pool: Dict[str, Any], colors: List[str], used: set) -> Optional[List[Dict[str, Any]]]:
     """Cards this special round may offer (None = an ordinary offer from the pool)."""
     key = entry.get('special')

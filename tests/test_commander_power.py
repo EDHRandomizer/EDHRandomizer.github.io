@@ -82,7 +82,7 @@ def test_balance_tilts_are_relative_to_the_table():
     assert cp.balance_tilts([1.0, -1.0], 'off') == [0.0, 0.0]
     assert cp.balance_tilts([2.0, 2.0, 2.0], 'full') == [0.0, 0.0, 0.0]        # all strong: nothing to even out
     assert cp.balance_tilts([0.7], 'full') == [0.0]                             # solo
-    assert cp.balance_tilts([5.0, -5.0], 'full') == [-1.5, 1.5]                 # capped
+    assert cp.balance_tilts([2.5, -0.5], 'full') == [-1.5, 1.5]                 # no cap: the raw gap
     assert cp.balance_tilts([1.0, None, -1.0], 'full') == [-1.0, 0.0, 1.0]      # unknown counts as average
 
 

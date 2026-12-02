@@ -1430,3 +1430,36 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .cmd-faces .face.back { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; }
 .cmd-option.flipped .cmd-faces .face.back { opacity: 1; }
 .cmd-faces .flip-btn { right: -10px; top: 44%; display: grid; place-items: center; z-index: 2; }
+
+/* Choose your commander: "Rolling your commanders" shuffles a fan of card backs */
+.card-back-stack.shuffling { position: relative; display: block; margin-bottom: 2.4rem; width: clamp(260px, 40vw, 460px); height: clamp(170px, 22vw, 250px); perspective: 1000px; }
+.card-back-stack.shuffling .card-back { position: absolute; left: 50%; bottom: 0; width: clamp(100px, 11vw, 150px); margin-left: calc(clamp(100px, 11vw, 150px) / -2);
+  transform-origin: 50% 120%; animation: riffle 2.4s cubic-bezier(.55, .05, .3, 1) infinite, breathe 1.6s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * -0.48s), calc(var(--i) * .2s); overflow: hidden; }
+.card-back-stack.shuffling .card-back::after { content: ''; position: absolute; inset: -40%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 226, 160, .28) 50%, transparent 60%);
+  animation: card-shine 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * -0.48s); }
+/* Each card travels the fan from left to right, lifts and spins at the top, then slides back under the pile. */
+@keyframes riffle {
+  0%   { transform: rotate(-26deg) translateY(0) rotateY(0); z-index: 1; }
+  20%  { transform: rotate(-13deg) translateY(-6px) rotateY(0); z-index: 2; }
+  40%  { transform: rotate(0deg) translateY(-34px) rotateY(180deg); z-index: 5; }
+  60%  { transform: rotate(13deg) translateY(-6px) rotateY(360deg); z-index: 4; }
+  80%  { transform: rotate(26deg) translateY(0) rotateY(360deg); z-index: 3; }
+  100% { transform: rotate(-26deg) translateY(8px) rotateY(360deg); z-index: 1; }
+}
+@keyframes card-shine { 0%, 30% { transform: translateX(-60%); } 60%, 100% { transform: translateX(60%); } }
+.rolling-text { font-weight: 600; letter-spacing: .02em; }
+.rolling-text .dots i { display: inline-block; width: .3em; height: .3em; margin-left: .18em; border-radius: 50%; background: currentColor;
+  animation: dot-bounce 1.2s ease-in-out infinite; vertical-align: middle; }
+.rolling-text .dots i:nth-child(2) { animation-delay: .15s; }
+.rolling-text .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-.35em); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .card-back-stack.shuffling .card-back, .card-back-stack.shuffling .card-back::after, .rolling-text .dots i { animation: none; }
+  .card-back-stack.shuffling .card-back { transform: rotate(calc((var(--i) - 2) * 12deg)); }
+}
+
+/* Locked-in screen debug readout (press D): power and balancing multipliers */
+.launch-debug { margin-top: .35rem; width: fit-content; max-width: 100%; text-align: left; font: 500 .72rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--muted); background: rgba(0, 0, 0, .35); border: 1px dashed var(--line-2); border-radius: 6px; padding: .3rem .45rem; }
