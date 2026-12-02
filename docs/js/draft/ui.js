@@ -81,11 +81,41 @@ export function formatPrice(price) {
 
 // ---------- floating card preview on hover ----------
 let previewEl;
-export function attachPreview(target, card) {
+export function attachPreview(target, card, { tap = true } = {}) {
     if (!card || !card.image) return;
     target.addEventListener('mouseenter', (e) => showPreview(card, e));
     target.addEventListener('mousemove', movePreview);
     target.addEventListener('mouseleave', hidePreview);
+    // Phones (no hover): a tap shows the card. Off where a tap already does something (build: cut a card).
+    if (tap) {
+        target.addEventListener('click', () => { if (matchMedia('(hover: none)').matches) showCardPopup(card); });
+        target.style.cursor = 'pointer';
+    }
+}
+
+/** A card shown full screen on top of everything. It goes away the moment you do anything else: a tap
+ * anywhere (which only closes it, never presses what's underneath), a scroll, or a key. */
+let popupEl = null;
+export function showCardPopup(card) {
+    hideCardPopup();
+    const node = el('div', { class: 'card-popup', role: 'dialog', 'aria-label': card.name },
+        el('div', { class: 'card-popup-cards' },
+            el('img', { src: card.image, alt: card.name, draggable: 'false' }),
+            card.imageBack ? el('img', { src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null));
+    const opened = performance.now();
+    node.addEventListener('click', (e) => { e.stopPropagation(); if (performance.now() - opened > 300) hideCardPopup(); });
+    node.addEventListener('touchmove', hideCardPopup, { passive: true });
+    node.addEventListener('wheel', hideCardPopup, { passive: true });
+    document.body.append(node);
+    popupEl = node;
+    addEventListener('keydown', hideCardPopup, { once: true, capture: true });
+    addEventListener('scroll', hideCardPopup, { once: true, capture: true, passive: true });
+    requestAnimationFrame(() => node.classList.add('show'));
+}
+
+export function hideCardPopup() {
+    popupEl?.remove();
+    popupEl = null;
 }
 
 function showPreview(card, e) {

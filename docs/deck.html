@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
-    <link rel="stylesheet" href="css/draft.css?v=18">
+    <link rel="stylesheet" href="css/draft.css?v=36">
 </head>
 <body>
     <div id="app" class="done-layout">
@@ -24,8 +24,8 @@
     </div>
     <script type="module">
         import { draftApi } from './js/draft/api.js?v=1';
-        import { renderDeckView } from './js/draft/deckView.js?v=4';
-        import { el } from './js/draft/ui.js?v=1';
+        import { renderDeckView } from './js/draft/deckView.js?v=5';
+        import { el } from './js/draft/ui.js?v=2';
 
         const code = new URLSearchParams(location.search).get('code');
         const root = document.getElementById('deck-view');

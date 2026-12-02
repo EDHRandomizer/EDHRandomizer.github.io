@@ -1410,7 +1410,7 @@ function renderBuildGroups() {
                 }, el('img', { src: c.image, alt: c.name, loading: 'lazy', draggable: 'false' }),
                 cut ? el('span', { class: 'cut-tag' }, icon('scissors', 12), 'Cut') : null,
                 c.autoPicked ? el('span', { class: 'auto-tag corner' }, 'auto') : null);
-                attachPreview(tile, c);
+                attachPreview(tile, c, { tap: false });   // a tap here cuts / restores the card
                 return tile;
             })));
     }));

@@ -1557,3 +1557,15 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .cmd-peek-cards img + img { max-height: 70vh; }
 }
 @media (prefers-reduced-motion: reduce) { .cmd-peek-view, .cmd-peek-cards { transition: none; } }
+
+/* Phones: tap a card in a deck list to see it; any tap, scroll or key closes it */
+.card-popup { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; padding: 1rem;
+    background: rgba(6, 8, 12, .78); opacity: 0; transition: opacity .12s ease-out; touch-action: none; }
+.card-popup.show { opacity: 1; }
+.card-popup-cards { display: flex; flex-direction: column; gap: .8rem; align-items: center; transform: scale(.96); transition: transform .14s cubic-bezier(.2, .9, .3, 1.2); }
+.card-popup.show .card-popup-cards { transform: none; }
+.card-popup-cards img { display: block; width: min(86vw, 488px); max-height: 78vh; object-fit: contain; border-radius: var(--card-radius);
+    box-shadow: 0 18px 60px rgba(0, 0, 0, .6); }
+.card-popup-cards img + img { width: min(60vw, 340px); }
+@media (min-width: 701px) { .card-popup-cards { flex-direction: row; } .card-popup-cards img + img { width: min(40vw, 488px); } }
+@media (prefers-reduced-motion: reduce) { .card-popup, .card-popup-cards { transition: none; } }
