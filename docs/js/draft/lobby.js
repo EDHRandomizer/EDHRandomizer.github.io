@@ -288,6 +288,7 @@ function apply(session) {
     const known = new Map((L.session?.players || []).map((p) => [p.id, p.online]));
     for (const p of session.players || []) if (p.online === undefined) p.online = known.get(p.id) ?? true;
     L.session = session;
+    if (session.serverNow) L.clockOffset = session.serverNow * 1000 - Date.now();
     const mine = me();
     if (!mine) { renderJoin(L.code, 'You are no longer in this game. Join again?'); return; }
     if (mine.isKicked) { renderKicked(); return; }
@@ -856,46 +857,74 @@ async function forceAdvance() {
 // ======================================================================
 function mountLaunch() {
     document.title = 'Starting the draft · Arena Draft';
+    L.draftReady = null;
+    const solo = activePlayers().length <= 1;
     L.app.replaceChildren(el('div', { class: 'flow launch' },
         brandBar(el('div', { class: 'code-badge' }, L.code)),
         steps(3),
         el('main', { class: 'center-screen launch-main' },
-            el('h1', {}, activePlayers().length > 1 ? 'Everyone\'s locked in' : 'Locked in'),
+            el('h1', {}, solo ? 'Locked in' : 'Everyone\'s locked in'),
             el('div', { class: 'launch-lineup', id: 'launch-lineup', style: { '--n': String(Math.max(1, activePlayers().length)) } }),
             el('div', { class: 'launch-progress', id: 'launch-status' },
-                el('div', { class: 'launch-progress-label muted' }, 'Building card pools from EDHREC'),
-                el('div', { class: 'launch-bar', role: 'progressbar', 'aria-label': 'Building card pools' }, el('div', { id: 'launch-fill' }))),
+                el('div', { class: 'launch-progress-label' },
+                    el('span', { id: 'launch-count' }), el('span', { class: 'muted', id: 'launch-note' }, 'Building card pools from EDHREC')),
+                el('div', { class: 'launch-bar', role: 'progressbar', 'aria-label': 'Draft starting' }, el('div', { id: 'launch-fill' }))),
             el('div', { id: 'launch-error' }))));
     $('#launch-lineup').replaceChildren(...activePlayers().map((p, i) => el('figure', {
         class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
     el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }),
     el('figcaption', {}, el('strong', {}, p.id === L.playerId ? 'You' : p.name), el('span', { class: 'muted small' }, p.commanderData?.name || '')))));
-    tickLaunchBar(performance.now());
+    tickLaunch(performance.now());
 }
 
-// The server doesn't report progress, so the bar eases toward the end over the usual build time
-// (~1 - e^(-t/6s), never past 95%) and fills completely when the draft is ready.
+// Server time (the launch countdown is the same for everyone).
+const serverNowMs = () => Date.now() + (L.clockOffset || 0);
+
+// Multiplayer: count down to the server's launchAt (card pools build meanwhile), then start the draft.
+// Alone (or an old game without launchAt): the bar eases toward the end over the usual build time
+// (~1 - e^(-t/6s), at most 95%) and the draft starts as soon as the pools are ready.
 const LAUNCH_EASE_MS = 6000;
-function tickLaunchBar(started) {
+const LAUNCH_COUNTDOWN_MS = 20000;
+function tickLaunch(started) {
     const fill = $('#launch-fill');
     if (!fill || L.view !== 'launch') return;
-    const p = Math.min(0.95, 1 - Math.exp(-(performance.now() - started) / LAUNCH_EASE_MS));
-    fill.style.width = `${(p * 100).toFixed(1)}%`;
-    requestAnimationFrame(() => tickLaunchBar(started));
+    const launchAt = (L.session?.launchAt || 0) * 1000;
+    const left = launchAt - serverNowMs();
+    const ready = L.draftReady;
+    const count = $('#launch-count');
+    const note = $('#launch-note');
+    if (left > 0) {
+        fill.style.width = `${Math.min(100, (1 - left / LAUNCH_COUNTDOWN_MS) * 100).toFixed(1)}%`;
+        count.textContent = `Draft starts in ${Math.ceil(left / 1000)}`;
+        note.textContent = ready ? ' · card pools ready' : ' · building card pools from EDHREC';
+    } else if (launchAt && !ready) {
+        fill.style.width = '100%';
+        count.textContent = 'Almost ready';
+        note.textContent = ' · finishing the card pools';
+    } else if (!launchAt) {
+        fill.style.width = `${(Math.min(0.95, 1 - Math.exp(-(performance.now() - started) / LAUNCH_EASE_MS)) * 100).toFixed(1)}%`;
+        count.textContent = '';
+        note.textContent = 'Building card pools from EDHREC';
+    }
+    // Archetype Focus games go straight to choosing archetypes (that screen has its own timer).
+    if (ready && (left <= 0 || ready.phase === 'prep')) {
+        handOff(ready.draftId);
+        return;
+    }
+    requestAnimationFrame(() => tickLaunch(started));
 }
 
 function updateLaunch() {
-    if (L.session.draftId) { handOff(L.session.draftId); return; }
-    startDraft();
+    if (!L.draftReady) startDraft();
 }
 
 async function startDraft(attempt = 0) {
-    if (L.launching) return;
+    if (L.launching || L.draftReady) return;
     L.launching = true;
     try {
         const res = await draftApi.startFromSession(L.code, L.playerId);
         L.launching = false;
-        if (res.draftId) { handOff(res.draftId); return; }
+        if (res.draftId) { L.draftReady = { draftId: res.draftId, phase: res.phase }; return; }
         setTimeout(() => startDraft(attempt + 1), 2000);    // another player is building it
     } catch (e) {
         L.launching = false;

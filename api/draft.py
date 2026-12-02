@@ -71,7 +71,11 @@ def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int,
     if not session:
         raise DraftError('Session not found', 404)
     if session.get('draftId'):
-        return 200, {'draftId': session['draftId'], 'alreadyStarted': True}
+        try:
+            phase = engine._load_meta(session['draftId']).get('phase')
+        except DraftError:
+            phase = None
+        return 200, {'draftId': session['draftId'], 'alreadyStarted': True, 'phase': phase}
     active = sessions.active_players(session)
     if not any(p['id'] == player_id for p in active):
         raise DraftError('You are not in this lobby', 403)
@@ -97,7 +101,8 @@ def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int,
                           for k in p.get('perks', []) if isinstance(k, dict)],
             })
         settings = dict((session.get('settings') or {}).get('draft') or {})
-        meta = engine.create_draft(players, settings, session_code=code)
+        # Round 1 starts when the launch countdown ends (or as soon as the pools are ready, if later).
+        meta = engine.create_draft(players, settings, session_code=code, start_at=session.get('launchAt'))
         with sessions.session_mutex(code):
             session = sessions.get_session(code) or session
             if not session.get('draftId'):
@@ -105,7 +110,7 @@ def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int,
                 session['state'] = 'drafting'
                 sessions.save_session(session)
             draft_id = session['draftId']
-        return 200, {'draftId': draft_id}
+        return 200, {'draftId': draft_id, 'phase': meta['phase']}
     except Exception:
         if store.get(start_key) == token:
             store.delete(start_key)   # let the next request retry

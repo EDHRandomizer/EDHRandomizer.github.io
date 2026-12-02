@@ -1087,7 +1087,8 @@ class DraftEngine:
 
     # ---------- creation ----------
     def create_draft(self, players: List[Dict[str, Any]], raw_settings: Optional[Dict[str, Any]] = None,
-                     session_code: Optional[str] = None) -> Dict[str, Any]:
+                     session_code: Optional[str] = None, start_at: Optional[float] = None) -> Dict[str, Any]:
+        """`start_at`: when round 1 should begin (the lobby's launch countdown); default: after startDelaySeconds."""
         if not players:
             raise DraftError('A draft needs at least one player')
         settings = normalize_settings(raw_settings)
@@ -1131,7 +1132,8 @@ class DraftEngine:
             'settings': settings, 'players': meta_players,
             'phase': 'prep' if prep else 'drafting', 'round': 0, 'totalRounds': total_rounds, 'schedule': schedule,
             'prepDeadline': now + PREP_SECONDS if prep else None,
-            'roundStartedAt': now + settings['startDelaySeconds'] + (PREP_SECONDS if prep else 0),
+            'roundStartedAt': (now + settings['startDelaySeconds'] + PREP_SECONDS) if prep
+                              else max(now, start_at) if start_at is not None else now + settings['startDelaySeconds'],
             'createdAt': now, 'buildStartedAt': None, 'buildDeadline': None,
         }
         self._save_meta(meta)

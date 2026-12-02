@@ -230,6 +230,7 @@ def _player(session: Dict[str, Any], player_id: str) -> Dict[str, Any]:
 # ==========================================
 
 DEFAULT_COMMANDER_SECONDS = 90     # commander selection timer (0 = none)
+LAUNCH_COUNTDOWN_SECONDS = 20       # everyone locked in: time to read the table's commanders (pools build meanwhile)
 AUTO_LOCK_GRACE = 3.0               # seconds after the deadline before the server locks in for stragglers
 
 
@@ -247,6 +248,14 @@ def _commander_seconds(value) -> int:
 def _start_commander_timer(session: Dict[str, Any]) -> None:
     secs = (session.get('settings') or {}).get('commanderSeconds', DEFAULT_COMMANDER_SECONDS)
     session['commanderDeadline'] = time.time() + secs if secs else None
+
+
+def _mark_ready(session: Dict[str, Any]) -> None:
+    """Everyone is locked in: the draft starts after the launch countdown (none when playing alone)."""
+    session['state'] = 'complete'
+    if not session.get('launchAt'):
+        solo = len(active_players(session)) <= 1
+        session['launchAt'] = time.time() + (0 if solo else LAUNCH_COUNTDOWN_SECONDS)
 
 
 def _auto_lock(session: Dict[str, Any]) -> None:
@@ -270,7 +279,7 @@ def _auto_lock(session: Dict[str, Any]) -> None:
         player['commanderLocked'] = True
         player['autoLocked'] = True
         player['hasSeenPerks'] = True     # they're past the perks screen now
-    session['state'] = 'complete'
+    _mark_ready(session)
 
 
 def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -337,6 +346,7 @@ def op_rejoin(data: Dict[str, Any]) -> Dict[str, Any]:
             player.pop('kickedAt', None)
             if session['state'] == 'complete' and not player.get('commanderLocked'):
                 session['state'] = 'selecting'      # the game waits for their commander again
+                session.pop('launchAt', None)
             save_session(session)
         else:
             touch_session(code)
@@ -557,7 +567,7 @@ def op_lock_commander(data: Dict[str, Any]) -> Dict[str, Any]:
                     player['selectedCommanderIndex'] = commander_data['selectedCommanderIndex']
             player['commanderLocked'] = True
         if all_locked(session):
-            session['state'] = 'complete'   # ready to draft; any client may now start it
+            _mark_ready(session)            # ready to draft; any client may now start it
         save_session(session)
     return session
 
@@ -585,7 +595,7 @@ def op_kick(data: Dict[str, Any]) -> Dict[str, Any]:
         target['isKicked'] = True
         target['kickedAt'] = time.time()
         if session['state'] in ('waiting', 'rolling', 'selecting') and all_locked(session):
-            session['state'] = 'complete'   # the kicked player was the only one not locked in
+            _mark_ready(session)            # the kicked player was the only one not locked in
         save_session(session)
     return {'sessionData': session, 'kickedPlayer': {'id': target['id'], 'name': target.get('name', 'Unknown')}}
 
@@ -632,7 +642,7 @@ def op_get(code: str) -> Dict[str, Any]:
                 _auto_lock(session)
                 save_session(session)
     touch_session(code)
-    return with_presence(session)
+    return dict(with_presence(session), serverNow=time.time())
 
 
 def op_test_perks() -> Dict[str, Any]:

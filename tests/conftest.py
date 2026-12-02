@@ -80,3 +80,10 @@ def server():
 @pytest.fixture
 def api(server):
     return server
+
+
+@pytest.fixture(autouse=True)
+def _short_launch_countdown(monkeypatch):
+    """Most tests don't want to sit through the 20s launch countdown; tests of it set their own."""
+    from api import sessions
+    monkeypatch.setattr(sessions, 'LAUNCH_COUNTDOWN_SECONDS', 0)

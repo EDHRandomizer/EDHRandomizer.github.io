@@ -88,7 +88,9 @@ def choose_commander_in_ui(page):
     page.wait_for_selector('.locked-in, .launch-lineup, .draft-layout, .prep-layout', timeout=15000)
 
 
-def test_two_players_from_the_home_page_to_finished_decks(api, browser):
+def test_two_players_from_the_home_page_to_finished_decks(api, browser, monkeypatch):
+    from api import sessions as sessions_api
+    monkeypatch.setattr(sessions_api, 'LAUNCH_COUNTDOWN_SECONDS', 4)
     errors = []
     host = new_page(browser, errors)
     host.goto(f'{api.base}/draft.html')
@@ -121,14 +123,17 @@ def test_two_players_from_the_home_page_to_finished_decks(api, browser):
     for page in (host, guest):
         choose_commander_in_ui(page)
 
+    # Everyone's locked in: both commanders on show with a shared countdown while the pools build.
+    host.wait_for_selector('.launch-lineup .launch-player', timeout=8000)
+    assert host.locator('.launch-lineup .launch-player').count() == 2
+    host.wait_for_function('document.querySelector("#launch-count")?.textContent.startsWith("Draft starts in")', timeout=5000)
+
     # Seamless hand-off: both pages switch to the draft in place with one shared draft id.
     for page in (host, guest):
         page.wait_for_url(re.compile(r'draft\.html\?draft='), timeout=20000)
     draft_ids = {re.search(r'draft=(\w+)', p.url).group(1) for p in (host, guest)}
     assert len(draft_ids) == 1
     assert all(f'game={code}' in p.url for p in (host, guest))
-    host.wait_for_selector('#countdown .lineup-player', timeout=8000)
-    assert host.locator('#countdown .lineup-player').count() == 2
 
     # Round 1: both select (no lock-in); the selections become the picks when the timer ends.
     select_when_ready(host, 0, '1')

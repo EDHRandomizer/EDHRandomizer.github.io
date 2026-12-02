@@ -580,3 +580,29 @@ def test_commander_timer_locks_in_the_commander_each_player_last_selected(api):
     assert p0['commanderData']['name'] == p0['commanders'][1]['name']
     assert p1['commanderData']['name'] == p1['commanders'][2]['name']
     assert p2['commanderData']['name'] == p2['commanders'][0]['name']     # never selected: first choice, not random
+
+
+def test_draft_starts_after_the_launch_countdown_with_pools_built_meanwhile(api, monkeypatch):
+    import time
+    from api import sessions as sessions_api
+    monkeypatch.setattr(sessions_api, 'LAUNCH_COUNTDOWN_SECONDS', 20)
+    code, ids = locked_lobby(api, 2, FAST)
+    _, s = api.session(code)
+    assert s['state'] == 'complete' and 19 < s['launchAt'] - s['serverNow'] <= 20
+    status, res = api.call('/api/draft/start', {'sessionCode': code, 'playerId': ids[0]})
+    assert status == 200 and res['draftId'] and res['phase'] == 'drafting'     # built right away
+    _, st = api.state(res['draftId'], ids[0])
+    assert abs(st['roundStartedAt'] - s['launchAt']) < 0.01                     # round 1 waits for the countdown
+    assert st['roundStartedAt'] > time.time() + 15
+
+
+def test_solo_games_skip_the_launch_countdown(api, monkeypatch):
+    import time
+    from api import sessions as sessions_api
+    monkeypatch.setattr(sessions_api, 'LAUNCH_COUNTDOWN_SECONDS', 20)
+    code, ids = locked_lobby(api, 1, FAST)
+    _, s = api.session(code)
+    assert s['launchAt'] <= s['serverNow']
+    _, res = api.call('/api/draft/start', {'sessionCode': code, 'playerId': ids[0]})
+    _, st = api.state(res['draftId'], ids[0])
+    assert st['roundStartedAt'] <= time.time() + 0.5
