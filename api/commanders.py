@@ -101,8 +101,11 @@ def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[Li
     center = PERIOD_CENTER[period] + eff['distributionShift']
     width = 300
 
+    from api.commander_power import offer_weight
+
     def weight(r):
-        return math.exp(-((r['rank'] - center) ** 2) / (2 * width ** 2)) + 1e-6
+        # Popularity bell curve x draft fit (control / stax / combo commanders turn up less; api/commander_power.py)
+        return (math.exp(-((r['rank'] - center) ** 2) / (2 * width ** 2)) + 1e-6) * offer_weight(r['name'])
 
     # Weighted sampling without replacement (salty commanders first for the Salty perk; if a color
     # filter leaves too few of them, the rest of the list fills in), then verify with Scryfall.

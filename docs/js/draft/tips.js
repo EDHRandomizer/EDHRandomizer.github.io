@@ -185,7 +185,8 @@ export const typePlural = (t) => TYPE_PLURAL[t] || `${t.toLowerCase()}s`;
  * Your spells' card-type mix vs. the commander's average deck. Only flags big gaps once you
  * have 10+ spells: 'low' (under 60% of typical and 3+ short) or 'high' (over 160% and 4+ over).
  */
-export function typeStatus(pool, typeWeights) {
+/** `spellSlots`: nonland cards in the finished deck; each type's `target` is its share of those. */
+export function typeStatus(pool, typeWeights, spellSlots = 0) {
     const spells = pool.filter((c) => !isLand(c));
     const n = spells.length;
     const total = CARD_TYPES.reduce((a, t) => a + (typeWeights?.[t] || 0), 0) || 1;
@@ -196,7 +197,7 @@ export function typeStatus(pool, typeWeights) {
         let status = 'ok';
         if (n >= 10 && have < expected * 0.6 && expected - have >= 3) status = 'low';
         else if (n >= 10 && have > expected * 1.6 && have - expected >= 4) status = 'high';
-        return { type, plural: typePlural(type), share, have, expected, status };
+        return { type, plural: typePlural(type), share, have, expected, target: share * spellSlots, status };
     }).filter((t) => t.share >= 0.03 || t.have > 0);
 }
 

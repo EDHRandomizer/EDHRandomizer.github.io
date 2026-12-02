@@ -44,7 +44,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from api import special_rounds
+from api import commander_power, special_rounds
 from api.card_roles import ESSENTIALS, compute_targets, essential_counts, roles_for
 
 DRAFT_TTL = 48 * 60 * 60          # draft data lives 48h
@@ -82,6 +82,7 @@ DEFAULT_SETTINGS = {
     'includeGameChangers': False,
     'adaptive': False,         # re-rank offers with Recommander after each pick (off: it widened skill gaps)
     'specialRounds': True,     # themed + surprise rounds (api/special_rounds.py)
+    'balance': 'light',        # even out commander power through the card pool: off / light / full
 }
 
 SETTING_LIMITS = {
@@ -115,7 +116,7 @@ TAG_TO_TYPE = {
 COMMAND_TOWER = 'Command Tower'
 BRACKET_LABELS = {1: 'Bracket 1 · Exhibition', 2: 'Bracket 2 · Core', 3: 'Bracket 3 · Upgraded',
                   4: 'Bracket 4 · Optimized', 5: 'Bracket 5 · cEDH'}
-LANDS_PER_99 = 39          # the user's rule: 39 lands in a 100-card deck, scaled to other sizes
+LANDS_AT_60, LANDS_AT_100 = 24, 39    # the user's rule: 24 lands at 60 cards, 39 at 100, linear in between
 
 
 def ideal_ramp_cmcs(commander_cmc: float) -> List[int]:
@@ -164,6 +165,8 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     for flag in ('includeGameChangers', 'adaptive', 'specialRounds'):
         if flag in raw:
             settings[flag] = bool(raw[flag])
+    if raw.get('balance') in commander_power.BALANCE_LEVELS:
+        settings['balance'] = raw['balance']
     return settings
 
 
@@ -238,6 +241,7 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
         'artCrop': images.get('art_crop', ''),
         'imageBack': back_images.get('normal', ''),
         'price': (sf.get('prices') or {}).get('usd'),
+        'edhrecRank': sf.get('edhrec_rank'),       # how widely played across all of EDHREC (power balancing)
         'scryfallUri': sf.get('scryfall_uri', ''),
         'scryfallId': sf.get('id', ''),
         'gameChanger': bool(sf.get('game_changer')),
@@ -294,6 +298,14 @@ class CardSource:
         if isinstance(page, dict):
             page['_taglinks'] = (data.get('panels') or {}).get('taglinks') or []
         return page
+
+    def edhrec_json(self, path: str) -> Optional[Dict[str, Any]]:
+        """Any EDHRec page's raw JSON, e.g. 'commanders/kotis-the-fangkeeper' (commander power scoring)."""
+        try:
+            return self._open(f'https://json.edhrec.com/pages/{path}.json')
+        except Exception as e:  # noqa: BLE001
+            print(f'[draft] EDHRec fetch failed {path}: {e}')
+            return None
 
     def edhrec_theme_page(self, slug: str, bracket, theme: str) -> Optional[Dict[str, Any]]:
         """Card lists for one archetype of a commander (e.g. krenko-mob-boss/core/goblins)."""
@@ -733,7 +745,9 @@ def weighted_sample(items: List[Dict[str, Any]], weights: List[float], k: int, r
 
 def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[str, int],
                    type_weights: Optional[Dict[str, float]], recs: Optional[Dict[str, Any]],
-                   k: int, rng: random.Random, ideal_ramp: Optional[List[int]] = None) -> List[Dict[str, Any]]:
+                   k: int, rng: random.Random, ideal_ramp: Optional[List[int]] = None,
+                   tilt: float = 0.0) -> List[Dict[str, Any]]:
+    """`tilt`: commander power balancing (api/commander_power.py); + leans toward staples, - away from them."""
     candidates = [c for c in pool if c['name'] not in used]
     if not candidates:
         return []
@@ -754,7 +768,8 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
         # Ramp that curves into the commander (e.g. 2-mana rocks for a 4-drop) shows up more often.
         return 1.35 if ideal and 'ramp' in (c.get('roles') or []) and int(c.get('cmc') or 0) in ideal else 1.0
 
-    weights = [base_weight(c) * adaptive_factor(c, recs, coverage) * type_factor(c) * ramp_factor(c) for c in candidates]
+    weights = [base_weight(c) * adaptive_factor(c, recs, coverage) * type_factor(c) * ramp_factor(c)
+               * commander_power.balance_factor(c, tilt) for c in candidates]
     # Oversample, then keep k with distinct types where possible (variety inside a round).
     picked = [candidates[i] for i in weighted_sample(candidates, weights, min(len(candidates), k * 4), rng)]
     offer: List[Dict[str, Any]] = []
@@ -868,8 +883,8 @@ def apportion(count: int, weights: Dict[str, float]) -> Dict[str, int]:
 
 
 def recommended_lands(spells: List[Dict[str, Any]], deck_size: int) -> int:
-    """39 lands per 99 non-commander cards (the user's rule), scaled: 23 at 60 cards, 39 at 100."""
-    return int(round(LANDS_PER_99 * (deck_size - 1) / 99))
+    """24 lands at 60 cards, 39 at 100 (the user's rule), linear in between and beyond: 32 at 80."""
+    return int(math.floor(LANDS_AT_60 + (deck_size - 60) * (LANDS_AT_100 - LANDS_AT_60) / 40 + 0.5))
 
 
 def basics_split(commander: Dict[str, Any], spells: List[Dict[str, Any]], count: int) -> Dict[str, int]:
@@ -1024,12 +1039,14 @@ def _code(n: int, alphabet: str = string.ascii_uppercase + string.digits) -> str
 
 class DraftEngine:
     def __init__(self, store, source: Optional[CardSource] = None, clock: Callable[[], float] = time.time,
-                 pool_builder: Optional[Callable] = None, theme_builder: Optional[Callable] = None):
+                 pool_builder: Optional[Callable] = None, theme_builder: Optional[Callable] = None,
+                 power_lookup: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None):
         self.store = store
         self.source = source or CardSource()
         self.clock = clock
         self.pool_builder = pool_builder or build_player_pool
         self.theme_builder = theme_builder or build_theme_pool
+        self.power_lookup = power_lookup or (lambda slug: commander_power.power_for(slug, self.store, self.source))
 
     # ---------- keys ----------
     @staticmethod
@@ -1102,8 +1119,18 @@ class DraftEngine:
             mine = dict(settings, optionsPerRound=settings['optionsPerRound'] + effects[p['id']]['extraOptions'])
             return self.pool_builder(self.source, p['commanderSlug'], p.get('commanderName'), mine, rng)
 
-        with ThreadPoolExecutor(max_workers=min(4, len(players))) as ex:
+        def power(p):
+            try:
+                return self.power_lookup(p.get('commanderSlug') or '')
+            except Exception as e:  # noqa: BLE001  (balancing is optional: never block a draft on it)
+                print(f'[draft] commander power lookup failed: {e}')
+                return None
+
+        with ThreadPoolExecutor(max_workers=min(4, len(players)) + 2) as ex:
+            f_powers = [ex.submit(power, p) for p in players]
             results = list(ex.map(build, players))
+            powers = [f.result() for f in f_powers]
+        tilts = commander_power.balance_tilts([(pw or {}).get('power') for pw in powers], settings['balance'])
 
         # Special rounds are rolled once for the whole table, so everyone gets them at the same time.
         schedule = special_rounds.build_schedule(settings, random.Random(f'{seed}:schedule'),
@@ -1111,7 +1138,7 @@ class DraftEngine:
         total_rounds = len(schedule)
         now = self.clock()
         meta_players = []
-        for p, res in zip(players, results):
+        for p, res, pw, tilt in zip(players, results, powers, tilts):
             pool = {'spells': res['spells'], 'lands': res['lands'], 'typeWeights': res['typeWeights'],
                     'idealRampCmc': (res.get('targets') or {}).get('idealRampCmc', [])}
             self.store.set(self._k_pool(draft_id, p['id']), json.dumps(pool), ex=DRAFT_TTL)
@@ -1123,6 +1150,7 @@ class DraftEngine:
                 'options': settings['optionsPerRound'] + eff['extraOptions'],
                 'archetypes': (res.get('archetypes') or []) if eff['archetype'] else [],
                 'theme': None, 'themeRounds': 0,
+                'power': pw, 'balanceTilt': tilt,
             })
 
         # Archetype choices happen first, in sync: nobody starts drafting until everyone has chosen.
@@ -1280,13 +1308,18 @@ class DraftEngine:
         recs = json.loads(recs_raw) if recs_raw else None
         rng = random.Random(f'{meta["seed"]}:{player_id}:{r}{salt}')
         k = me.get('options') or meta['settings']['optionsPerRound']
+        tilt = me.get('balanceTilt') or 0.0
+
+        def offer_from(*a, **kw):
+            return generate_offer(*a, tilt=tilt, **kw)
+
         entry = self._entry(meta, r)
         if entry['kind'] == 'land':
-            return generate_offer(pool.get('lands', []), used, {}, None, recs, k, rng)
+            return offer_from(pool.get('lands', []), used, {}, None, recs, k, rng)
         if entry.get('special') in special_rounds.NETWORK_ROUNDS:
             offer = self._network_offer(meta, player_id, entry['special'], pool, used, k, rng)
             if len(offer) < k:
-                offer += generate_offer(pool.get('spells', []), used | {c['name'] for c in offer}, offered_types,
+                offer += offer_from(pool.get('spells', []), used | {c['name'] for c in offer}, offered_types,
                                         pool.get('typeWeights'), recs, k - len(offer), rng)
             return offer
         if entry.get('special'):
@@ -1294,12 +1327,12 @@ class DraftEngine:
             cands = special_rounds.candidates(entry, pool, (me.get('commander') or {}).get('colorIdentity') or [], used)
             if cands is not None:
                 if entry['special'] in ('essentials', 'mana_value'):
-                    offer = generate_offer(cands, used, offered_types, None, recs, k, rng)
+                    offer = offer_from(cands, used, offered_types, None, recs, k, rng)
                 else:
                     offer = rng.sample(cands, min(k, len(cands)))
                 if len(offer) < k:      # not enough special cards: fill with ordinary ones
                     fill_from = pool.get('lands', []) if entry['special'] == 'premium_lands' else pool.get('spells', [])
-                    offer += generate_offer(fill_from, used | {c['name'] for c in offer}, offered_types,
+                    offer += offer_from(fill_from, used | {c['name'] for c in offer}, offered_types,
                                             pool.get('typeWeights'), recs, k - len(offer), rng)
                 return offer
         offer: List[Dict[str, Any]] = []
@@ -1307,11 +1340,11 @@ class DraftEngine:
                 self.round_info(meta, r)['spellIndex'] < (me.get('themeRounds') or 0):
             theme = json.loads(self.store.get(self._k_theme(meta['id'], player_id)) or 'null')
             if theme:
-                offer = generate_offer(theme.get('spells', []), used, offered_types,
+                offer = offer_from(theme.get('spells', []), used, offered_types,
                                        theme.get('typeWeights') or pool.get('typeWeights'), recs, k, rng,
                                        ideal_ramp=pool.get('idealRampCmc'))
         if len(offer) < k:     # (archetype pool ran dry) top up from the commander's pool
-            more = generate_offer(pool.get('spells', []), used | {c['name'] for c in offer}, offered_types,
+            more = offer_from(pool.get('spells', []), used | {c['name'] for c in offer}, offered_types,
                                   pool.get('typeWeights'), recs, k - len(offer), rng, ideal_ramp=pool.get('idealRampCmc'))
             offer += more
         return offer

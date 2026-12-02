@@ -66,11 +66,12 @@ COMMANDER_INFO_TTL = 7 * 86400
 
 
 def commander_info(engine: DraftEngine, commander: str) -> Dict[str, Any]:
-    """What a commander's decks usually do: its most-played EDHREC themes (for the locked-in screen)."""
+    """For the locked-in screen: the commander's most-played EDHREC themes, its EDHREC popularity rank,
+    and its power tier (api/commander_power.py)."""
     slug = commander_slug(commander or '')
     if not slug:
         raise DraftError('Unknown commander', 400)
-    key = f'cmdinfo:{slug}'
+    key = f'cmdinfo2:{slug}'
     cached = engine.store.get(key)
     if cached:
         return json.loads(cached)
@@ -79,6 +80,14 @@ def commander_info(engine: DraftEngine, commander: str) -> Dict[str, Any]:
     except AttributeError:          # card sources without EDHREC pages (tests)
         page = None
     info = {'slug': slug, 'themes': [a['name'] for a in archetypes_from_taglinks((page or {}).get('_taglinks'))][:3]}
+    try:
+        power = engine.power_lookup(slug)
+    except Exception as e:  # noqa: BLE001
+        print(f'[draft] commander power lookup failed: {e}')
+        power = None
+    info['rank'] = ((page or {}).get('card') or {}).get('rank') or (power or {}).get('rank')
+    info['power'] = (power or {}).get('power')
+    info['tier'] = (power or {}).get('tier')
     if page is not None:
         engine.store.set(key, json.dumps(info), ex=COMMANDER_INFO_TTL)
     return info

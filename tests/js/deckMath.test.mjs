@@ -40,7 +40,7 @@ test('apportion sums exactly and follows weights', () => {
 });
 
 test('land recommendation is 39 per 100 cards, scaled to the deck size', () => {
-    assert.deepEqual([60, 80, 100].map((n) => recommendedLandCount([], n).lands), [23, 31, 39]);
+    assert.deepEqual([60, 80, 100].map((n) => recommendedLandCount([], n).lands), [24, 32, 39]);
     const ramp = [spell('Signet', 2, '{2}', { type: 'Artifact', roles: ['ramp'] })];
     assert.equal(recommendedLandCount(ramp, 60).rampCount, 1);
 });

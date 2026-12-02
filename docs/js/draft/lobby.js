@@ -15,7 +15,9 @@ const NAME_KEY = 'edh_draft_name';
 const LAST_GAME_KEY = 'edh_last_game';
 
 const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeconds: 16, landSeconds: 10, buildSeconds: 60, bracket: 2,
-    includeGameChangers: false, adaptive: false, specialRounds: true };
+    includeGameChangers: false, adaptive: false, specialRounds: true, balance: 'light' };
+const BALANCE = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']];
+const BALANCE_STRENGTH = { off: 0, light: 0.5, full: 1 };      // mirrors api/commander_power.py
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
 const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;    // 40 at 60 cards
 const PERIODS = [['week', 'This week'], ['month', 'This month'], ['2year', 'Last 2 years']];
@@ -479,6 +481,8 @@ function renderSettings() {
         field('Commander timer', select('set-cmd-time', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], commanderSeconds, ro)),
         field('Deck size', select('set-deck', [[60, '60 cards'], [80, '80 cards'], [100, '100 cards']], draft.deckSize, ro)),
         field('Power level', select('set-bracket', BRACKETS, draft.bracket, ro), 'Which EDHREC decks the cards come from'),
+        field('Commander balancing', select('set-balance', BALANCE, draft.balance || 'light', ro),
+            'Evens out strong and weak commanders through the cards each player is offered'),
         field('Pick timer', select('set-pick', [[10, '10 seconds'], [16, '16 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [0, 'No timer']], draft.pickSeconds, ro)),
         field('Card picks', el('input', { id: 'set-spells', type: 'number', min: 1, max: 99, value: draft.spellRounds, disabled: ro })),
         field('Land picks', el('input', { id: 'set-lands', type: 'number', min: 0, max: 15, value: draft.landRounds, disabled: ro })),
@@ -505,7 +509,7 @@ function readSettings() {
         draft: {
             deckSize: num('#set-deck', 60), spellRounds: num('#set-spells', 40), landRounds: num('#set-lands', 10),
             pickSeconds: num('#set-pick', 16), landSeconds: num('#set-land-time', 10), buildSeconds: num('#set-build', 60),
-            bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw),
+            bracket: bracketRaw === 'any' ? 'any' : Number(bracketRaw), balance: $('#set-balance').value,
             adaptive: $('#set-adaptive').checked, includeGameChangers: $('#set-gc').checked, specialRounds: $('#set-special').checked,
         },
     };
@@ -872,27 +876,57 @@ function mountLaunch() {
                     el('div', { class: 'launch-bar', role: 'progressbar', 'aria-label': 'Draft starting' }, el('div', { id: 'launch-fill' })))),
             el('div', { id: 'launch-error' }),
             el('div', { class: 'launch-lineup', id: 'launch-lineup', style: { '--n': String(Math.max(1, activePlayers().length)) } }))));
+    const balanceNotes = [];
+    const infos = [];
     $('#launch-lineup').replaceChildren(...activePlayers().map((p, i) => {
         const themes = el('div', { class: 'launch-themes' }, el('span', { class: 'muted small' }, 'Loading…'));
-        loadThemes(p, themes);
+        const standing = el('div', { class: 'launch-standing' });
+        const note = el('div', { class: 'launch-balance' });
+        balanceNotes.push(note);
+        infos.push(loadThemes(p, themes, standing));
         return el('figure', { class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
             el('div', { class: 'launch-name' }, p.id === L.playerId ? 'You' : p.name),
             el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' }),
-            el('figcaption', {}, themes));
+            el('figcaption', {}, standing, themes, note));
     }));
+    Promise.all(infos).then((list) => showBalance(list.map((info) => info?.power ?? null), balanceNotes));
     tickLaunch(performance.now());
 }
 
-/** "What does this deck do": the commander's most-played EDHREC themes, e.g. Voltron · Theft · Equipment. */
-async function loadThemes(player, host) {
+/** Same rule as the server (api/commander_power.balance_tilts): compared with the table's average power. */
+function balanceTilts(powers, level) {
+    const strength = BALANCE_STRENGTH[level] ?? 0;
+    const known = powers.filter((p) => p != null);
+    if (!strength || known.length < 2) return powers.map(() => 0);
+    const mean = known.reduce((a, b) => a + b, 0) / known.length;
+    return powers.map((p) => (p == null ? 0 : -strength * Math.max(-1.5, Math.min(1.5, p - mean))));
+}
+
+function showBalance(powers, notes) {
+    const level = currentSettings().draft.balance || 'light';
+    balanceTilts(powers, level).forEach((tilt, i) => {
+        if (Math.abs(tilt) < 0.15) return;
+        notes[i].textContent = tilt > 0 ? 'Balancing: stronger card offers' : 'Balancing: humbler card offers';
+        notes[i].classList.add(tilt > 0 ? 'up' : 'down');
+    });
+}
+
+/** "What does this deck do": the commander's most-played EDHREC themes (e.g. Voltron · Theft · Equipment),
+ *  its EDHREC popularity rank and its power tier. Resolves to the info (or null). */
+async function loadThemes(player, host, standing) {
     const commander = player.commanderUrl || player.commanderData?.edhrec_url || player.commanderData?.name || '';
-    let themes = [];
+    let info = null;
     try {
-        themes = (await draftApi.commanderInfo(commander)).themes || [];
+        info = await draftApi.commanderInfo(commander);
     } catch { /* leave it empty */ }
+    const themes = info?.themes || [];
     host.replaceChildren(...(themes.length
         ? [el('div', { class: 'launch-theme-tags' }, themes.map((t) => el('span', { class: 'launch-theme' }, t)))]
         : [el('span', { class: 'muted small' }, 'No common themes on EDHREC')]));
+    standing.replaceChildren(
+        ...(info?.rank ? [el('span', { class: 'launch-rank' }, `#${Number(info.rank).toLocaleString()} on EDHREC`)] : []),
+        ...(info?.tier ? [el('span', { class: `launch-tier tier-${info.tier.toLowerCase().replace(/\s+/g, '-')}` }, info.tier)] : []));
+    return info;
 }
 
 // Server time (the launch countdown is the same for everyone).

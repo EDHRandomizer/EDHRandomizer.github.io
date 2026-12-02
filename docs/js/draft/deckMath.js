@@ -110,22 +110,23 @@ export function landSources(card, identity) {
     return out;
 }
 
-export const LANDS_PER_99 = 39;
+export const LANDS_AT_60 = 24;
+export const LANDS_AT_100 = 39;
 
 /**
- * Recommended total land count: 39 lands per 99 non-commander cards (a 100-card deck),
- * scaled to the deck size: 23 at 60 cards, 31 at 80, 39 at 100.
+ * Recommended total land count: 24 lands at 60 cards and 39 at 100,
+ * linear in between (32 at 80).
  */
 export const isConspiracy = (card) => /Conspiracy/.test(card?.typeLine || '');
 
 /**
- * Lands for a deck: 39 per 100 cards scaled to the target size. If you keep more spells than a
+ * Lands for a deck: 24 at 60 cards, 39 at 100, scaled to the target size. If you keep more spells than a
  * deck of that size has room for (finishing bigger, e.g. for self-mill), the lands grow with them.
  */
 export function recommendedLandCount(spells, deckSize) {
     const avg = averageManaValue(spells);
     const ramp = spells.filter(isRamp).length;
-    const base = Math.round((LANDS_PER_99 * (deckSize - 1)) / 99);
+    const base = Math.floor(LANDS_AT_60 + ((deckSize - 60) * (LANDS_AT_100 - LANDS_AT_60)) / 40 + 0.5);   // 24 at 60, 39 at 100
     const slots = deckSize - 1 - base;
     const lands = spells.length > slots ? Math.round((spells.length * base) / slots) : base;
     return { lands, avgManaValue: avg, rampCount: ramp };

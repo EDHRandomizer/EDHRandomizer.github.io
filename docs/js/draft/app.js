@@ -1089,19 +1089,22 @@ function commanderCard(commander) {
 function typesPanel(pool) {
     const weights = S.server?.you?.targets?.typeWeights;
     if (!weights) return null;
-    const rows = typeStatus(pool, weights);
-    const spells = pool.filter((c) => !isLand(c)).length;
+    // Targets are for the finished deck (deck size minus its lands), not scaled to the picks so far.
+    const deckSize = S.server?.settings?.deckSize || 60;
+    const lands = S.server?.you?.targets?.recommendedLands || Math.round(deckSize * 0.4);
+    const rows = typeStatus(pool, weights, Math.max(0, deckSize - lands));
     return el('section', { class: 'types-panel' },
         el('div', { class: 'panel-title' }, 'Card types',
-            el('span', { class: 'info-dot', 'data-tip': 'How your spells split by type compared with the average deck for your commander. Only a rough guide: you get a gentle note when a type is far off.' }, 'i')),
+            el('span', { class: 'info-dot', 'data-tip': `How your spells split by type, against a typical ${deckSize}-card deck for your commander. Only a rough guide: you get a gentle note when a type is far off for this point in the draft.` }, 'i')),
         rows.map((t) => {
-            const tip = t.status === 'low' ? `Not many ${t.plural} so far (${t.have}, about ${Math.round(t.expected)} is typical by now). Maybe pick a few more.`
-                : t.status === 'high' ? `Lots of ${t.plural} (${t.have}, about ${Math.round(t.expected)} is typical by now).`
-                    : `${t.have} ${t.plural}; decks with your commander are about ${Math.round(t.share * 100)}% ${t.plural}.`;
+            const goal = `about ${Math.round(t.target)} in a ${deckSize}-card deck`;
+            const tip = t.status === 'low' ? `Not many ${t.plural} so far (${t.have}; ${goal}). Maybe pick a few more.`
+                : t.status === 'high' ? `Lots of ${t.plural} already (${t.have}; ${goal}).`
+                    : `${t.have} ${t.plural}; ${goal} (${Math.round(t.share * 100)}% of the spells).`;
             return el('div', { class: `type-row type-${t.status}`, 'data-tip': tip, tabindex: '0' },
                 el('span', { class: 'type-name' }, t.type),
-                el('span', { class: 'type-count' }, el('strong', {}, String(t.have)), spells ? ` / ~${Math.round(t.expected)}` : ''),
-                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${Math.min(100, t.expected ? (t.have / t.expected) * 100 : 0)}%` } })));
+                el('span', { class: 'type-count' }, el('strong', {}, String(t.have)), ` / ~${Math.round(t.target)}`),
+                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${Math.min(100, t.target ? (t.have / t.target) * 100 : 0)}%` } })));
         }));
 }
 

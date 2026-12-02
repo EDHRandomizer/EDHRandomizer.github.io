@@ -410,7 +410,7 @@ def test_command_tower_defaults_on_for_two_colors_and_counts_toward_size():
     keep, basics, tower = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W']}, picked, tower=TOWER)
     assert tower and 2 + len(keep) + sum(basics.values()) == 60
     lands = sum(1 for r in keep if picked[r]['type'] == 'Land') + sum(basics.values()) + 1
-    assert lands == 23                                   # 39 per 100, scaled to 60 cards
+    assert lands == 24                                   # 24 lands at 60 cards
     res = validate_deck({'deckSize': 5}, {'colorIdentity': ['G', 'W']}, {0: fake_card('A')}, [0], {'G': 2}, TOWER, True)
     assert [c['name'] for c in res['cards']] == ['A', 'Command Tower']
 
@@ -425,7 +425,7 @@ def test_command_tower_is_optional_for_mono_color_and_impossible_for_colorless()
 
 def test_land_recommendation_is_39_per_100():
     from api.draft_engine import recommended_lands
-    assert [recommended_lands([], n) for n in (60, 80, 100)] == [23, 31, 39]
+    assert [recommended_lands([], n) for n in (60, 80, 100)] == [24, 32, 39]
 
 
 def test_ideal_ramp_costs_follow_commander_cost():
