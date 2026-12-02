@@ -110,7 +110,9 @@ def session_mutex(code: str, timeout: float = 8.0):
             break
         time.sleep(0.02)
     if not acquired:
-        print(f'[sessions] lock timeout for {code}; proceeding without it')
+        # Writing without the lock could silently lose another player's change: ask the client to retry.
+        print(f'[sessions] lock timeout for {code}')
+        raise SessionError(503, 'The game is busy right now; please try again')
     try:
         yield
     finally:
@@ -196,6 +198,16 @@ class SessionError(Exception):
     def __init__(self, status: int, message: str):
         super().__init__(message)
         self.status = status
+
+
+def _code(data: Dict[str, Any]) -> str:
+    return str(data.get('sessionCode') or '').strip().upper()
+
+
+def _free_number(session: Dict[str, Any]) -> int:
+    """Lowest seat number not used by a player who's still in the game (kicked players free theirs)."""
+    taken = {p.get('number') for p in active_players(session)}
+    return next(n for n in range(1, MAX_PLAYERS + 2) if n not in taken)
 
 
 def _load(code: str) -> Dict[str, Any]:
@@ -286,14 +298,14 @@ def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_join(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
-        if len(session['players']) >= MAX_PLAYERS:
+        if len(active_players(session)) >= MAX_PLAYERS:
             raise SessionError(400, 'Session is full')
         if session['state'] not in ('waiting', 'rolling', 'selecting'):
             raise SessionError(400, 'This game has already started drafting')
-        number = len(session['players']) + 1
+        number = _free_number(session)
         name = (data.get('playerName') or '').strip()[:20] or f'Player {number}'
         player = new_player(number, name)
         session['players'].append(player)
@@ -303,15 +315,23 @@ def op_join(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_rejoin(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         player = next((p for p in session['players'] if p['id'] == data.get('playerId')), None)
         if not player:
             raise SessionError(404, 'Player not found in this session')
         if player.get('isKicked'):
+            if session.get('draftId') or session['state'] == 'drafting':
+                raise SessionError(409, 'The draft already started without you')
+            if len(active_players(session)) >= MAX_PLAYERS:
+                raise SessionError(400, 'Session is full')
+            if player.get('number') in {p.get('number') for p in active_players(session)}:
+                player['number'] = _free_number(session)
             player['isKicked'] = False
             player.pop('kickedAt', None)
+            if session['state'] == 'complete' and not player.get('commanderLocked'):
+                session['state'] = 'selecting'      # the game waits for their commander again
             save_session(session)
         else:
             touch_session(code)
@@ -320,7 +340,7 @@ def op_rejoin(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_update_name(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         player = _player(session, data.get('playerId'))
@@ -333,7 +353,7 @@ def op_update_name(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def op_update_settings(data: Dict[str, Any]) -> Dict[str, Any]:
     """Host changes game settings while everyone is still in the lobby."""
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         if session['hostId'] != data.get('playerId'):
@@ -360,7 +380,7 @@ def op_update_settings(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def op_roll_perks(data: Dict[str, Any]) -> Dict[str, Any]:
     """Host starts the game: everyone gets their perks (or none, if perks are off)."""
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         if session['state'] not in ('waiting', 'rolling'):
@@ -430,14 +450,16 @@ def op_generate_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
     """Roll this player's commander choices on the server, applying their perks. Only once per game."""
     from api.commanders import generate_commanders
     from api.draft import get_engine
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     session = _load(code)
     player = _player(session, data.get('playerId'))
     if player.get('commandersGenerated'):
         return session
     if session['state'] not in ('selecting', 'complete'):
         raise SessionError(409, 'Commanders are chosen after the game starts')
-    taken = {(p.get('commanderData') or {}).get('name') for p in session['players'] if p.get('commanderLocked')}
+    # Nobody is offered a commander another player is choosing from (or already locked in).
+    taken = {(p.get('commanderData') or {}).get('name') for p in active_players(session) if p.get('commanderLocked')}
+    taken |= {c.get('name') for p in active_players(session) if p['id'] != player['id'] for c in p.get('commanders') or []}
     try:
         commanders = generate_commanders(get_engine().source, player.get('perks') or [], data.get('colors'),
                                          exclude={t for t in taken if t},
@@ -458,7 +480,7 @@ def op_generate_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_mark_perks_seen(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         player = _player(session, data.get('playerId'))
@@ -469,7 +491,7 @@ def op_mark_perks_seen(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_update_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         player = _player(session, data.get('playerId'))
@@ -486,7 +508,7 @@ def op_update_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_lock_commander(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         player = _player(session, data.get('playerId'))
@@ -518,7 +540,7 @@ def op_lock_commander(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_force_advance(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         if session['hostId'] != data.get('playerId'):
@@ -529,7 +551,7 @@ def op_force_advance(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_kick(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         if session['hostId'] != data.get('playerId'):
@@ -546,7 +568,7 @@ def op_kick(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def op_heartbeat(data: Dict[str, Any]) -> Dict[str, Any]:
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     session = _load(code)
     _player(session, data.get('playerId'))
     touch_session(code)
@@ -556,7 +578,7 @@ def op_heartbeat(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def op_claim_host(data: Dict[str, Any]) -> Dict[str, Any]:
     """Become the host when the current host has been gone for a while (closed the tab, lost wifi)."""
-    code = (data.get('sessionCode') or '').upper()
+    code = _code(data)
     with session_mutex(code):
         session = _load(code)
         me = _player(session, data.get('playerId'))

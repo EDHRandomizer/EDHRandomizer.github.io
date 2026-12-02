@@ -57,6 +57,12 @@ RECS_CALLS_PER_MINUTE = 12        # global cap on Recommander calls (their publi
 PREP_SECONDS = 30                 # archetype choice window, the same for everyone
 PREP_GRACE_SECONDS = 2.0
 PREP_BUILD_GRACE_SECONDS = 15.0   # an archetype pool still loading at the deadline gets this much longer
+# Claims on "I'm advancing this round / finishing prep / auto-building decks" expire, so a request that
+# dies halfway (serverless timeout, store hiccup) can't freeze the game: the next request takes over.
+STEP_LOCK_SECONDS = 25
+# Untimed multiplayer rounds wait for everyone, but not for a player whose page stopped checking in
+# (closed tab, lost connection) this long ago. Background tabs can poll as rarely as once a minute.
+ABSENT_SECONDS = 120
 ARCHETYPE_ROUNDS = 20             # picks that come from the chosen archetype
 MAX_ARCHETYPES = 3                # archetypes offered to choose from (the most-played ones)
 MIN_ARCHETYPE_DECKS = 5           # ignore archetypes with fewer decks than this
@@ -1186,9 +1192,12 @@ class DraftEngine:
             limit = meta['prepDeadline'] + (PREP_BUILD_GRACE_SECONDS if loading else PREP_GRACE_SECONDS)
             if now <= limit:
                 return meta
-        if not self.store.set_nx(f'draft:{meta["id"]}:prepdone', '1', ex=DRAFT_TTL):
+        if not self.store.set_nx(f'draft:{meta["id"]}:prepdone', '1', ex=STEP_LOCK_SECONDS):
             time.sleep(0.05)
             return self._load_meta(meta['id'])
+        meta = self._load_meta(meta['id'])
+        if meta['phase'] != 'prep':
+            return meta                     # someone else already finished it
         choosers = self._choosers(meta)
         themes = self.store.multi_get([self._k_theme(meta['id'], p['id']) for p in choosers]) if choosers else []
         for p, raw in zip(choosers, themes):
@@ -1458,6 +1467,21 @@ class DraftEngine:
         secs = self.round_seconds(meta, meta['round'])
         return meta['roundStartedAt'] + secs if secs else None
 
+    @staticmethod
+    def _k_seen(d, p): return f'draft:{d}:seen:{p}'
+
+    @staticmethod
+    def _tracks_presence(meta: Dict[str, Any]) -> bool:
+        s = meta['settings']
+        return len(meta['players']) > 1 and (not s.get('pickSeconds') or not s.get('landSeconds', s.get('pickSeconds')))
+
+    def _mark_seen(self, meta: Dict[str, Any], player_id: str) -> None:
+        if self._tracks_presence(meta) and self._player(meta, player_id):
+            self.store.set(self._k_seen(meta['id'], player_id), '1', ex=ABSENT_SECONDS)
+
+    def _absent(self, meta: Dict[str, Any], player_id: str) -> bool:
+        return self.store.get(self._k_seen(meta['id'], player_id)) is None
+
     def _picked_flags(self, meta: Dict[str, Any], r: int) -> List[bool]:
         pairs = [(self._k_picks(meta['id'], p['id']), str(r)) for p in meta['players']]
         return [v is not None for v in self.store.multi_hget(pairs)]
@@ -1486,11 +1510,22 @@ class DraftEngine:
             # Timed multiplayer rounds always run to the timer (players keep switching their
             # selection until then). Solo and untimed rounds move on once everyone has picked.
             waits_for_timer = deadline is not None and len(meta['players']) > 1
+            gone_ok = False
             if not (timed_out or (all(flags) and not waits_for_timer)):
-                return meta
-            if not self.store.set_nx(self._k_adv(meta['id'], r), '1', ex=DRAFT_TTL):
+                # Untimed multiplayer: don't wait forever for players who left.
+                gone_ok = deadline is None and len(meta['players']) > 1 and any(flags) \
+                    and now > meta['roundStartedAt'] + ABSENT_SECONDS \
+                    and all(self._absent(meta, p['id']) for p, f in zip(meta['players'], flags) if not f)
+                if not gone_ok:
+                    return meta
+            if not self.store.set_nx(self._k_adv(meta['id'], r), '1', ex=STEP_LOCK_SECONDS):
                 time.sleep(0.05)   # someone else is advancing this round; read their result
                 return self._load_meta(meta['id'])
+            fresh = self._load_meta(meta['id'])
+            if fresh['phase'] != 'drafting' or fresh['round'] != r:
+                meta = fresh               # a request that held an expired claim already advanced it
+                continue
+            meta = fresh
             missing = [p for p, has_pick in zip(meta['players'], flags) if not has_pick]
             selections = self.store.multi_hget([(self._k_sel(meta['id'], p['id']), str(r)) for p in missing]) if missing else []
             for p, sel in zip(missing, selections):
@@ -1519,9 +1554,12 @@ class DraftEngine:
         deadline = meta.get('buildDeadline')
         if not deadline or now <= deadline + BUILD_GRACE_SECONDS or meta.get('buildFinalized'):
             return meta
-        if not self.store.set_nx(f'draft:{meta["id"]}:autofinal', '1', ex=DRAFT_TTL):
+        if not self.store.set_nx(f'draft:{meta["id"]}:autofinal', '1', ex=STEP_LOCK_SECONDS):
             time.sleep(0.05)
             return self._load_meta(meta['id'])
+        meta = self._load_meta(meta['id'])
+        if meta.get('buildFinalized'):
+            return meta
         for p in meta['players']:
             if self.store.get(self._k_deck(meta['id'], p['id'])):
                 continue
@@ -1604,7 +1642,9 @@ class DraftEngine:
                 'cards': [self._slim(c) for c in cards], 'round': meta['round'], 'phase': meta['phase']}
 
     def get_state(self, draft_id: str, player_id: Optional[str], include_pool: bool = False) -> Dict[str, Any]:
-        meta = self._maybe_advance(self._load_meta(draft_id))
+        meta = self._load_meta(draft_id)
+        self._mark_seen(meta, player_id)
+        meta = self._maybe_advance(meta)
         now = self.clock()
         me = self._player(meta, player_id)
         r = meta['round']
@@ -1658,6 +1698,10 @@ class DraftEngine:
                 state['you']['prep'] = prep_states.get(me['id'])
             picks = self._picks(draft_id, me['id'])
             state['picks'] = {str(k): v for k, v in picks.items()}
+            if drafting and r in picks and r + 1 < meta['totalRounds']                     and self._entry(meta, r + 1).get('special') in special_rounds.NETWORK_ROUNDS:
+                # The next round's cards come from Recommander/Scryfall (slow): fetch them now, while this
+                # player waits for the round to end, instead of eating into the next round's timer.
+                self.ensure_offers(meta, me['id'], r + 1)
             if drafting:
                 offers = self.ensure_offers(meta, me['id'], r)   # generated during the gap, revealed at start
                 if now >= meta['roundStartedAt'] - 0.3:

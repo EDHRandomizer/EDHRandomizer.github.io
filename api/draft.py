@@ -35,7 +35,7 @@ from api.draft_engine import DraftEngine, DraftError
 from api.kvstore import get_store
 
 _ENGINE: Optional[DraftEngine] = None
-START_LOCK_SECONDS = 120
+START_LOCK_SECONDS = 75     # a little over the function's 60s limit: a killed start is retried soon
 
 
 def get_engine() -> DraftEngine:
@@ -65,16 +65,16 @@ def commander_slug(url_or_name: str) -> Optional[str]:
 def _start_from_session(engine: DraftEngine, body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
     from api import sessions
 
-    code = (body.get('sessionCode') or '').upper()
+    code = str(body.get('sessionCode') or '').strip().upper()
     player_id = body.get('playerId') or ''
     session = sessions.get_session(code)
     if not session:
         raise DraftError('Session not found', 404)
     if session.get('draftId'):
         return 200, {'draftId': session['draftId'], 'alreadyStarted': True}
-    if not any(p['id'] == player_id for p in session.get('players', [])):
-        raise DraftError('You are not in this lobby', 403)
     active = sessions.active_players(session)
+    if not any(p['id'] == player_id for p in active):
+        raise DraftError('You are not in this lobby', 403)
     waiting = [p.get('name') or f"Player {p.get('number')}" for p in active if not p.get('commanderLocked')]
     if waiting:
         raise DraftError(f'Waiting for commanders: {", ".join(waiting)}', 409)

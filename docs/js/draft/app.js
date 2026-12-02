@@ -148,6 +148,9 @@ function nextPollDelay() {
 // ---------- state application ----------
 function applyState(s) {
     const prev = S.server;
+    // Responses can arrive out of order (a poll sent before a pick can land after the pick's reply):
+    // never step back to an older snapshot of the game.
+    if (prev && s.serverNow && prev.serverNow && s.serverNow < prev.serverNow && s.draftId === prev.draftId) return;
     S.server = s;
     if (!s.you) {
         showError('You are not in this draft', 'Open the link from your own lobby or start a new draft.');
