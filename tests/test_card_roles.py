@@ -154,3 +154,14 @@ def test_x_spells_are_left_out_of_the_curve():
     from api.card_roles import curve_buckets
     cards = [{'type': 'Sorcery', 'cmc': 1, 'manaCost': '{X}{R}'}, {'type': 'Creature', 'cmc': 2, 'manaCost': '{1}{G}'}]
     assert curve_buckets(cards) == [0, 0, 1, 0, 0, 0, 0, 0]
+
+
+def test_putting_lands_from_the_library_onto_the_battlefield_is_ramp_not_card_advantage():
+    voyager = ('When U.S.S. Voyager enters, reveal cards from the top of your library until you reveal two land cards. '
+               'Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.')
+    assert classify_roles({'card-advantage', 'ramp'}, voyager, 'Legendary Artifact — Spacecraft', 'U.S.S. Voyager, Lone Wanderer', 5) == ['ramp']
+    assert roles_for('U.S.S. Voyager, Lone Wanderer') == ['ramp']
+    # Creatures put onto the battlefield from the library are still free cards.
+    magnetism = ('Reveal the top five cards of your library. An opponent chooses a creature card from among them. '
+                 'Put that card onto the battlefield and the rest into your graveyard.')
+    assert 'advantage' in classify_roles({'card-advantage'}, magnetism, 'Sorcery', 'Animal Magnetism', 6)

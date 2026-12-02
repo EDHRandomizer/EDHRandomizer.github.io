@@ -200,6 +200,12 @@ def is_removal(tags: Set[str], text: str, type_line: str) -> bool:
 
 
 _ONE_TIME = re.compile(r'^\s*(when|as) ', re.I)
+# Anything but lands coming onto the battlefield (cascade, Animal Magnetism) is still card advantage.
+_NONLAND_CARDS = re.compile(r'\b(creature|nonland|artifact|enchantment|instant|sorcery|permanent|planeswalker|saga)'
+                            r'( and/or [a-z]+)? cards?\b', re.I)
+# Text showing cards actually gained: drawn, put into your hand, or playable from exile / the library.
+_CARDS_GAINED = re.compile(r"\bdraws?\b|into (your|its owner's|their owner's) hands?|you may (play|cast)|"
+                           r"(play|cast) (it|them|that card|those cards|cards exiled)|may play lands and cast", re.I)
 
 
 def _only_self_sac_draw(text: str) -> bool:
@@ -239,7 +245,13 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: 
     # exile-and-play, or wheel.
     regrowth_only = 'regrowth' in tags and not re.search(r'\bdraws? ', text, re.I) \
         and 'library' not in text.lower() and not tags & {'impulse-draw', 'wheel'}
-    no_advantage = is_land or regrowth_only or _only_self_sac_draw(text) or _single_draw_once(text)
+    # Ramp the tagger also calls "card-advantage" because lands come off the library straight onto the
+    # battlefield (U.S.S. Voyager, Animist's Awakening): that's ramp, not cards, unless it also draws or
+    # puts cards in hand. Creatures or spells put onto the battlefield (cascade) still count.
+    lands_only = (tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel'} == {'card-advantage'}
+                  and 'ramp' in tags and bool(_PUT_LAND.search(text)) and not _CARDS_GAINED.search(text)
+                  and not _NONLAND_CARDS.search(text))
+    no_advantage = is_land or regrowth_only or lands_only or _only_self_sac_draw(text) or _single_draw_once(text)
     if no_advantage:
         gains = set()
     if gains and not neutral and 'ritual' not in tags:
