@@ -74,6 +74,15 @@ export function essentialStatus(pool, targets, progress) {
     });
 }
 
+// Answers (removal, wipes, counterspells, fogs, protection, other instant-speed responses) are cast on
+// other players' turns or when needed, so they don't fight the commander for its turn: they still count on
+// the curve but never trigger the "same mana cost as your commander" warning.
+export function isAnswer(card) {
+    const roles = card.roles || [];
+    if (roles.includes('removal') || roles.includes('wipe')) return true;
+    return /Instant/.test(card.type || card.typeLine || '');   // counterspells, fogs, protection, tricks
+}
+
 /** Curve analysis: counts per mana value vs. the commander's typical curve at this point of the draft. */
 export function curveStatus(pool, targets, progress) {
     const spells = pool.filter(onCurve);
@@ -85,7 +94,9 @@ export function curveStatus(pool, targets, progress) {
         const share = i === cmdCmc ? 0.75 : 1;
         return n * share * progress;
     });
-    return { counts, expected, cmdCmc, avg: avgMv(spells), spells: spells.length };
+    // Non-answer cards at the commander's own mana value: the ones that compete for its turn.
+    const cmdCount = cmdCmc >= 0 ? spells.filter((c) => bucket(c) === cmdCmc && !isAnswer(c)).length : 0;
+    return { counts, expected, cmdCmc, cmdCount, avg: avgMv(spells), spells: spells.length };
 }
 
 const CROWD_SLACK = (late) => (late ? 1 : 1.5);
@@ -130,17 +141,18 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
         // Only really thin spots count: under half of what's typical by now and 3+ short.
         const underfilled = (b) => cs.counts[b] <= cs.expected[b] * 0.5 && cs.expected[b] - cs.counts[b] >= 3;
         const offerBuckets = offers.map((c) => (onCurve(c) ? bucket(c) : -1));
+        const cmdCrowded = cs.cmdCmc >= 0 && cs.cmdCount >= SAME_COST_MIN && cs.cmdCount >= cs.expected[cs.cmdCmc] + CROWD_SLACK(late);
         const alternative = (skip) => {
             const options = offers.map((c, i) => i).filter((i) => offerBuckets[i] >= 0 && !skip(offerBuckets[i]));
             options.sort((a, b) => (underfilled(offerBuckets[b]) - underfilled(offerBuckets[a])) || (offerBuckets[a] - offerBuckets[b]));
             return options[0];
         };
 
-        if (cs.cmdCmc >= 0 && cs.counts[cs.cmdCmc] >= SAME_COST_MIN && crowded(cs.cmdCmc) && offerBuckets.includes(cs.cmdCmc)) {
+        if (cmdCrowded && offers.some((c, i) => offerBuckets[i] === cs.cmdCmc && !isAnswer(c))) {
             const alt = alternative((b) => b === cs.cmdCmc);
             if (alt !== undefined) {
                 return { kind: 'curve', index: alt, ribbon: 'Different cost',
-                    text: `You already have ${cs.counts[cs.cmdCmc]} cards with the same mana cost as ${commanderName} (${cs.cmdCmc}). ${offers[alt].name} keeps your turns from colliding.` };
+                    text: `You already have ${cs.cmdCount} cards with the same mana cost as ${commanderName} (${cs.cmdCmc}). ${offers[alt].name} keeps your turns from colliding.` };
             }
         }
         const gapIndex = offers.findIndex((c, i) => offerBuckets[i] >= 0 && underfilled(offerBuckets[i])
@@ -234,10 +246,14 @@ export function offerChips(card, pool, targets, progress) {
             const flooded = cs.counts[b] >= cs.expected[b] + slack;
             const way = cs.counts[b] >= cs.expected[b] + slack + 3;
             const mv = b === 7 ? '7+' : b;
-            if (b === cs.cmdCmc && cs.counts[b] >= SAME_COST_MIN && flooded) {
-                chips.push({ key: 'curve', label: 'Same mana cost as commander', status: 'warn', tone: way ? 'bad' : 'caution',
-                    have: cs.counts[b], target: Math.round(cs.expected[b]),
-                    tip: `You already have ${cs.counts[b]} cards at ${mv} mana, the same as your commander, so they compete for the same turn.` });
+            const cmdFlooded = cs.cmdCount >= SAME_COST_MIN && cs.cmdCount >= cs.expected[b] + slack;
+            if (b === cs.cmdCmc && isAnswer(card)) {
+                // Answers don't compete for the commander's turn: no warning.
+            } else if (b === cs.cmdCmc && cmdFlooded) {
+                chips.push({ key: 'curve', label: 'Same mana cost as commander', status: 'warn',
+                    tone: cs.cmdCount >= cs.expected[b] + slack + 3 ? 'bad' : 'caution',
+                    have: cs.cmdCount, target: Math.round(cs.expected[b]),
+                    tip: `You already have ${cs.cmdCount} cards at ${mv} mana (not counting removal and other answers), the same as your commander, so they compete for the same turn.` });
             } else if (b !== cs.cmdCmc && flooded) {
                 chips.push({ key: 'curve', label: `Lots of ${mv}-drops`, status: 'warn', tone: way ? 'bad' : 'caution',
                     have: cs.counts[b], target: Math.round(cs.expected[b]),

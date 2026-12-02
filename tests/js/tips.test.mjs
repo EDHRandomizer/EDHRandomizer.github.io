@@ -97,6 +97,17 @@ test("same-cost warning waits until a few cards share the commander's mana value
         .some((c) => c.label === 'Same mana cost as commander'));
 });
 
+test('answers (removal, instants) at the commander cost never get the same-cost warning or count toward it', () => {
+    const flat = { ...targets, curve: [0, 0, 0, 0, 0, 0, 0, 0] };
+    const sameCost = (chips) => chips.some((c) => c.label === 'Same mana cost as commander');
+    const creatures = many(3, (i) => card(`f${i}`, [], 4));
+    assert.ok(!sameCost(offerChips(card('Kill', ['removal'], 4), creatures, flat, 0.3)));
+    assert.ok(!sameCost(offerChips({ ...card('Fog', [], 4), type: 'Instant' }, creatures, flat, 0.3)));
+    const answers = many(3, (i) => card(`r${i}`, ['removal'], 4));
+    assert.ok(!sameCost(offerChips(card('Four', [], 4), answers, flat, 0.3)));
+    assert.ok(sameCost(offerChips(card('Four', [], 4), creatures, flat, 0.3)));
+});
+
 test('any flooded mana value gets a warning', () => {
     const twos = many(8, (i) => card(`t${i}`, [], 2));
     assert.ok(offerChips(card('Bear', [], 2), twos, targets, 0.3).some((c) => c.label === 'Lots of 2-drops'));
