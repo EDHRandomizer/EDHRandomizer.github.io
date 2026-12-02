@@ -928,8 +928,7 @@ function renderChoices(stage, commanders) {
             }, icon('refresh', 15)))
             : el('img', { src: commanderImage(c), alt: c.name, draggable: 'false' }),
         el('div', { class: 'cmd-option-meta' },
-            el('span', { class: 'muted' }, c.rank ? `#${c.rank} on EDHREC` : ''),
-            el('span', { class: 'pips', html: colorPipsHtml(c.colors || [], 16) }))))),
+            el('span', { class: 'muted' }, c.rank ? `#${c.rank} on EDHREC` : ''))))),
         el('div', { class: 'cmd-actions' }, lockBtn));
     // Back after a reload: show the commander this player had selected.
     const prior = me()?.selectedCommanderIndex;
