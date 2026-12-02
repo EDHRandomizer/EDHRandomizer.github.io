@@ -7,6 +7,7 @@ import {
     recommendBasics, recommendedLandCount, suggestCuts, typeCounts,
 } from './deckMath.js';
 import { landHelps, landSources, manaBaseStatus } from './manaBase.js';
+import { icon, iconSvg, specialIcon } from './icons.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
     $, $$, SHOW_PRICES, attachPreview, colorPipsHtml, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
@@ -220,10 +221,12 @@ const spellProgress = () => Math.min(1, (S.server?.roundInfo?.spellIndex ?? S.se
 // SHARED PANELS
 // ======================================================================
 function commanderHeader(commander, extra = null) {
-    const node = el('div', { class: 'cmd-header', style: { backgroundImage: `linear-gradient(180deg, rgba(10,12,20,.15), rgba(10,12,20,.92)), url("${commander.artCrop || ''}")` } },
-        el('div', { class: 'cmd-label' }, 'Commander'),
-        el('div', { class: 'cmd-name' }, commander.name),
-        el('div', { class: 'cmd-meta', html: `${manaCostHtml(commander.manaCost, 16)}<span class="ci">${colorPipsHtml(commander.colorIdentity, 16)}</span>` }),
+    const node = el('div', { class: 'cmd-header' },
+        el('div', { class: 'cmd-art', style: { backgroundImage: `url("${commander.artCrop || commander.image || ''}")` } }),
+        el('div', { class: 'cmd-text' },
+            el('div', { class: 'cmd-label' }, 'Commander'),
+            el('div', { class: 'cmd-name' }, commander.name),
+            el('div', { class: 'cmd-meta', html: `${manaCostHtml(commander.manaCost, 15)}<span class="ci">${colorPipsHtml(commander.colorIdentity, 15)}</span>` })),
         extra);
     attachPreview(node, commander);
     return node;
@@ -258,6 +261,12 @@ const symImg = (c, size = 14) => el('img', { class: 'mana', src: manaSymbolUrl(c
 const fmtSources = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ''));
 
 /** Land picks still to come, counting this round if you haven't picked yet. */
+/** Land rounds, and special rounds that offer lands: the sidebar shows mana sources instead of deck essentials. */
+const LAND_SPECIALS = new Set(['premium_lands', 'mdfc_lands']);
+function landMode(s = S.server) {
+    return s?.roundKind === 'land' || LAND_SPECIALS.has(s?.roundInfo?.special?.key);
+}
+
 function landPicksLeft() {
     const s = S.server;
     if (s.roundKind !== 'land') return s.phase === 'drafting' ? s.settings.landRounds : 0;
@@ -369,7 +378,7 @@ function renderPlayersStrip(host, players, mode) {
             el('div', { class: 'player-chip-text' }, el('span', { class: 'pname' }, p.isYou ? `${p.name} (you)` : p.name),
                 el('span', { class: 'pstatus' }, label)),
             p.isYou ? null : latestPickThumb(p.id),
-            el('span', { class: 'check', 'aria-hidden': 'true' }, done ? '✓' : '')];
+            el('span', { class: 'check', 'aria-hidden': 'true' }, done ? icon('check', 13) : '')];
         return p.isYou ? el('div', attrs, ...body)
             : el('button', { ...attrs, type: 'button', 'aria-label': `${p.name}, ${label}. Show their picks`, onclick: () => openDrawer(p.id) }, ...body);
     }));
@@ -474,7 +483,7 @@ function updateDraft(prev) {
         markPicked(pick.index, pick.auto, pick.indexes);
     }
 
-    if (!prev || String(currentPool().length) !== $('#sidebar')?.dataset.count) renderSidebar();
+    if (!prev || `${currentPool().length}|${landMode(s)}` !== $('#sidebar')?.dataset.count) renderSidebar();
     renderStageFoot();
     renderPerkBar();
 }
@@ -491,15 +500,15 @@ function renderPerkBar() {
     const items = [];
     if (themeLeft > 0) {
         items.push(el('span', { class: 'perk-pill theme', title: `Your first ${s.you.themeRounds} picks come from ${s.you.theme.name} decks` },
-            `🧭 ${s.you.theme.name}`, el('span', { class: 'muted' }, ` · ${themeLeft} pick${themeLeft === 1 ? '' : 's'} left`)));
+            icon('compass', 15), s.you.theme.name, el('span', { class: 'muted' }, ` · ${themeLeft} pick${themeLeft === 1 ? '' : 's'} left`)));
     }
-    if (eff.extraOptions) items.push(el('span', { class: 'perk-pill', title: 'Fourth Option perk: more cards to choose from every pick' }, `🃏 ${s.you.options} cards per pick`));
+    if (eff.extraOptions) items.push(el('span', { class: 'perk-pill', title: 'Fourth Option perk: more cards to choose from every pick' }, icon('cards', 15), `${s.you.options} cards per pick`));
     const picked = !!s.picks?.[s.round];
     const live = s.phase === 'drafting' && serverNow() >= s.roundStartedAt && !picked;
     if (eff.rerolls && s.you.rerollsLeft > 0) {          // used-up perks disappear
         items.push(el('button', { class: 'perk-btn', id: 'mulligan-btn', type: 'button', disabled: !live || !s.you.rerollsLeft || !s.offers,
             title: "Swap all the cards you're offered for new ones", onclick: mulligan },
-        '🔄 Mulligan', el('span', { class: 'perk-count' }, String(s.you.rerollsLeft))));
+        icon('refresh', 15), 'Mulligan', el('span', { class: 'perk-count' }, String(s.you.rerollsLeft))));
     }
     if (eff.takeAll && s.you.takeAllLeft > 0) {
         items.push(el('button', { class: 'perk-btn', id: 'greedy-btn', type: 'button', disabled: !live || !s.you.takeAllLeft || (s.offers?.length || 0) < 2,
@@ -507,13 +516,13 @@ function renderPerkBar() {
                 const all = (s.offers || []).map((_, i) => i);
                 pickCard(0, s.round, null, all.slice(1));
             } },
-        '🤑 Take all', el('span', { class: 'perk-count' }, String(s.you.takeAllLeft))));
+        icon('layers', 15), 'Take all', el('span', { class: 'perk-count' }, String(s.you.takeAllLeft))));
     }
     if (eff.doublePicks && (s.you.doublePicksLeft > 0 || S.doubleArmed)) {
         items.push(el('button', { class: `perk-btn ${S.doubleArmed ? 'armed' : ''}`, id: 'double-btn', type: 'button',
             'aria-pressed': String(S.doubleArmed), disabled: !live || (!s.you.doublePicksLeft && !S.doubleArmed) || (s.offers?.length || 0) < 2,
             title: "Take two of the cards you're offered this round", onclick: toggleDouble },
-        S.doubleArmed ? '✌️ Choosing two…' : '✌️ Take two', el('span', { class: 'perk-count' }, String(s.you.doublePicksLeft))));
+        icon('two', 15), S.doubleArmed ? 'Choosing two…' : 'Take two', el('span', { class: 'perk-count' }, String(s.you.doublePicksLeft))));
     }
     const hidden = !items.length || (s.round === 0 && serverNow() < s.roundStartedAt);   // not under the countdown
     const sig = `${hidden}|${items.map((n) => `${n.textContent}:${n.disabled}:${n.className}`).join('|')}`;
@@ -584,8 +593,8 @@ function renderFocus() {
             const img = e.currentTarget.parentElement.querySelector('.focus-card');
             const showingBack = img.src === card.imageBack;
             img.src = showingBack ? card.image : card.imageBack;
-            e.currentTarget.textContent = showingBack ? '⟲ Show other face' : '⟲ Show front';
-        } }, '⟲ Show other face') : null,
+            e.currentTarget.textContent = showingBack ? 'Show other face' : 'Show front';
+        } }, 'Show other face') : null,
         chips.length ? el('div', { class: 'offer-meta' }, ...cardBadges(card, chips)) : null,
         serverSelect() ? el('p', { class: 'muted small focus-note' }, 'Selected. It\'s picked when the timer ends.')
             : el('button', { class: 'btn btn-gold btn-big btn-wide', type: 'button', onclick: lockIn }, blind ? 'Pick this card' : `Pick ${card.name.split(' // ')[0]}`),
@@ -646,23 +655,23 @@ function renderRoundInfo() {
     const next = info.nextSpecial;
     $('#round-info').innerHTML = `${chip}${count}
         <div class="progress" aria-hidden="true"><div style="width:${(100 * s.round) / s.totalRounds}%"></div></div>
-        ${next ? `<span class="next-special" title="Scout: ${escapeHtml(next.description)}">🔭 ${next.inRounds === 1 ? 'Next pick' : `In ${next.inRounds} picks`}: ${next.icon} ${escapeHtml(next.name)}</span>` : ''}`;
+        ${next ? `<span class="next-special" title="Scout: ${escapeHtml(next.description)}">${iconSvg('eye', 14)}<span>${next.inRounds === 1 ? 'Next pick' : `In ${next.inRounds} picks`}:</span>${specialIcon(next, 14)}<strong>${escapeHtml(next.name)}</strong></span>` : ''}`;
 }
 
 /** Special rounds: a splash as they start (surprise rounds aren't announced, so they get a bigger one). */
 function specialSplash(sp) {
-    const stage = $('.stage');
-    if (!stage || !sp) return;
-    stage.querySelector('.special-splash')?.remove();
-    const node = el('div', { class: `special-splash surprise rarity-${sp.rarity}`, role: 'status' },
-        el('div', { class: 'splash-eyebrow' }, sp.key === 'final' ? 'Last card pick' : `Special round · ${sp.rarity}`),
-        el('div', { class: 'splash-name' }, `${sp.icon} ${sp.name}`),
-        el('div', { class: 'splash-desc' }, sp.description));
-    stage.append(node);
-    if (sp.rarity === 'mythic' || sp.key === 'final') {
-        const r = node.getBoundingClientRect();
-        confetti(r.left + r.width / 2, r.top + r.height / 2, sp.key === 'final' ? 70 : 40);
-    }
+    // A grid item laid over the whole stage cell (cards, banner and buttons), with a backdrop, so it
+    // never half-covers anything; it fades out on its own and doesn't block clicks.
+    const layout = $('.draft-layout');
+    if (!layout || !sp) return;
+    layout.querySelector('.special-splash')?.remove();
+    const node = el('div', { class: `special-splash rarity-${sp.rarity}`, role: 'status' },
+        el('div', { class: 'splash-card' },
+            el('div', { class: 'splash-icon', html: specialIcon(sp, 30) }),
+            el('div', { class: 'splash-eyebrow' }, sp.key === 'final' ? 'Last card pick' : `Special round · ${sp.rarity}`),
+            el('div', { class: 'splash-name' }, sp.name),
+            el('div', { class: 'splash-desc' }, sp.description)));
+    layout.append(node);
     setTimeout(() => node.remove(), 1800);
 }
 
@@ -730,11 +739,11 @@ function renderOffers(offers, round, mulliganed = false) {
     host.classList.toggle('five-up', offers.length >= 5);
     host.dataset.autoNotified = '';
     host.replaceChildren(...offers.map((card, i) => {
-        const chips = isLandRound ? landChips(card, pool) : offerChips(card, pool, s.you.targets, progress);
+        const chips = isLandRound || (landMode(s) && isLand(card)) ? landChips(card, pool) : offerChips(card, pool, s.you.targets, progress);
         const flip = card.imageBack ? el('button', {
             class: 'flip-btn', type: 'button', title: 'Show other face', 'aria-label': `Show other face of ${card.name}`,
             onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('.offer').classList.toggle('flipped'); },
-        }, '⟲') : null;
+        }, icon('refresh', 15)) : null;
         const offerBtn = el('button', {
             class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
             'aria-label': blind ? `Pick face-down card ${i + 1}: ${card.type}, mana value ${Math.floor(card.cmc || 0)}`
@@ -755,13 +764,13 @@ function renderOffers(offers, round, mulliganed = false) {
     }));
     requestAnimationFrame(paintSelection);
     $('#stage-banner').innerHTML = special
-        ? `<span class="special-banner rarity-${special.rarity}"><strong>${special.icon} ${escapeHtml(special.name)}</strong> · ${escapeHtml(special.description)}</span>`
-        : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span>🧭 ${escapeHtml(s.you.theme.name)}</span>` : ''));
+        ? `<span class="special-banner rarity-${special.rarity}">${specialIcon(special, 16)}<strong>${escapeHtml(special.name)}</strong><span class="special-desc">${escapeHtml(special.description)}</span></span>`
+        : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>` : ''));
     const banner = $('#tip-banner');
     if (tip) {
         banner.hidden = false;
         banner.className = `tip-banner tip-${tip.kind}`;
-        banner.replaceChildren(el('span', { class: 'tip-icon', 'aria-hidden': 'true' }, '💡'), el('span', {}, tip.text));
+        banner.replaceChildren(el('span', { class: 'tip-icon', 'aria-hidden': 'true' }, icon('bulb', 16)), el('span', {}, tip.text));
     } else {
         banner.hidden = true;
     }
@@ -890,7 +899,7 @@ function countdownLineup() {
         el('div', { class: 'lineup-art', style: { backgroundImage: `url("${p.commander?.artCrop || ''}")` } }),
         el('div', { class: 'lineup-name' }, p.isYou ? 'You' : p.name),
         el('div', { class: 'lineup-cmd muted' }, p.commander?.name || ''),
-        p.theme ? el('div', { class: 'lineup-theme' }, `🧭 ${p.theme.name}`) : null)));
+        p.theme ? el('div', { class: 'lineup-theme' }, icon('compass', 13), p.theme.name) : null)));
 }
 
 function tickTimer() {
@@ -945,7 +954,7 @@ function tickTimer() {
         if (tt.textContent !== text) tt.textContent = text;
         const info = s.roundInfo || {};
         const label = info.kind === 'bonus' ? 'Bonus pick' : info.kind === 'land' ? `Land ${info.landNumber}/${s.settings.landRounds}` : `Pick ${info.pickNumber}/${s.settings.spellRounds}`;
-        const title = `${s.picks?.[s.round] ? '✓' : `⏳ ${text}`} · ${label} · Arena Draft`;
+        const title = `${s.picks?.[s.round] ? 'Picked' : text} · ${label} · Arena Draft`;
         if (document.title !== title) document.title = title;
     }
     requestAnimationFrame(tickTimer);
@@ -991,7 +1000,7 @@ function updatePrep() {
         const rounds = me.effects?.archetypeRounds || 10;
         host.replaceChildren(
             el('header', { class: 'flow-head' },
-                el('div', { class: 'eyebrow' }, '🧭 Archetype Focus'),
+                el('div', { class: 'eyebrow' }, icon('compass', 14), 'Archetype Focus'),
                 el('h1', {}, 'Choose an archetype'),
                 el('p', { class: 'muted' }, `Your first ${rounds} picks come from ${me.commander.name.split(',')[0]} decks built around it, and your deck targets follow its average deck. Everyone starts drafting together once you choose.`)),
             el('div', { class: 'arch-grid' }, me.archetypes.map((a, i) => el('button', {
@@ -1056,8 +1065,8 @@ function tickPrep() {
 function commanderCard(commander) {
     if (!commander?.image) return null;
     const flip = commander.imageBack ? el('button', { class: 'flip-btn', type: 'button', title: 'Show other face',
-        onclick: (e) => e.currentTarget.parentElement.classList.toggle('flipped') }, '⟲') : null;
-    const box = el('details', { class: 'side-cmd-card', open: localStorage.getItem('edh_hide_cmd_card') !== '1',
+        onclick: (e) => e.currentTarget.parentElement.classList.toggle('flipped') }, icon('refresh', 15)) : null;
+    const box = el('details', { class: 'side-cmd-card', open: localStorage.getItem('edh_hide_cmd_card') === '0',
         ontoggle: (e) => localStorage.setItem('edh_hide_cmd_card', e.currentTarget.open ? '0' : '1') },
     el('summary', {}, 'Your commander'),
     el('div', { class: 'cmd-card-wrap' },
@@ -1093,16 +1102,16 @@ function renderSidebar(flashNewest = false) {
     renderBoard();
     const s = S.server;
     const pool = currentPool();
-    side.dataset.count = String(pool.length);
+    side.dataset.count = `${pool.length}|${landMode(s)}`;
     const spells = pool.filter((c) => !isLand(c));
     const lands = pool.filter(isLand);
     const newest = pool.reduce((m, c) => (c.round > (m?.round ?? -1) ? c : m), null);
     const progress = spellProgress();
 
     side.replaceChildren(...[
-        commanderHeader(s.you.commander, s.you.theme ? el('span', { class: 'tag tag-gold cmd-theme' }, `🧭 ${s.you.theme.name}`) : null),
+        commanderHeader(s.you.commander, s.you.theme ? el('span', { class: 'tag tag-gold cmd-theme' }, icon('compass', 13), s.you.theme.name) : null),
         commanderCard(s.you.commander),
-        ...[s.roundKind === 'land' ? manaPanel(pool) : null, essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)].filter(Boolean),
+        ...(landMode(s) ? [manaPanel(pool), curvePanel(pool, progress)] : [essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)]).filter(Boolean),
         el('div', { class: 'side-list' }, groupByType(pool).map(([type, cards]) => el('section', { class: 'side-group' },
             el('h3', {}, `${type}`, el('span', { class: 'count' }, String(cards.length))),
             cards.map((c) => {
@@ -1201,7 +1210,7 @@ function mountBuild() {
                         el('div', { class: 'view-toggle build-view-toggle', role: 'group', 'aria-label': 'Sort cards by' },
                             el('button', { class: 'btn', type: 'button', 'data-view': 'curve', onclick: () => { localStorage.setItem(BUILD_VIEW_KEY, 'curve'); renderBuildGroups(); } }, 'By mana value'),
                             el('button', { class: 'btn', type: 'button', 'data-view': 'type', onclick: () => { localStorage.setItem(BUILD_VIEW_KEY, 'type'); renderBuildGroups(); } }, 'By type')),
-                        el('button', { class: 'btn', type: 'button', onclick: applySuggestedCuts, title: 'Cut the cards with the lowest EDHREC synergy and popularity' }, '✂ Suggest cuts'),
+                        el('button', { class: 'btn', type: 'button', onclick: applySuggestedCuts, title: 'Cut the cards with the lowest EDHREC synergy and popularity' }, icon('scissors', 15), 'Suggest cuts'),
                         el('button', { class: 'btn', type: 'button', onclick: () => { S.build.cut.clear(); changed(); } }, 'Keep all'))),
                 el('div', { id: 'build-groups' })),
             el('aside', { class: 'build-side', id: 'build-side' }))));
@@ -1251,7 +1260,7 @@ function tickBuildTimer() {
             node.classList.toggle('warn', left <= 15);
             node.classList.toggle('danger', left <= 5);
         }
-        document.title = `⏳ ${text} · Deck building · Arena Draft`;
+        document.title = `${text} · Deck building · Arena Draft`;
         if (left <= 0 && !$('.build-layout').classList.contains('locked')) {
             $('.build-layout').classList.add('locked');
             clearTimeout(S.saveTimer);
@@ -1300,7 +1309,7 @@ function renderBuildGroups() {
                     'aria-label': `${cut ? 'Restore' : 'Cut'} ${c.name}`,
                     onclick: () => { if (buildLocked()) return; if (S.build.cut.has(c.round)) S.build.cut.delete(c.round); else S.build.cut.add(c.round); changed(); },
                 }, el('img', { src: c.image, alt: c.name, loading: 'lazy', draggable: 'false' }),
-                cut ? el('span', { class: 'cut-tag' }, '✂ Cut') : null,
+                cut ? el('span', { class: 'cut-tag' }, icon('scissors', 12), 'Cut') : null,
                 c.autoPicked ? el('span', { class: 'auto-tag corner' }, 'auto') : null);
                 attachPreview(tile, c);
                 return tile;

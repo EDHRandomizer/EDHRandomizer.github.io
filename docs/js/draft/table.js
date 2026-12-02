@@ -3,6 +3,7 @@
 // a drawer with everything that player has drafted so far, sorted by mana value.
 import { draftApi } from './api.js';
 import { isLand, manaCurve } from './deckMath.js';
+import { icon } from './icons.js';
 import { $, attachPreview, colorPipsHtml, curveChart, el, hidePreview } from './ui.js';
 
 const TABLE_MS = 2500;
@@ -94,10 +95,10 @@ function drawerHead(info, data = null) {
     const p = data?.player || info || {};
     const cmd = p.commander || {};
     return el('header', { class: 'drawer-head', style: { backgroundImage: `linear-gradient(180deg, rgba(10,12,20,.2), rgba(10,12,20,.95)), url("${cmd.artCrop || ''}")` } },
-        el('button', { class: 'icon-btn drawer-close', type: 'button', 'aria-label': 'Close', onclick: closeDrawer }, '✕'),
+        el('button', { class: 'icon-btn drawer-close', type: 'button', 'aria-label': 'Close', onclick: closeDrawer }, icon('close', 16)),
         el('div', { class: 'eyebrow' }, p.name || 'Player'),
         el('div', { class: 'drawer-cmd' }, cmd.name || '', el('span', { class: 'ci', html: colorPipsHtml(cmd.colorIdentity, 15) })),
-        p.theme ? el('span', { class: 'tag tag-gold' }, `🧭 ${p.theme.name}`) : null);
+        p.theme ? el('span', { class: 'tag tag-gold' }, icon('compass', 13), p.theme.name) : null);
 }
 
 function renderDrawer(data) {

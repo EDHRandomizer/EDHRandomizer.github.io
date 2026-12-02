@@ -4,6 +4,7 @@ import { draftApi } from './api.js';
 import { sessionApi } from './sessionApi.js';
 import { $, colorPipsHtml, copyText, el, manaSymbolUrl, toast } from './ui.js';
 import { deckHistory, forgetDeck } from './history.js';
+import { icon, perkIcon } from './icons.js';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -103,7 +104,7 @@ function steps(active) {
     const names = ['Lobby', 'Perks', 'Commander', 'Draft', 'Build'];
     return el('ol', { class: 'flow-steps', 'aria-label': 'Game progress' }, names.map((n, i) =>
         el('li', { class: `${i === active ? 'active' : ''} ${i < active ? 'done' : ''}`, 'aria-current': i === active ? 'step' : null },
-            el('span', { class: 'step-num' }, i < active ? '✓' : String(i + 1)), n)));
+            el('span', { class: 'step-num' }, i < active ? icon('check', 13) : String(i + 1)), n)));
 }
 
 const nameValue = () => (localStorage.getItem(NAME_KEY) || '').slice(0, 20);
@@ -145,10 +146,10 @@ function renderHome(error = '') {
                     el('div', { class: 'join-row' }, codeInput, joinBtn))),
             last && seatFor(last) ? el('p', { class: 'home-resume' }, el('a', { href: gameLink(last) }, `Return to your last game (${last}) →`)) : null,
             el('ol', { class: 'home-how' },
-                howStep('🎲', 'Perks', 'Everyone rolls perks that bend the rules for them.'),
-                howStep('👑', 'Commander', 'Pick one of a few random commanders.'),
-                howStep('🃏', 'Draft', 'Take one of three cards every round, in sync with the table.'),
-                howStep('🛠', 'Build', 'Cut to size, add basics, share your deck.')),
+                howStep(icon('dice', 22), 'Perks', 'Everyone rolls perks that bend the rules for them.'),
+                howStep(icon('crown', 22), 'Commander', 'Pick one of a few random commanders.'),
+                howStep(icon('cards', 22), 'Draft', 'Take one of three cards every round, in sync with the table.'),
+                howStep(icon('wrench', 22), 'Build', 'Cut to size, add basics, share your deck.')),
             pastDecks())));
     (nameValue() ? createBtn : $('#home-name')).focus();
 }
@@ -169,7 +170,7 @@ function pastDecks() {
             el('strong', {}, d.commander.split(',')[0]),
             el('span', { class: 'muted small' }, `${when(d.at)} · ${d.code}`)),
         el('button', { class: 'past-forget', type: 'button', title: 'Remove from this list', 'aria-label': `Remove ${d.commander} from your past decks`,
-            onclick: (e) => { e.preventDefault(); forgetDeck(d.code); e.currentTarget.closest('.past-deck').remove(); } }, '✕')))));
+            onclick: (e) => { e.preventDefault(); forgetDeck(d.code); e.currentTarget.closest('.past-deck').remove(); } }, icon('close', 14))))));
     return section;
 }
 
@@ -394,7 +395,7 @@ function updateLobby() {
             p.id === s.hostId ? el('span', { class: 'tag tag-gold' }, 'Host') : null,
             mine ? el('span', { class: 'tag' }, 'You') : null,
             isHost() && !mine ? el('button', { class: 'icon-btn', type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`,
-                onclick: () => kick(p) }, '✕') : null);
+                onclick: () => kick(p) }, icon('close', 14)) : null);
     }));
     // Keep the name box intact while it's being edited.
     const focused = document.activeElement;
@@ -562,7 +563,7 @@ function perkCard(perk, i, { compact = false } = {}) {
     el('div', { class: 'perk-top' },
         el('span', { class: 'perk-rarity' }, rarity),
         el('span', { class: `perk-phase phase-${perk.perkPhase === 'drafting' ? 'draft' : 'cmd'}` }, PHASE_LABEL[perk.perkPhase] || 'Draft')),
-    el('div', { class: 'perk-icon', 'aria-hidden': 'true' }, perk.icon || '✨'),
+    el('div', { class: 'perk-icon', 'aria-hidden': 'true' }, perkIcon(perk, 30)),
     el('h3', { class: 'perk-name' }, perk.name),
     compact ? null : el('p', { class: 'perk-desc' }, perk.description || ''));
 }
@@ -570,7 +571,7 @@ function perkCard(perk, i, { compact = false } = {}) {
 export function perkChips(perks) {
     return el('div', { class: 'perk-chips' }, (perks || []).map((p) => el('span', {
         class: `perk-chip rarity-${(p.rarity || 'common').toLowerCase()}`, title: `${p.name}: ${p.description || ''}`, tabindex: '0',
-    }, el('span', { 'aria-hidden': 'true' }, p.icon || '✨'), p.name)));
+    }, perkIcon(p, 14), p.name)));
 }
 
 function mountPerks() {
@@ -666,7 +667,7 @@ function tickCommanderTimer() {
     const left = Math.max(0, deadline - Date.now() / 1000);
     const secs = Math.ceil(left);
     node.hidden = false;
-    node.textContent = left > 0 ? `⏳ ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} to choose` : 'Time\'s up: locking in…';
+    node.textContent = left > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} to choose` : 'Time\'s up: locking in…';
     node.classList.toggle('warn', left <= 20);
     node.classList.toggle('danger', left <= 5);
     // At zero, lock in whatever you selected (the server picks for you a few seconds later otherwise).
@@ -728,7 +729,7 @@ function renderColorPicker(stage, rule) {
         btn.textContent = rule.mode === 'exact' && !L.colors.size ? 'Roll colorless commanders' : 'Roll commanders';
     };
     stage.replaceChildren(el('div', { class: 'color-picker' },
-        el('div', { class: 'eyebrow' }, `${rule.perk.icon || '🎨'} ${rule.perk.name}`),
+        el('div', { class: 'eyebrow' }, perkIcon(rule.perk, 14), rule.perk.name),
         el('h2', {}, colorRuleText(rule)),
         el('div', { class: 'color-row' }, COLORS.map((c) => el('button', {
             class: 'color-toggle', type: 'button', 'data-color': c, 'aria-pressed': 'false', 'aria-label': COLOR_NAMES[c],
@@ -831,7 +832,7 @@ function renderCommanderTable() {
                 el('div', { class: 'table-text' },
                     el('strong', {}, playerLabel(p)),
                     el('span', { class: 'muted small' }, c ? c.name : (p.online === false ? 'Away' : ((p.perks || []).length && !p.hasSeenPerks ? 'Looking at perks…' : 'Choosing…')))),
-                p.commanderLocked ? el('span', { class: 'check' }, '✓') : el('span', { class: 'pulse-dot' }));
+                p.commanderLocked ? el('span', { class: 'check' }, icon('check', 14)) : el('span', { class: 'pulse-dot' }));
         })),
         isHost() && waiting.length && me().commanderLocked ? el('button', { class: 'btn btn-quiet btn-wide small', type: 'button', onclick: forceAdvance,
             title: 'Players who haven\'t chosen get a random commander' }, `Don't wait (random commander for ${waiting.map((p) => p.name).join(', ')})`) : null,

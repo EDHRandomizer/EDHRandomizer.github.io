@@ -1,5 +1,6 @@
 // Finished deck view: used at the end of a draft and on the public share page (deck.html).
 import { BASIC_FOR_COLOR, averageManaValue, deckListText, groupByType, isLand, manaCurve } from './deckMath.js';
+import { icon } from './icons.js';
 import { SHOW_PRICES, attachPreview, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js';
 
 const VIEW_KEY = 'edh_deck_view';   // 'curve' (default) or 'type'
@@ -19,16 +20,16 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
     const actions = el('div', { class: 'deck-actions' },
         el('button', { class: 'btn btn-gold', type: 'button', onclick: async () => {
             if (await copyText(listText)) toast('Deck list copied. Paste it into your TTS deck importer.', 'gold');
-        } }, '📋 Copy deck list'),
+        } }, icon('copy', 16), 'Copy deck list'),
         shareUrl ? el('button', { class: 'btn', type: 'button', onclick: async () => {
             if (await copyText(shareUrl)) toast('Share link copied');
-        } }, '🔗 Copy share link') : null,
+        } }, icon('link', 16), 'Copy share link') : null,
         el('button', { class: 'btn', type: 'button', onclick: () => {
             const blob = new Blob([listText + '\n'], { type: 'text/plain' });
             const a = el('a', { href: URL.createObjectURL(blob), download: `${deck.commander.name.split(',')[0].replace(/[^\w\s-]/g, '')} draft.txt` });
             document.body.append(a); a.click(); a.remove();
-        } }, '⬇ Download .txt'),
-        onEdit ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: onEdit }, '✎ Edit deck') : null);
+        } }, icon('download', 16), 'Download .txt'),
+        onEdit ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: onEdit }, icon('edit', 16), 'Edit deck') : null);
 
     const cmdImg = el('img', { class: 'deck-cmd-img', src: deck.commander.image, alt: deck.commander.name });
     attachPreview(cmdImg, deck.commander);
