@@ -294,8 +294,10 @@ function apply(session) {
     if (session.draftId) { show('launch', mountLaunch, updateLaunch); return; }
     const state = session.state;
     if (state === 'waiting' || state === 'rolling') show('lobby', mountLobby, updateLobby);
-    else if ((mine.perks || []).length && !mine.hasSeenPerks) show('perks', mountPerks, updatePerks);
+    // Everyone locked in (the commander timer may have locked in for you while you were still
+    // looking at your perks): go straight to the launch, which starts the draft.
     else if (state === 'complete' || state === 'drafting') show('launch', mountLaunch, updateLaunch);
+    else if ((mine.perks || []).length && !mine.hasSeenPerks && !mine.commanderLocked) show('perks', mountPerks, updatePerks);
     else show('commander', mountCommander, updateCommander);
     renderHostAway();
 }

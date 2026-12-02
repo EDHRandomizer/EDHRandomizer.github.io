@@ -265,6 +265,7 @@ def _auto_lock(session: Dict[str, Any]) -> None:
         player['commanderData'] = chosen
         player['commanderLocked'] = True
         player['autoLocked'] = True
+        player['hasSeenPerks'] = True     # they're past the perks screen now
     session['state'] = 'complete'
 
 

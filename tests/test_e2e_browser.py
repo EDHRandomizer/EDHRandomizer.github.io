@@ -256,3 +256,19 @@ def test_old_lobby_links_redirect_into_the_running_draft(api, browser):
     page.wait_for_function('window.__draft?.server?.you?.id !== undefined', timeout=10000)
     assert page.evaluate('window.__draft.server.you.id') == ids[1]
     page.context.close()
+
+
+def test_solo_player_idle_on_the_perks_screen_still_gets_drafting_when_the_timer_runs_out(api, browser):
+    """Leaving the perks reveal open until the commander timer ends must not freeze a solo game."""
+    from api import sessions as sessions_api
+    created = api.create('Solo', SETTINGS)
+    code, pid = created['sessionCode'], created['playerId']
+    api.call('/api/sessions/start', {'sessionCode': code, 'playerId': pid})
+    page = player_page(browser, api.base, code, pid)
+    page.wait_for_selector('#perks-continue', timeout=15000)      # the player never clicks it
+    s = sessions_api.get_session(code)
+    s['commanderDeadline'] = s['commanderDeadline'] - 10_000        # time ran out
+    sessions_api.save_session(s)
+    page.wait_for_url(re.compile(r'draft\.html\?draft='), timeout=20000)
+    page.wait_for_function('window.__draft?.server?.phase === "drafting"', timeout=15000)
+    page.context.close()
