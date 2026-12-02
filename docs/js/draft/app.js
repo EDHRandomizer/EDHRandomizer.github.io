@@ -214,7 +214,6 @@ function showError(title, message) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const ROLE_LABELS = Object.fromEntries(ESSENTIALS.map((e) => [e.key, e.label]));
 const spellProgress = () => Math.min(1, (S.server?.roundInfo?.spellIndex ?? S.server?.round ?? 0) / Math.max(1, S.server?.settings.spellRounds || 1));
 
 // ======================================================================
@@ -311,8 +310,7 @@ function manaPanel(pool) {
             const cls = row.status === 'good' ? 'ess-met' : row.status === 'caution' ? 'ess-behind' : 'ess-short';
             return el('div', { class: `ess-row mana-row ${cls}`, 'data-tip': tip, tabindex: '0', 'aria-label': tip },
                 el('span', { class: 'mana-sym', 'aria-hidden': 'true' }, symImg(row.color, 16)),
-                el('span', { class: 'ess-label' }, more > 0 ? `${more} more` : 'Covered',
-                    more > 0 ? el('span', { class: 'muted mana-basics' }, ' that also make another color') : null),
+                el('span', { class: 'ess-label' }, more > 0 ? `${more} more` : 'Covered'),
                 more > 0 ? el('span', { class: 'ess-count' }, el('strong', {}, fmtSources(got)), ` / ${target}`)
                     : el('span', { class: 'ess-count mana-ok' }, icon('check', 15)),
                 el('div', { class: 'ess-bar mana-bar', 'aria-hidden': 'true' },
@@ -1128,7 +1126,6 @@ function renderSidebar(flashNewest = false) {
             cards.map((c) => {
                 const row = el('div', { class: `side-row ${flashNewest && c === newest ? 'flash' : ''}` },
                     el('span', { class: 'row-name' }, c.name),
-                    ...(c.roles || []).filter((r) => r !== 'ramp' || !isLand(c)).slice(0, 2).map((r) => el('span', { class: `role-dot role-${r}`, title: ROLE_LABELS[r] || r })),
                     c.autoPicked ? el('span', { class: 'auto-tag', title: 'Picked automatically when time ran out' }, 'auto') : null,
                     c.bonus ? el('span', { class: 'auto-tag bonus-tag', title: 'Second card from a Double Pick' }, '×2') : null,
                     el('span', { class: 'row-cost', html: manaCostHtml(c.manaCost, 13) }));
