@@ -177,6 +177,7 @@ def test_two_sided_commanders_carry_their_back_face(monkeypatch):
 def test_list_rounds_weight_gold_cards_by_color_count():
     w = special_rounds.list_weight
     assert [w({'colorIdentity': list('WUBRG'[:n])}) for n in range(6)] == [1, 1, 2, 4, 8, 16]
+    assert [w({'colorIdentity': list('WUBRG'[:n])}, 1.5) for n in range(4)] == [1, 1, 3, 6]   # tech wildcards
     assert special_rounds.is_list_round({'special': 'scangtech'})
     assert not special_rounds.is_list_round({'special': 'expensive'})
 

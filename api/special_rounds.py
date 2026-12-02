@@ -202,18 +202,21 @@ def _at_least(cards: List[Dict[str, Any]], min_price: float, enough: int = 6) ->
     return sorted((c for c in cards if _price(c)), key=lambda c: -_price(c))[:max(enough, len(pricey))]
 
 
-def list_weight(card: Dict[str, Any]) -> float:
+def list_weight(card: Dict[str, Any], gold_bonus: float = 1.0) -> float:
     """Offer weight for a card from a fixed list (ScangTech, JpTech, Banned...): 2^(colors - 1), so 1 for
     colorless and mono, 2 for two colors, 4 for three, 8 for four, 16 for five.
 
     Why: a card with c colors is only legal in 2^(5-c) of the 32 color identities (a mono card in 16, a
     five-color card in 1). Weighting by the inverse of that gives every colored card on a list the same
     total chance to be seen across all decks, instead of mono cards crowding out the gold ones. Only cards
-    the deck can play are candidates in the first place."""
-    return float(2 ** max(0, len(card.get('colorIdentity') or []) - 1))
+    the deck can play are candidates in the first place. `gold_bonus` multiplies multicolor cards once more."""
+    n = len(card.get('colorIdentity') or [])
+    return float(2 ** max(0, n - 1)) * (gold_bonus if n >= 2 else 1.0)
 
 
-TECH_GUARANTEED = 3     # tech-list cards that are real synergy for this commander: up to this many always shown
+TECH_GUARANTEED = 2     # tech-list cards that are real synergy for this commander: up to this many always shown;
+                        # at least one slot is always a wildcard from the rest of the list
+TECH_GOLD_BONUS = 1.5   # wildcards in tech rounds lean a little further toward gold cards than other list rounds
 TECH_MIN_SYNERGY = 0.10 # EDHREC synergy a tech card needs on the commander's page to be guaranteed
 
 
