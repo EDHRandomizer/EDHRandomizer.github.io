@@ -584,34 +584,48 @@ function paintSelection() {
     renderFocus();
 }
 
-/** Phones: the tapped card, big enough to read, with a button to pick it. */
+/** Phones: the tapped card, big enough to read, with a button to pick it.
+ * The panel is always the same shape (card frame, badge row, button row), whether it shows a card-shaped
+ * placeholder, the selected card, or the card you just picked, so nothing below it jumps around. */
 function renderFocus() {
     const box = $('#offer-focus');
     if (!box) return;
     const s = S.server;
-    const picked = !!s?.picks?.[s.round];
-    if (!isPhone() || !s?.offers || picked || S.renderedRound !== s.round) { box.hidden = true; return; }
+    if (!isPhone() || !s?.offers || S.renderedRound !== s.round) { box.hidden = true; return; }
     box.hidden = false;
+    // Picked (or the pick is on its way to the server): show it as picked right away.
+    const pick = s.picks?.[s.round] || (S.pickingRound === s.round && S.selectedRound === s.round ? { index: S.selectedIndex } : null);
+    const frame = (...inner) => el('div', { class: 'focus-frame' }, ...inner);
+    const meta = (...badges) => el('div', { class: 'offer-meta focus-meta' }, ...badges);
+    const action = (...inner) => el('div', { class: 'focus-action' }, ...inner);
+    if (pick) {
+        // Picked: the card stays (dimmed) until the next round replaces it.
+        const card = s.offers[pick.index];
+        box.replaceChildren(
+            frame(card ? el('img', { class: 'focus-card done', src: card.image, alt: card.name }) : el('div', { class: 'focus-placeholder' })),
+            meta(),
+            action(el('span', { class: 'focus-picked' }, icon('check', 16), pick.auto ? 'Picked for you' : 'Picked')));
+        return;
+    }
     const card = S.selectedRound === s.round ? s.offers[S.selectedIndex] : null;
     if (!card) {
-        box.replaceChildren(el('p', { class: 'focus-hint muted' }, 'Tap a card to see it up close.'));
+        box.replaceChildren(frame(el('div', { class: 'focus-placeholder' }, el('span', {}, 'Tap a card to see it up close'))), meta(), action());
         return;
     }
     const blind = !!s.roundInfo?.special?.hidden;
     const chips = s.roundKind === 'land' || blind || !hintsOn() ? [] : offerChips(card, currentPool(), s.you.targets, spellProgress());
-    box.replaceChildren(...[
-        blind ? el('div', { class: 'focus-blind' }, (card.typeLine || card.type || '').split('—')[0].trim(), el('strong', {}, String(Math.floor(card.cmc || 0))), 'mana value')
+    box.replaceChildren(
+        frame(blind ? el('div', { class: 'focus-blind' }, (card.typeLine || card.type || '').split('—')[0].trim(), el('strong', {}, String(Math.floor(card.cmc || 0))), 'mana value')
             : el('img', { class: 'focus-card', src: card.image, alt: card.name }),
         card.imageBack && !blind ? el('button', { class: 'btn btn-quiet focus-flip', type: 'button', onclick: (e) => {
             const img = e.currentTarget.parentElement.querySelector('.focus-card');
             const showingBack = img.src === card.imageBack;
             img.src = showingBack ? card.image : card.imageBack;
             e.currentTarget.textContent = showingBack ? 'Show other face' : 'Show front';
-        } }, 'Show other face') : null,
-        chips.length ? el('div', { class: 'offer-meta' }, ...cardBadges(card, chips)) : null,
-        serverSelect() ? el('p', { class: 'muted small focus-note' }, 'Selected. It\'s picked when the timer ends.')
-            : el('button', { class: 'btn btn-gold btn-big btn-wide', type: 'button', onclick: lockIn }, blind ? 'Pick this card' : `Pick ${card.name.split(' // ')[0]}`),
-    ].filter(Boolean));
+        } }, 'Show other face') : null),
+        meta(...(chips.length ? cardBadges(card, chips) : [])),
+        action(serverSelect() ? el('p', { class: 'muted small focus-note' }, 'Selected. It\'s picked when the timer ends.')
+            : el('button', { class: 'btn btn-gold btn-big btn-wide', type: 'button', onclick: lockIn }, blind ? 'Pick this card' : `Pick ${card.name.split(' // ')[0]}`)));
 }
 
 function selectCard(index, round) {
@@ -837,7 +851,8 @@ function markPicked(index, auto, indexes = null) {
         o.classList.toggle('dismissed', !taken);
     });
     $('#offers')?.classList.remove('choosing-two');
-    $('#tip-banner')?.setAttribute('hidden', '');
+    $('#tip-banner')?.classList.add('spent');     // faded out but keeps its space, so the cards don't jump up
+    renderFocus();
     if (auto && !$('#offers').dataset.autoNotified) {
         $('#offers').dataset.autoNotified = '1';
         toast('Time ran out, so the most-played card was picked for you.', 'warn');
