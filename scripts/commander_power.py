@@ -92,7 +92,8 @@ def scryfall_info(names):
                    kind='scryfall', gap=0.12) or {}
         for c in res.get('data', []):
             text = c.get('oracle_text') or '\n'.join(f.get('oracle_text', '') for f in c.get('card_faces') or [])
-            info = {'rank': c.get('edhrec_rank'), 'gc': bool(c.get('game_changer')), 'mv': c.get('cmc', 0),
+            img = (c.get('image_uris') or ((c.get('card_faces') or [{}])[0].get('image_uris')) or {}).get('normal')
+            info = {'rank': c.get('edhrec_rank'), 'gc': bool(c.get('game_changer')), 'mv': c.get('cmc', 0), 'image': img,
                     'type': c.get('type_line', ''), 'name': c['name'], 'text': text}
             for n in {c['name'], c['name'].split(' // ')[0]}:
                 _card_info[n] = info
@@ -169,7 +170,7 @@ def raw_signals(name):
         'b2': counts.get(2, 0) / n if n else 0, 'b3plus': sum(c for b, c in counts.items() if b >= 3) / n if n else 0,
         'salt': card.get('salt') or 0,
         'engine': len(letters), 'cmd_roles': ''.join(sorted(letters)),
-        'cmd_mv': mv, 'printed_mv': cmd.get('mv'),
+        'cmd_mv': mv, 'printed_mv': cmd.get('mv'), 'image': cmd.get('image'),
         'synergy': statistics.mean(top_syn) if top_syn else 0,
         'card_rank': statistics.mean(ranked) if ranked else 4,
         'deck_mv': statistics.mean(c['mv'] for c in nonland) if nonland else 3,
@@ -200,14 +201,18 @@ def score(rows):
     return rows
 
 
-def commander_names(top):
+def commander_names(top, lo=None, hi=None):
+    """The `top` most popular creature/planeswalker commanders, or those ranked lo..hi this month."""
     names = []
     with open(os.path.join(ROOT, 'docs', 'data', 'top_commanders_month.csv'), encoding='utf-8') as f:
         for row in csv.DictReader(f):
-            if row.get('Rank', '').isdigit() and ' // ' not in row['Name'] and \
-                    any(t in row.get('Type', '') for t in ('Creature', 'Planeswalker')):
-                names.append(row['Name'])
-            if len(names) >= top:
+            if not (row.get('Rank', '').isdigit() and ' // ' not in row['Name'] and
+                    (not row.get('Type') or any(t in row['Type'] for t in ('Creature', 'Planeswalker')))):
+                continue
+            if lo is not None and not lo <= int(row['Rank']) <= hi:
+                continue
+            names.append(row['Name'])
+            if lo is None and len(names) >= top:
                 break
     return names
 
@@ -216,16 +221,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('names', nargs='*')
     ap.add_argument('--top', type=int, default=120)
+    ap.add_argument('--ranks', help='also score commanders ranked e.g. 400-500, on the same scale as the top ones')
     ap.add_argument('--show', type=int, default=25)
     ap.add_argument('--csv', default=os.path.join(CACHE, 'scores.csv'))
     ap.add_argument('--json', default=os.path.join(CACHE, 'scores.json'))
     args = ap.parse_args()
     names = args.names or commander_names(args.top)
+    extra = set()
+    if args.ranks:
+        lo, hi = (int(x) for x in args.ranks.split('-'))
+        extra = {n for n in commander_names(0, lo, hi) if n not in names}
+        names = names + sorted(extra)
     rows = []
     for i, n in enumerate(names, 1):
         print(f'[{i}/{len(names)}] {n}', file=sys.stderr)
         r = raw_signals(n)
         if r and r['bracket_n']:
+            r['group'] = 'ranks' if n in extra else 'top'
             rows.append(r)
     rows = score(rows)
     cols = ['power', 'name', 'decks', 'bracket', 'b3plus', 'salt', 'cmd_roles', 'cmd_mv', 'synergy',
