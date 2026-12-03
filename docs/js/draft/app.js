@@ -1819,7 +1819,7 @@ async function finishDeck() {
     if (n.diff > 0 && !confirm(`Finish with ${n.total} cards instead of ${deckSize}?\n\n`
         + `${deckSize} cards is optimal: a smaller deck draws your best cards more often, so cutting is strongly encouraged. `
         + 'A bigger deck mostly makes sense for self-mill decks that could mill themselves out.\n\n'
-        + `Your land count is scaled up for the bigger deck (recommended: ${n.rec.lands}, you have ${n.landsTotal}).`)) return;
+        + `A deck this big wants about ${n.rec.landsIfKeptAll} lands (you have ${n.landsTotal}).`)) return;
     const btn = $('.finish-row .btn-gold');
     btn.disabled = true;
     btn.textContent = 'Saving…';

@@ -120,16 +120,17 @@ export const LANDS_AT_100 = 39;
 export const isConspiracy = (card) => /Conspiracy/.test(card?.typeLine || '');
 
 /**
- * Lands for a deck: 24 at 60 cards, 39 at 100, scaled to the target size. If you keep more spells than a
- * deck of that size has room for (finishing bigger, e.g. for self-mill), the lands grow with them.
+ * Lands for a deck: 24 at 60 cards, 39 at 100, scaled to the target size. The builder assumes you cut down to
+ * that size, so a big drafted pile doesn't raise it. `landsIfKeptAll` is the count for keeping every spell
+ * (finishing bigger, e.g. for self-mill): the lands grow with the deck.
  */
 export function recommendedLandCount(spells, deckSize) {
     const avg = averageManaValue(spells);
     const ramp = spells.filter(isRamp).length;
     const base = Math.floor(LANDS_AT_60 + ((deckSize - 60) * (LANDS_AT_100 - LANDS_AT_60)) / 40 + 0.5);   // 24 at 60, 39 at 100
     const slots = deckSize - 1 - base;
-    const lands = spells.length > slots ? Math.round((spells.length * base) / slots) : base;
-    return { lands, avgManaValue: avg, rampCount: ramp };
+    const landsIfKeptAll = spells.length > slots ? Math.round((spells.length * base) / slots) : base;
+    return { lands: base, landsIfKeptAll, avgManaValue: avg, rampCount: ramp };
 }
 
 /** Split `count` into integers proportional to `weights` (largest remainder). */

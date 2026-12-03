@@ -46,6 +46,13 @@ test('land recommendation is 39 per 100 cards, scaled to the deck size', () => {
     assert.equal(recommendedLandCount(ramp, 60).rampCount, 1);
 });
 
+test('a big drafted pile does not raise the land count: you cut down to the deck size', () => {
+    const pile = Array.from({ length: 39 }, (_, i) => spell(`Spell ${i}`, 3, '{2}{G}'));
+    const rec = recommendedLandCount(pile, 60);
+    assert.equal(rec.lands, 24);                 // was 27: lands scaled up as if every spell were kept
+    assert.equal(rec.landsIfKeptAll, 27);        // only for finishing over size
+});
+
 test('basics follow pips and account for nonbasic sources', () => {
     const commander = { name: 'Cmd', colorIdentity: ['W', 'U'], manaCost: '{W}{U}' };
     const spells = [
