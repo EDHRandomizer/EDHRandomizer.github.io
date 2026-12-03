@@ -1622,3 +1622,33 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .offer .blessing-note { display: none; }       /* phones: the note shows in the close-up instead */
     .blessing-ribbon { font-size: .58rem; padding: .1rem .4rem; top: -10px; }
 }
+
+/* ---------- commander backdrop: the commander's art, blurred and dark, behind the page ---------- */
+#cmd-backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity 1.2s ease; }
+#cmd-backdrop.on { opacity: 1; }
+#cmd-backdrop::before {
+    content: ''; position: absolute; inset: -60px; background: var(--cmd-art) center 30% / cover no-repeat;
+    filter: blur(30px) saturate(1.35) brightness(.72); opacity: .85;
+}
+#cmd-backdrop::after {     /* fade to the page colour toward the edges and bottom, so panels stay readable */
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(130% 95% at 50% 10%, rgba(10,11,13,.05) 0%, rgba(10,11,13,.45) 55%, rgba(10,11,13,.92) 100%);
+}
+
+/* ---------- pick feedback: the picked card lands on its curve bar / deck column, which bumps with a +1 ---------- */
+.curve-col, .deck-col { position: relative; }
+.curve-col.landing .curve-bar { animation: barLand .7s cubic-bezier(.2,.9,.3,1.4); }
+.curve-col.landing .curve-count { animation: bump .55s cubic-bezier(.2,.9,.3,1.5); display: inline-block; }
+@keyframes barLand {
+    0% { transform: scaleY(1); filter: brightness(1); box-shadow: none; }
+    35% { transform: scaleY(1.18); filter: brightness(1.6); box-shadow: 0 0 14px rgba(240,199,90,.75); }
+    100% { transform: scaleY(1); filter: brightness(1); box-shadow: none; }
+}
+.curve-bar { transform-origin: bottom; }
+.plus-one {
+    position: absolute; left: 50%; top: -4px; transform: translateX(-50%); z-index: 4; pointer-events: none;
+    font-size: .72rem; font-weight: 800; color: var(--gold-2); text-shadow: 0 1px 6px rgba(0,0,0,.8);
+    animation: plusOne .9s ease-out forwards;
+}
+@keyframes plusOne { 0% { opacity: 0; transform: translate(-50%, 6px) scale(.7); } 25% { opacity: 1; transform: translate(-50%, -4px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -22px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .plus-one { animation-duration: 1.2s; } .curve-col.landing .curve-bar { animation: none; filter: brightness(1.5); } }

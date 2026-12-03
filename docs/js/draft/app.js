@@ -3,7 +3,7 @@
 // building -> finished deck. Solo is a game with one player: the same code path throughout.
 import { draftApi } from './api.js';
 import {
-    BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, groupByType, isConspiracy, isLand, manaCurve,
+    BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, groupByType, isConspiracy, isLand, manaCurve, onCurve,
     recommendBasics, recommendedLandCount, typeCounts,
 } from './deckMath.js';
 import { planCuts } from './cutAdvisor.js';
@@ -211,6 +211,7 @@ function currentPool() {
 function showError(title, message) {
     clearTimeout(S.pollTimer);
     S.view = 'error';
+    setBackdrop(null);
     app.replaceChildren(el('div', { class: 'center-screen' },
         el('h1', {}, title), el('p', { class: 'muted' }, message),
         el('div', { class: 'row-gap' },
@@ -508,6 +509,7 @@ function mountDraft() {
     S.view = 'draft';
     S.renderedRound = -1;
     const s = S.server;
+    setBackdrop(s.you?.commander);
     app.replaceChildren(el('div', { class: `draft-layout ${draftLayout() === 'deck' ? 'layout-deck' : ''}` },
         el('header', { class: 'topbar' },
             el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
@@ -933,31 +935,85 @@ function markPicked(index, auto, indexes = null) {
 }
 
 /** The picked card(s) fly into the deck (sidebar on desktop, the bottom of the screen on phones). */
+/** Where a picked card lands: its mana value's curve bar (or deck column in deck view); lands go to the list. */
+function landingSpot(card) {
+    if (draftLayout() === 'deck' && !isPhone()) {
+        const key = isLand(card) ? 'Lands' : `${Math.min(7, Math.floor(card.cmc || 0)) === 7 ? '7+' : Math.floor(card.cmc || 0)} mana`;
+        const find = () => [...document.querySelectorAll('#deck-board .deck-col')].find((col) => col.querySelector('h3')?.firstChild?.textContent === key)
+            || $('#deck-board');
+        return find;
+    }
+    if (card && onCurve(card)) {
+        const bucket = Math.min(7, Math.floor(card.cmc || 0));
+        return () => $$('#sidebar .curve-panel .curve-col')[bucket] || null;
+    }
+    return () => $('#sidebar .side-list') || $('#sidebar');
+}
+
+const onScreen = (r) => r && r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+
+/** The landing spot bumps with a "+1" as the card arrives. */
+function landPulse(node) {
+    if (!node) return;
+    node.classList.remove('absorb', 'landing');
+    void node.offsetWidth;
+    node.classList.add(node.classList.contains('curve-col') ? 'landing' : 'absorb');
+    if (node.classList.contains('curve-col') || node.classList.contains('deck-col')) {
+        const plus = el('span', { class: 'plus-one', 'aria-hidden': 'true' }, '+1');
+        node.append(plus);
+        setTimeout(() => plus.remove(), 900);
+    }
+}
+
 function flyToDeck(indexes) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const target = (isPhone() ? null : ($('#sidebar .side-list') || $('#sidebar'))) || null;
-    const to = target ? target.getBoundingClientRect() : { left: innerWidth / 2 - 40, top: innerHeight + 40, width: 80, height: 10 };
     const offers = [...document.querySelectorAll('#offers .offer')];
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     indexes.forEach((i, n) => {
+        const card = S.server?.offers?.[i];
+        const spot = landingSpot(card);
         const img = offers[i]?.querySelector('.face.front');
-        if (!img) return;
+        const target = spot();
+        const rect = target?.getBoundingClientRect();
+        if (reduced || !img) { setTimeout(() => landPulse(spot()), 400); return; }
+        // Off screen (phones: the curve is below the cards): drop toward the bottom edge instead.
+        const to = onScreen(rect) ? rect : { left: innerWidth / 2 - 40, top: innerHeight + 40, width: 80, height: 10 };
         const from = img.getBoundingClientRect();
         const ghost = el('img', { class: 'fly-ghost', src: img.src, alt: '' });
         Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px` });
         document.body.append(ghost);
         const dx = to.left + to.width / 2 - (from.left + from.width / 2);
         const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+        const end = Math.max(0.08, Math.min(0.35, (to.width * 1.6) / from.width));
         ghost.animate([
             { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 },
             { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 60}px) scale(.7) rotate(-6deg)`, opacity: 1, offset: 0.45 },
-            { transform: `translate(${dx}px, ${dy}px) scale(.12) rotate(8deg)`, opacity: 0.2 },
+            { transform: `translate(${dx}px, ${dy}px) scale(${end}) rotate(8deg)`, opacity: 0.25 },
         ], { duration: 650, delay: 180 + n * 90, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' }).onfinish = () => {
             ghost.remove();
-            target?.classList.remove('absorb');
-            void target?.offsetWidth;
-            target?.classList.add('absorb');
+            if (onScreen(rect)) landPulse(spot());        // (the sidebar re-rendered meanwhile: find the spot again)
         };
     });
+}
+
+/** The commander's art, blurred and darkened, behind the page (draft, build and finished-deck screens). */
+function setBackdrop(commander) {
+    let node = document.getElementById('cmd-backdrop');
+    const url = commander?.artCrop || '';
+    if (!url) { node?.classList.remove('on'); return; }
+    if (!node) {
+        node = el('div', { id: 'cmd-backdrop', 'aria-hidden': 'true' });
+        document.body.prepend(node);
+    }
+    if (node.dataset.url === url) return;
+    node.dataset.url = url;
+    node.classList.remove('on');
+    const img = new Image();
+    img.onload = () => {
+        if (node.dataset.url !== url) return;
+        node.style.setProperty('--cmd-art', `url("${url}")`);
+        node.classList.add('on');
+    };
+    img.src = url;
 }
 
 /** A small burst of confetti from a point (or the middle of the screen). */
@@ -1104,6 +1160,7 @@ function tickTimer() {
 function mountPrep() {
     S.view = 'prep';
     hidePreview();
+    setBackdrop(S.server?.you?.commander);
     document.title = 'Choose an archetype · Arena Draft';
     app.replaceChildren(el('div', { class: 'prep-layout' },
         el('header', { class: 'topbar' },
@@ -1312,6 +1369,7 @@ const buildLocked = () => {
 
 function mountBuild() {
     S.view = 'build';
+    setBackdrop(S.server?.you?.commander);
     closeDrawer();
     document.title = 'Deck building · Arena Draft';
     hidePreview();
@@ -1677,6 +1735,7 @@ async function finishDeck() {
 // ======================================================================
 function mountDone() {
     S.view = 'done';
+    setBackdrop(S.server?.you?.commander);
     closeDrawer();
     hidePreview();
     const s = S.server;
