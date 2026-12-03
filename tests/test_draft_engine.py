@@ -510,7 +510,7 @@ def test_essential_counts_ignore_lands():
 def test_essentials_are_the_agreed_four():
     t = compute_targets(60, None)['essentials']
     assert list(t) == ['ramp', 'advantage', 'removal', 'wipe']
-    assert [v['label'] for v in t.values()] == ['Early ramp', 'Card advantage', 'Removal', 'Board wipes']
+    assert [v['label'] for v in t.values()] == ['Early Ramp', 'Card advantage', 'Removal', 'Board wipes']
     assert roles_for('Not A Real Card Name') == []
 
 

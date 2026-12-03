@@ -59,10 +59,12 @@ export function averageManaValue(cards) {
 
 const RAMP_TEXT = /search your library for (?:a|an|up to \w+|two) (?:basic )?(?:land|forest|plains|island|swamp|mountain)|put (?:a|up to \w+) land cards? .*onto the battlefield/i;
 
-/** Cheap mana rocks, mana dorks and land-fetching ramp. */
+/** Early Ramp: cheap mana rocks, mana dorks and land-fetching ramp. */
 export function isRamp(card) {
-    if (isLand(card) || (card.cmc || 0) > 3) return false;
-    if ((card.roles || []).includes('ramp')) return true;   // Scryfall oracle tag (server-provided)
+    if (isLand(card)) return false;
+    // Server role: already 3 mana or less (4 for a high-curve commander).
+    if ((card.roles || []).includes('ramp')) return true;
+    if ((card.cmc || 0) > 3) return false;
     if ((card.producedMana || []).length) return true;
     return RAMP_TEXT.test(card.oracleText || '');
 }

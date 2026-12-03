@@ -1,14 +1,14 @@
 // Deck essentials + pick tips. Pure logic (no DOM), unit-tested with `node --test`.
 //
-// Essentials are the "vegetables" every Commander deck needs (agreed list): early ramp, card
+// Essentials are the "vegetables" every Commander deck needs (agreed list): Early Ramp, card
 // advantage and removal. Board wipes are tracked but hidden: they're never "needed", we only
 // warn when a deck has too many. Counterspells don't count toward anything.
 // Roles come from the server (Scryfall oracle tags + rules in api/card_roles.py); targets
 // come from EDHREC's average deck for the commander at the chosen bracket, scaled to deck size.
 
 export const ESSENTIALS = [
-    { key: 'ramp', label: 'Early ramp', roles: ['ramp'],
-        blurb: 'Lasting extra mana that costs 3 or less, so it lands before your big turns: mana rocks, mana creatures and spells that put lands onto the battlefield. 4+ mana ramp, one-shot rituals and one-time Treasures don\'t count.' },
+    { key: 'ramp', label: 'Early Ramp', roles: ['ramp'],
+        blurb: 'Lasting extra mana that costs 3 or less (4 or less if your commander\'s decks run a high curve), so it lands before your big turns: mana rocks, mana creatures and spells that put lands onto the battlefield. Later ramp, one-shot rituals and one-time Treasures don\'t count.' },
     { key: 'advantage', label: 'Card advantage', roles: ['advantage'],
         blurb: 'Cards that leave you with more cards: real draw, impulse draw, wheels and returning cards to hand. Cantrips and loot effects only replace themselves, so they don\'t count.' },
     { key: 'removal', label: 'Removal', roles: ['removal'],
@@ -238,7 +238,7 @@ export function offerChips(card, pool, targets, progress) {
         const ideal = new Set(targets.idealRampCmc || []);
         if (essentialsOf(card).includes('ramp') && ideal.has(Math.floor(card.cmc || 0))) {
             chips.push({ key: 'curve', label: 'Curves into commander', status: 'good', tone: 'good',
-                tip: 'Early ramp at this cost lets you cast your commander a turn early.' });
+                tip: 'Early Ramp at this cost lets you cast your commander a turn early.' });
         }
         if (progress >= 0.2 && onCurve(card)) {
             const cs = curveStatus(pool, targets, progress);

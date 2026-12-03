@@ -1719,7 +1719,7 @@ function renderBuildSide() {
                 el('div', {}, el('div', { class: 'big' }, String(n.landsTotal)), el('div', { class: 'muted small' }, 'total lands')),
                 el('div', { class: 'land-rec' },
                     el('div', {}, 'Recommended: ', el('strong', {}, String(n.rec.lands))),
-                    el('div', { class: 'muted small' }, `Avg mana value ${n.rec.avgManaValue.toFixed(2)} · ${n.rec.rampCount} early ramp`)),
+                    el('div', { class: 'muted small' }, `Avg mana value ${n.rec.avgManaValue.toFixed(2)} · ${n.rec.rampCount} Early Ramp`)),
                 stepper(n.landsTotal, (v) => setLandTarget(v), 'Total lands', Math.max(n.keptLands.length, 0))),
             towerCard() ? el('label', { class: 'tower-row', title: 'Command Tower taps for any color in your commander\'s identity. It counts as one of your lands.' },
                 el('input', { type: 'checkbox', checked: !!S.build.tower, onchange: (e) => toggleTower(e.target.checked) }),

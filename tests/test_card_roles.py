@@ -41,8 +41,8 @@ EXPECTED = {
     'Elvish Mystic': ['ramp'], 'Birds of Paradise': ['ramp'], 'Rampant Growth': ['ramp'], 'Cultivate': ['ramp'],
     "Kodama's Reach": ['ramp'], 'Three Visits': ['ramp'], "Nature's Lore": ['ramp'],
     'Burgeoning': ['ramp'], 'Exploration': ['ramp'], "Wayfarer's Bauble": ['ramp'],
-    # Early ramp only: 4+ mana ramp comes too late to count
-    'Smothering Tithe': [], 'Thran Dynamo': [], 'Explosive Vegetation': [], 'Gilded Lotus': [],
+    # Early Ramp: 4-mana ramp only counts for high-curve commanders (ramp4), 5+ never
+    'Smothering Tithe': ['ramp4'], 'Thran Dynamo': ['ramp4'], 'Explosive Vegetation': ['ramp4'], 'Gilded Lotus': [],
     # Treasure: recurring makers are ramp, one-time 1-2 Treasures are not
     'Captain Lannery Storm': ['ramp'], 'Black Market Tycoon': ['ramp'], 'Goldspan Dragon': [],     # (5 mana: not early)
     'Brazen Freebooter': [], 'Corsair Captain': [], 'Common Crook': [],
@@ -163,8 +163,8 @@ def test_putting_lands_from_the_library_onto_the_battlefield_is_ramp_not_card_ad
     voyager = ('When U.S.S. Voyager enters, reveal cards from the top of your library until you reveal two land cards. '
                'Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.')
     assert classify_roles({'card-advantage', 'ramp'}, voyager, 'Legendary Artifact — Spacecraft', 'U.S.S. Voyager, Lone Wanderer', 3) == ['ramp']
-    # At its real 5 mana it's too slow for early ramp, and still not card advantage.
-    assert roles_for('U.S.S. Voyager, Lone Wanderer') == []
+    # At its real 4 mana it's Early Ramp only for high-curve commanders, and still not card advantage.
+    assert roles_for('U.S.S. Voyager, Lone Wanderer') == ['ramp4']
     # Creatures put onto the battlefield from the library are still free cards.
     magnetism = ('Reveal the top five cards of your library. An opponent chooses a creature card from among them. '
                  'Put that card onto the battlefield and the rest into your graveyard.')
@@ -174,7 +174,29 @@ def test_putting_lands_from_the_library_onto_the_battlefield_is_ramp_not_card_ad
 def test_ramp_is_early_ramp_three_mana_or_less():
     rock = '{T}: Add {C}{C}.'
     assert classify_roles({'ramp'}, rock, 'Artifact', 'Rock', 3) == ['ramp']
-    assert classify_roles({'ramp'}, rock, 'Artifact', 'Rock', 4) == []
+    assert classify_roles({'ramp'}, rock, 'Artifact', 'Rock', 4) == ['ramp4']     # Early Ramp for high curves only
     fetch = 'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'
     assert classify_roles({'ramp'}, fetch, 'Sorcery', 'Fetch', 2) == ['ramp']
     assert classify_roles({'ramp'}, fetch, 'Sorcery', 'Fetch', 5) == []
+    assert roles_for('Smothering Tithe') == ['ramp4']
+
+
+def _avg_deck(cmc, n_ramp4=12):
+    card = lambda name, c, roles=(): {'name': name, 'type': 'Creature', 'cmc': c, 'manaCost': '{%d}' % c, 'roles': list(roles)}
+    return [card(f'r{i}', 4, ['ramp4']) for i in range(n_ramp4)] + [card(f's{i}', cmc) for i in range(62 - n_ramp4)]
+
+
+def test_high_curve_commanders_count_four_mana_ramp_as_early_ramp():
+    from api.card_roles import compute_targets, promote_late_ramp
+    high = compute_targets(100, _avg_deck(5), 99)          # average mana value ~4.8
+    low = compute_targets(100, _avg_deck(2), 99)
+    assert high['rampMaxCmc'] == 4 and low['rampMaxCmc'] == 3
+    assert high['essentials']['ramp']['commanderPer99'] == 12
+    assert low['essentials']['ramp']['commanderPer99'] == 0
+    assert compute_targets(100, None)['rampMaxCmc'] == 3     # generic curve is ~3.1
+
+    cards = [{'name': 'Tithe', 'roles': ['ramp4']}, {'name': 'Rock', 'roles': ['ramp']}]
+    promote_late_ramp(cards, 3)
+    assert cards[0]['roles'] == ['ramp4']
+    promote_late_ramp(cards, 4)
+    assert [c['roles'] for c in cards] == [['ramp'], ['ramp']]

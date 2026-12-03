@@ -2,7 +2,8 @@
 Card roles and deck "essentials" targets.
 
 The four essentials (agreed list):
-  ramp      - "Early ramp": lasting mana costing 3 or less (it has to come down before your big turns): rocks, dorks, lands put onto the battlefield, extra land
+  ramp      - "Early Ramp": lasting mana costing 3 or less (it has to come down before your big turns), or 4 or
+              less for commanders whose decks run a high curve (role "ramp4" until then): rocks, dorks, lands put onto the battlefield, extra land
               drops, cost reducers (tribal/type ones too), mana doublers, land auras, sac-for-mana altars,
               triggered or attack-based Treasure, lands that tap for extra. Not one-shot mana (rituals,
               Lotus Petal, 1-2 Treasures once), not lands put into your hand, not land theft, not ramping
@@ -25,7 +26,7 @@ Roles are derived from Scryfall oracle tags (community "Tagger" data) plus a few
 rules for known blind spots; see classify_roles(). The data file api/data/card_roles.json is
 built by scripts/build_card_roles.py and refreshed weekly by GitHub Actions.
 
-Targets per 99 non-commander cards follow the common Commander template (~8 early ramp,
+Targets per 99 non-commander cards follow the common Commander template (~8 Early Ramp,
 ~10 card advantage, ~10 removal, ~3 wipes). When EDHREC's average deck for the commander is
 available its own counts are used instead (clamped), then scaled to the draft's deck size.
 """
@@ -38,12 +39,14 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'card_roles.json')
 _ROLES: Optional[Dict[str, str]] = None
 
-LETTER_TO_ROLE = {'R': 'ramp', 'A': 'advantage', 'X': 'removal', 'W': 'wipe'}
+LETTER_TO_ROLE = {'R': 'ramp', '4': 'ramp4', 'A': 'advantage', 'X': 'removal', 'W': 'wipe'}
 ROLE_TO_LETTER = {v: k for k, v in LETTER_TO_ROLE.items()}
 
 # Essentials shown to players: key -> (label, generic count per 99 cards)
 CARD_ADVANTAGE_BONUS = 1      # most players run too little draw: every deck's target gets +1
-RAMP_MAX_CMC = 3              # "Early ramp": 4+ mana rocks and Explosive Vegetation come too late to get ahead
+RAMP_MAX_CMC = 3              # "Early Ramp": 4+ mana rocks and Explosive Vegetation come too late to get ahead...
+HIGH_CURVE_RAMP_MAX_CMC = 4   # ...unless the commander's deck is top-heavy: then 4-mana ramp ("ramp4") still gets ahead
+HIGH_CURVE_MV = 3.6           # average deck's average mana value (nonland, no X spells) that counts as a high curve
 REMOVAL_MAX_CMC = 6
 # Cards the rules get wrong, by name: the roles they really have ('' = none).
 OVERRIDES = {
@@ -51,7 +54,7 @@ OVERRIDES = {
 }
 
 ESSENTIALS = {
-    'ramp': ('Early ramp', 8.0),        # ~80% of a typical deck's ~10 ramp costs 3 or less
+    'ramp': ('Early Ramp', 8.0),        # ~80% of a typical deck's ~10 ramp costs 3 or less
     'advantage': ('Card advantage', 10.0),
     'removal': ('Removal', 10.0),
     'wipe': ('Board wipes', 3.0),
@@ -235,8 +238,11 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: 
     cost = cmc if cmc is not None else 0
 
     # Ramp judged on the front face: a back face that's a land (Matzalantli, Ojer gods) is too hard to reach.
-    if lasting_ramp(tags, front, type_line) and (is_land or cost <= RAMP_MAX_CMC):
-        roles.append('ramp')
+    if lasting_ramp(tags, front, type_line):
+        if is_land or cost <= RAMP_MAX_CMC:
+            roles.append('ramp')
+        elif cost <= HIGH_CURVE_RAMP_MAX_CMC:
+            roles.append('ramp4')          # Early Ramp only for high-curve commanders (see promote_late_ramp)
 
     # Card advantage: net cards gained. Counterspells never count, even ones that draw (Arcane Denial).
     gains = set() if _COUNTERSPELL.search(text) else tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel'}
@@ -293,15 +299,33 @@ def roles_for(name: str) -> List[str]:
     return [LETTER_TO_ROLE[ch] for ch in letters if ch in LETTER_TO_ROLE]
 
 
-def essential_counts(cards: Iterable[Dict[str, Any]]) -> Dict[str, int]:
+def essential_counts(cards: Iterable[Dict[str, Any]], ramp_max_cmc: int = RAMP_MAX_CMC) -> Dict[str, int]:
     counts = {k: 0 for k in ESSENTIALS}
     for c in cards:
         if c.get('type') == 'Land':
             continue   # mana-producing lands are tagged "ramp" but aren't ramp pieces
-        for role in set(c.get('roles') or []):
+        roles = set(c.get('roles') or [])
+        if ramp_max_cmc >= HIGH_CURVE_RAMP_MAX_CMC and 'ramp4' in roles:
+            roles.add('ramp')
+        for role in roles:
             if role in counts:
                 counts[role] += 1
     return counts
+
+
+def ramp_max_cmc_for(average_mana_value: Optional[float]) -> int:
+    """Highest mana value that counts as Early Ramp for a deck with this average curve."""
+    return HIGH_CURVE_RAMP_MAX_CMC if (average_mana_value or 0) >= HIGH_CURVE_MV else RAMP_MAX_CMC
+
+
+def promote_late_ramp(cards: Iterable[Dict[str, Any]], ramp_max_cmc: int) -> None:
+    """For a high-curve commander, its 4-mana ramp is Early Ramp: "ramp4" becomes "ramp" on these cards."""
+    if ramp_max_cmc < HIGH_CURVE_RAMP_MAX_CMC:
+        return
+    for c in cards:
+        roles = c.get('roles') or []
+        if 'ramp4' in roles:
+            c['roles'] = ['ramp' if r == 'ramp4' else r for r in roles]
 
 
 def is_x_spell(card: Dict[str, Any]) -> bool:
@@ -327,8 +351,19 @@ def compute_targets(deck_size: int, average_deck: Optional[List[Dict[str, Any]]]
     """
     scale = (deck_size - 1) / 99.0
     avg_cards = [c for c in (average_deck or []) if c]
-    avg_counts = essential_counts(avg_cards) if len(avg_cards) >= 30 else None
+    has_avg = len(avg_cards) >= 30
     avg_norm = 99.0 / max(average_deck_size or len(avg_cards), 1)
+
+    if has_avg:
+        curve99 = [n * avg_norm for n in curve_buckets(avg_cards)]
+        curve_source = 'commander'
+    else:
+        curve99 = list(GENERIC_CURVE_99)
+        curve_source = 'generic'
+    spells = sum(curve99) or 1
+    avg_mv = sum(i * n for i, n in enumerate(curve99)) / spells
+    ramp_max = ramp_max_cmc_for(avg_mv)
+    avg_counts = essential_counts(avg_cards, ramp_max) if has_avg else None
 
     essentials = {}
     for key, (label, generic) in ESSENTIALS.items():
@@ -348,19 +383,12 @@ def compute_targets(deck_size: int, average_deck: Optional[List[Dict[str, Any]]]
             'source': source,
         }
 
-    if avg_counts is not None:
-        curve99 = [n * avg_norm for n in curve_buckets(avg_cards)]
-        curve_source = 'commander'
-    else:
-        curve99 = list(GENERIC_CURVE_99)
-        curve_source = 'generic'
     curve = [round(n * scale, 1) for n in curve99]
-    spells = sum(curve99) or 1
-    avg_mv = sum(i * n for i, n in enumerate(curve99)) / spells
     return {
         'essentials': essentials,
         'curve': curve,
         'curveSource': curve_source,
         'averageManaValue': round(avg_mv, 2),
+        'rampMaxCmc': ramp_max,
         'deckSize': deck_size,
     }

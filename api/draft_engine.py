@@ -48,7 +48,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from api import commander_power, recent_sets, special_rounds
 from api.commanders import NOT_FOR_DRAFT
-from api.card_roles import ESSENTIALS, compute_targets, essential_counts, roles_for
+from api.card_roles import ESSENTIALS, compute_targets, essential_counts, promote_late_ramp, roles_for
 
 DRAFT_TTL = 48 * 60 * 60          # draft data lives 48h
 DECK_TTL = 90 * 24 * 60 * 60      # shared decks live 90 days
@@ -857,6 +857,7 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     targets['idealRampCmc'] = ideal_ramp_cmcs(commander.get('cmc') or 0)
     targets['recommendedLands'] = recommended_lands([], settings['deckSize'])
     targets['typeWeights'] = weights
+    promote_late_ramp(spells, targets['rampMaxCmc'])       # high-curve commander: its 4-mana ramp is Early Ramp
 
     rng.shuffle(spells)
     rng.shuffle(lands)
@@ -921,6 +922,7 @@ def build_theme_pool(source: CardSource, commander_slug: str, archetype: Dict[st
         targets = dict(base_targets or {})
         targets.update(compute_targets(settings['deckSize'], avg_cards, average_deck_size=len(avg.get('cards', [])) or None))
         targets['archetype'] = archetype.get('name')
+    promote_late_ramp(spells, (targets or base_targets or {}).get('rampMaxCmc', 3))
     return {'slug': theme, 'name': archetype.get('name', theme), 'count': archetype.get('count'),
             'spells': spells, 'targets': targets, 'typeWeights': avg.get('typeWeights')}
 
