@@ -22,11 +22,12 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
     disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true,
     newCommanderBias: 'normal', newCardBias: 'light', tutorRate: 0.2, blessings: true };
 // Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
-const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommendations'], ['essentials', 'Essentials Round'],
-    ['mana_value', 'X-Drop Round'], ['commander_staples', 'Commander Staples'], ['high_synergy', 'High Synergy'],
-    ['premium_lands', 'Premium Lands'], ['mdfc_lands', 'MDFC Lands'], ['expensive', '$$$ Round'], ['blind', 'Blind Pick'],
-    ['scangtech', 'ScangTech'], ['jptech', 'JpTech'], ['silver_border', 'Silver-Border'], ['wincons', 'Win Conditions'], ['test_cards', 'Playtest Cards'],
-    ['conspiracy', 'Conspiracy'], ['gamechangers', 'Game Changer'], ['banned', 'Banned!'], ['final', 'Final Round (last pick)']];
+const SPECIAL_TYPES = [['new_cards', 'New Cards', 'common'], ['essentials', 'Essentials Round', 'common'],
+    ['mana_value', 'X-Drop Round', 'common'], ['commander_staples', 'Commander Staples', 'common'], ['high_synergy', 'High Synergy', 'common'],
+    ['premium_lands', 'Premium Lands', 'common'], ['mdfc_lands', 'MDFC Lands', 'common'], ['refined', 'Refined Recommendations', 'uncommon'],
+    ['expensive', '$$$ Round', 'uncommon'], ['blind', 'Blind Pick', 'uncommon'], ['scangtech', 'ScangTech', 'uncommon'], ['jptech', 'JpTech', 'uncommon'],
+    ['silver_border', 'Silver-Border', 'uncommon'], ['wincons', 'Win Conditions', 'uncommon'], ['test_cards', 'Playtest Cards', 'rare'],
+    ['conspiracy', 'Conspiracy', 'rare'], ['gamechangers', 'Game Changer', 'rare'], ['banned', 'Banned!', 'mythic'], ['final', 'Final Round (last pick)', 'mythic']];
 const NEW_BIAS = [['off', 'Off'], ['light', 'Light'], ['normal', 'Normal'], ['strong', 'Strong']];
 const TUTOR_RATE = [[0, '0 · No tutors'], [0.1, '0.1'], [0.2, '0.2 (default)'], [0.35, '0.35'], [0.5, '0.5'], [0.75, '0.75'], [1, '1 · Normal rate']];
 const FREQUENCY = [['low', 'Fewer (30% per pick)'], ['normal', 'Normal (55% per pick)'], ['high', 'More (75% per pick)']];
@@ -606,8 +607,9 @@ function renderSettings() {
             advToggle('set-special-time', 'Extra reading time for unusual rounds', draft.specialExtraTime !== false, ro,
                 'Silver-Border, Playtest, Conspiracy, Game Changer and Banned! rounds show cards most players haven\'t seen, so their pick timer is doubled. Off: every round uses the normal pick timer.'),
             option(el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Round types'),
-                el('div', { class: 'special-types' }, SPECIAL_TYPES.map(([key, name]) => el('label', { class: 'check' },
-                    el('input', { type: 'checkbox', 'data-special': key, checked: !off.has(key), disabled: ro }), el('span', {}, name))))),
+                el('div', { class: 'special-types' }, SPECIAL_TYPES.map(([key, name, rarity]) => el('label', { class: `check rarity-${rarity}`, title: `${rarity[0].toUpperCase()}${rarity.slice(1)} special round` },
+                    el('input', { type: 'checkbox', 'data-special': key, checked: !off.has(key), disabled: ro }), el('span', {}, name),
+                    el('span', { class: 'rar-gem', 'aria-hidden': 'true' }))))),
                 'Untick a type to never roll it; the others share its chances. Unticking every type leaves only the Final Round (if kept).')),
 
         advGroup('Helpers',

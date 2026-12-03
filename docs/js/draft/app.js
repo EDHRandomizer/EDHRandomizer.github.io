@@ -600,6 +600,7 @@ function updateDraft(prev) {
 const offerSig = (offers) => (offers || []).map((c) => c.name).join('|');
 
 // ---------- drafting perks: mulligan, double pick, archetype ----------
+const RARITIES = ['common', 'uncommon', 'rare', 'mythic'];
 function renderPerkBar() {
     const bar = $('#perk-bar');
     const s = S.server;
@@ -607,20 +608,26 @@ function renderPerkBar() {
     const eff = s.you.effects || {};
     const themeLeft = s.themeRound && s.you.theme ? s.you.themeRounds - s.round : 0;
     const items = [];
+    // Each power-up wears the rarity of the perk that gave it (the rarest, if two perks give the same thing).
+    const rarityOf = (key) => {
+        const best = Math.max(-1, ...(s.you.perks || []).filter((p) => p?.effects?.[key])
+            .map((p) => RARITIES.indexOf((p.rarity || 'common').toLowerCase())));
+        return best >= 0 ? `rarity-${RARITIES[best]}` : '';
+    };
     if (themeLeft > 0) {
-        items.push(el('span', { class: 'perk-pill theme', title: `Your first ${s.you.themeRounds} picks come from ${s.you.theme.name} decks` },
+        items.push(el('span', { class: `perk-pill theme ${rarityOf('archetype')}`, title: `Your first ${s.you.themeRounds} picks come from ${s.you.theme.name} decks` },
             icon('compass', 15), s.you.theme.name, el('span', { class: 'muted' }, ` · ${themeLeft} pick${themeLeft === 1 ? '' : 's'} left`)));
     }
-    if (eff.extraOptions) items.push(el('span', { class: 'perk-pill', title: 'Fourth Option perk: more cards to choose from every pick' }, icon('cards', 15), `${s.you.options} cards per pick`));
+    if (eff.extraOptions) items.push(el('span', { class: `perk-pill ${rarityOf('extraOptions')}`, title: 'Fourth Option perk: more cards to choose from every pick' }, icon('cards', 15), `${s.you.options} cards per pick`));
     const picked = !!s.picks?.[s.round];
     const live = s.phase === 'drafting' && serverNow() >= s.roundStartedAt && !picked;
     if (eff.rerolls && s.you.rerollsLeft > 0) {          // used-up perks disappear
-        items.push(el('button', { class: 'perk-btn', id: 'mulligan-btn', type: 'button', disabled: !live || !s.you.rerollsLeft || !s.offers,
+        items.push(el('button', { class: `perk-btn ${rarityOf('rerolls')}`, id: 'mulligan-btn', type: 'button', disabled: !live || !s.you.rerollsLeft || !s.offers,
             title: "Swap all the cards you're offered for new ones", onclick: mulligan },
         icon('refresh', 15), 'Mulligan', el('span', { class: 'perk-count' }, String(s.you.rerollsLeft))));
     }
     if (eff.takeAll && s.you.takeAllLeft > 0) {
-        items.push(el('button', { class: 'perk-btn', id: 'greedy-btn', type: 'button', disabled: !live || !s.you.takeAllLeft || (s.offers?.length || 0) < 2,
+        items.push(el('button', { class: `perk-btn ${rarityOf('takeAll')}`, id: 'greedy-btn', type: 'button', disabled: !live || !s.you.takeAllLeft || (s.offers?.length || 0) < 2,
             title: 'Greedy: take every card you\'re offered this round', onclick: () => {
                 const all = (s.offers || []).map((_, i) => i);
                 pickCard(0, s.round, null, all.slice(1));
@@ -628,7 +635,7 @@ function renderPerkBar() {
         icon('layers', 15), 'Take all', el('span', { class: 'perk-count' }, String(s.you.takeAllLeft))));
     }
     if (eff.doublePicks && (s.you.doublePicksLeft > 0 || S.doubleArmed)) {
-        items.push(el('button', { class: `perk-btn ${S.doubleArmed ? 'armed' : ''}`, id: 'double-btn', type: 'button',
+        items.push(el('button', { class: `perk-btn ${rarityOf('doublePicks')} ${S.doubleArmed ? 'armed' : ''}`, id: 'double-btn', type: 'button',
             'aria-pressed': String(S.doubleArmed), disabled: !live || (!s.you.doublePicksLeft && !S.doubleArmed) || (s.offers?.length || 0) < 2,
             title: "Take two of the cards you're offered this round", onclick: toggleDouble },
         icon('two', 15), S.doubleArmed ? 'Choosing two…' : 'Take two', el('span', { class: 'perk-count' }, String(s.you.doublePicksLeft))));

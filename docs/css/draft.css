@@ -1722,3 +1722,53 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .offer-card .foil, .sweep-ghost, .ess-stamp, .draft-fan { display: none; }
     .offers.urgent .offer .offer-card { animation: none; }
 }
+
+/* ======================================================================
+   Rarity colour code: perks, in-draft power-ups and special rounds all share it.
+   Common slate, uncommon ice blue, rare gold, mythic orange (Magic's set-symbol colours, pushed apart so they read at a glance).
+   ====================================================================== */
+:root { --r-common: #a3abb8; --r-uncommon: #6cc4ea; --r-rare: #ebbc4c; --r-mythic: #ff6b2c; }
+.rarity-common { --rar: var(--r-common); }
+.rarity-uncommon { --rar: var(--r-uncommon); }
+.rarity-rare { --rar: var(--r-rare); }
+.rarity-mythic { --rar: var(--r-mythic); }
+.rar-gem { display: inline-block; flex-shrink: 0; width: .5rem; height: .5rem; border-radius: 2px; transform: rotate(45deg);
+    background: var(--rar); box-shadow: 0 0 6px color-mix(in srgb, var(--rar) 55%, transparent); }
+
+/* perk cards (perk reveal) and perk chips (lobby, launch line-up, table) */
+.perk-card[class*="rarity-"] {
+    border-color: color-mix(in srgb, var(--rar) 40%, var(--line-2)); border-top-color: var(--rar);
+    background: radial-gradient(120% 55% at 50% 0%, color-mix(in srgb, var(--rar) 17%, transparent), transparent 70%), var(--panel);
+}
+.perk-card.rarity-mythic { box-shadow: 0 0 26px color-mix(in srgb, var(--r-mythic) 28%, transparent); }
+.perk-rarity { padding: .12rem .45rem; border-radius: 999px; background: color-mix(in srgb, var(--rar) 16%, transparent); border: 1px solid color-mix(in srgb, var(--rar) 45%, transparent); }
+.perk-chip[class*="rarity-"] { border-color: color-mix(in srgb, var(--rar) 55%, var(--line-2)); background: color-mix(in srgb, var(--rar) 12%, var(--bg-2)); }
+.perk-chip[class*="rarity-"] .ic { color: var(--rar); }
+
+/* power-ups in the draft's perk bar */
+.perk-btn[class*="rarity-"], .perk-pill[class*="rarity-"] {
+    border-color: color-mix(in srgb, var(--rar) 55%, var(--line-2)); color: var(--text);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--rar) 17%, var(--panel-2)), var(--panel-2));
+}
+.perk-btn[class*="rarity-"] .ic, .perk-pill[class*="rarity-"] .ic { color: var(--rar); }
+.perk-btn[class*="rarity-"] .perk-count { background: color-mix(in srgb, var(--rar) 26%, rgba(0,0,0,.35)); }
+.perk-btn[class*="rarity-"]:hover:not(:disabled) { border-color: var(--rar); box-shadow: 0 0 12px color-mix(in srgb, var(--rar) 35%, transparent); }
+.perk-btn.rarity-mythic:not(:disabled), .perk-pill.rarity-mythic { box-shadow: 0 0 10px color-mix(in srgb, var(--r-mythic) 30%, transparent); }
+.perk-btn.armed[class*="rarity-"] { border-color: var(--rar); background: color-mix(in srgb, var(--rar) 30%, var(--panel-2)); box-shadow: 0 0 14px color-mix(in srgb, var(--rar) 45%, transparent); }
+
+/* special rounds: banner over the cards, the splash, and the list in the lobby settings */
+.special-banner[class*="rarity-"] {
+    border-color: color-mix(in srgb, var(--rar) 45%, var(--line-2)); border-left: 4px solid var(--rar);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--rar) 22%, var(--panel)) 0%, var(--panel) 55%, color-mix(in srgb, var(--rar) 10%, var(--panel)) 100%);
+    animation: none;
+}
+.special-banner[class*="rarity-"] .ic { color: var(--rar); }
+.special-banner[class*="rarity-"] strong { color: color-mix(in srgb, var(--rar) 70%, #fff); }
+.special-banner.rarity-mythic { box-shadow: 0 0 18px color-mix(in srgb, var(--r-mythic) 30%, transparent); }
+.special-splash .splash-card {
+    border-color: color-mix(in srgb, var(--rar) 40%, var(--line-2)); border-top-color: var(--rar);
+    background: radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--rar) 18%, transparent), transparent 70%), var(--panel);
+    box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 40px color-mix(in srgb, var(--rar) 22%, transparent);
+}
+.special-splash .splash-eyebrow { text-transform: uppercase; }
+.special-types .check .rar-gem { margin-left: auto; }
