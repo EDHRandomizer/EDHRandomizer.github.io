@@ -24,7 +24,7 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
 const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommendations'], ['essentials', 'Essentials Round'],
     ['mana_value', 'X-Drop Round'], ['commander_staples', 'Commander Staples'], ['high_synergy', 'High Synergy'],
     ['premium_lands', 'Premium Lands'], ['mdfc_lands', 'MDFC Lands'], ['expensive', '$$$ Round'], ['blind', 'Blind Pick'],
-    ['scangtech', 'ScangTech'], ['jptech', 'JpTech'], ['silver_border', 'Silver-Border'], ['test_cards', 'Playtest Cards'],
+    ['scangtech', 'ScangTech'], ['jptech', 'JpTech'], ['silver_border', 'Silver-Border'], ['wincons', 'Win Conditions'], ['test_cards', 'Playtest Cards'],
     ['conspiracy', 'Conspiracy'], ['gamechangers', 'Game Changer'], ['banned', 'Banned!'], ['final', 'Final Round (last pick)']];
 const FREQUENCY = [['low', 'Fewer (30% per pick)'], ['normal', 'Normal (55% per pick)'], ['high', 'More (75% per pick)']];
 const BALANCE = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']];

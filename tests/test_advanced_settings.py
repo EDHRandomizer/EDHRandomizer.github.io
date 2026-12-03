@@ -216,6 +216,9 @@ def test_cards_carry_tags_for_the_cut_advisor():
     assert tags('After this main phase, there is an additional combat phase.', 'Sorcery') == ['wincon']
     assert tags('If you control ten or more creatures, you win the game.', 'Enchantment') == ['wincon', 'threshold']
     assert tags('Each opponent loses X life. You gain life equal to the life lost this way.', 'Sorcery') == ['wincon']
+    assert tags('Aetherflux Reservoir deals 50 damage to any target.', 'Artifact') == ['wincon']
+    assert 'wincon' not in tags('Blasphemous Act deals 13 damage to each creature.', 'Sorcery')         # a wipe
+    assert 'wincon' not in tags('It deals 10 damage to target creature.', 'Instant')
     assert tags('Whenever a creature you control dies, each opponent loses 1 life.', 'Enchantment') == []
     assert tags('If you control ten or more creatures, draw a card.', 'Enchantment') == ['threshold']
     assert tags('As long as you control seven or more lands, draw a card.', 'Enchantment') == []

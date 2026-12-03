@@ -234,7 +234,7 @@ def test_speed_round_has_five_cards_and_five_seconds(eng):
 
 def test_surprise_rounds_draw_from_their_lists_in_your_colors(eng):
     engine, clock = eng
-    for key in ('scangtech', 'jptech', 'silver_border', 'banned', 'gamechangers', 'mdfc_lands'):
+    for key in ('scangtech', 'jptech', 'silver_border', 'banned', 'gamechangers', 'mdfc_lands', 'wincons'):
         _, s = offers_for(engine, clock, {'kind': 'bonus', 'special': key, 'params': {}})
         names = {c['name'] for c in sr.special_lists()[sr.SPECIAL_ROUNDS[key]['list']]}
         from_list = [c for c in s['offers'] if c['name'] in names]
@@ -359,3 +359,52 @@ def test_mdfc_lands_are_spells_with_a_land_back_not_land_land_cards():
     for c in cards:
         front, _, back = c['typeLine'].partition(' // ')
         assert 'Land' not in front and 'Land' in back, c['name']
+
+
+# ---------------- Win Conditions ----------------
+
+def _wc(name, kinds, **kw):
+    return dict({'name': name, 'colorIdentity': ['G'], 'winKinds': kinds, 'type': 'Sorcery', 'cmc': 5}, **kw)
+
+
+def test_win_conditions_list_covers_every_kind_and_skips_infinite_extra_turns():
+    cards = sr.special_lists()['wincons']
+    names = {c['name'] for c in cards}
+    assert len(cards) > 500
+    assert {'Craterhoof Behemoth', 'Approach of the Second Sun', 'Exsanguinate', 'Fireball', 'Aggravated Assault',
+            'Coat of Arms', 'Maddening Cacophony', 'Insurrection', 'Blightsteel Colossus'} <= names
+    assert not names & sr.extra_turn_names()
+    kinds = {k for c in cards for k in c['winKinds']}
+    assert {'alt_win', 'mass_pump', 'extra_combat', 'double_strike', 'steal_all', 'big_drain', 'x_burn',
+            'damage_engine', 'mill_out', 'anthem', 'big_bomb', 'poison'} <= kinds
+    assert 'Elvish Archdruid' not in names and 'Deathrite Shaman' not in names     # lords and value pings
+
+
+def test_win_conditions_offer_one_card_from_the_commanders_page():
+    import random
+    page_card = {'name': 'Overrun', 'source': 'edhrec', 'synergy': 0.3, 'inclusionRate': 0.4, 'cutTags': ['wincon']}
+    pool = {'spells': [page_card, {'name': 'Llanowar Elves', 'source': 'edhrec', 'synergy': 0.5}]}
+    cands = [_wc(f'Pump {i}', ['mass_pump']) for i in range(10)]
+    for seed in range(20):
+        offer = sr.wincon_offer(cands, pool, set(), 3, random.Random(seed))
+        assert len(offer) == 3 and sum(c['name'] == 'Overrun' for c in offer) == 1
+    assert all(c['name'] != 'Overrun' for c in sr.wincon_offer(cands, pool, {'Overrun'}, 3, random.Random(1)))
+
+
+def test_win_conditions_balance_kinds_so_big_kinds_dont_crowd_out_small_ones():
+    import random
+    from collections import Counter
+    cands = [_wc(f'Engine {i}', ['damage_engine']) for i in range(200)] + \
+            [_wc(f'Alt {i}', ['alt_win']) for i in range(6)] + [_wc('Lone Steal', ['steal_all'])]
+    rng = random.Random(7)
+    seen = Counter(k for _ in range(600) for c in sr.wincon_offer(cands, {'spells': []}, set(), 3, rng) for k in c['winKinds'])
+    assert 0.7 < seen['alt_win'] / seen['damage_engine'] < 1.4        # equal kinds, though 200 vs 6 cards
+    assert seen['steal_all'] < seen['alt_win'] / 3                    # a one-card kind comes up less often
+
+
+def test_win_conditions_respect_game_changers_off():
+    import random
+    cands = [_wc('Craterhoof Behemoth', ['mass_pump'], gameChanger=True)] + [_wc(f'Pump {i}', ['mass_pump']) for i in range(5)]
+    for seed in range(30):
+        offer = sr.wincon_offer(cands, {'spells': []}, set(), 3, random.Random(seed), include_gc=False)
+        assert all(c['name'] != 'Craterhoof Behemoth' for c in offer)

@@ -65,6 +65,9 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
     'silver_border': {'rarity': 'uncommon', 'icon': '🤡', 'name': 'Silver-Border',
                       'description': 'Un-cards! Silly, silver-bordered and not tournament legal. Double time to read them.',
                       'list': 'silver_border', 'time': 2},
+    'wincons': {'rarity': 'uncommon', 'icon': '🏆', 'name': 'Win Conditions',
+                'description': 'Cards that end games: big pumps, extra combats, alternate wins, drains and burn. '
+                               'One is a win condition for your commander.', 'list': 'wincons'},
     'speed': {'rarity': 'rare', 'icon': '⚡', 'name': 'Speed Round', 'disabled': True,
               'description': f'{SPEED_SECONDS} cards, {SPEED_SECONDS} seconds.'},
     'test_cards': {'rarity': 'rare', 'icon': '🧾', 'name': 'Playtest Cards',
@@ -291,3 +294,40 @@ def candidates(entry: Dict[str, Any], pool: Dict[str, Any], colors: List[str], u
         return [c for c in special_lists().get(spec['list'], [])
                 if c['name'] not in used and (spec.get('any_color') or set(c.get('colorIdentity') or []) <= allowed)]
     return None
+
+
+WINCON_KIND_FULL = 6    # a kind of win condition with fewer cards than this in your colors comes up less often,
+                        # so a lone card (white's one steal-everything card) doesn't repeat draft after draft
+_POOL_WINCON_TAGS = {'wincon', 'overrun', 'extraCombat'}
+
+
+def wincon_offer(cands: List[Dict[str, Any]], pool: Dict[str, Any], used: set, k: int, rng: random.Random,
+                 include_gc: bool = True) -> List[Dict[str, Any]]:
+    """Win Conditions round: one win condition from the commander's EDHREC page (leaning to synergy, then
+    popularity), the rest from the big list in the deck's colors. Each wildcard rolls a kind first (alt win,
+    mass pump, extra combat, X burn...) and then a card of that kind, so the big kinds (damage engines)
+    don't crowd out the small ones."""
+    cands = [c for c in cands if include_gc or not c.get('gameChanger')]
+    listed = {c['name'] for c in cands}
+    page = [c for c in pool.get('spells', []) if c['name'] not in used and c.get('source') == 'edhrec'
+            and (set(c.get('cutTags') or []) & _POOL_WINCON_TAGS or c['name'] in listed)]
+    offer: List[Dict[str, Any]] = []
+    if page and k > 1:
+        weights = [max(0.05, 1.6 * (c.get('synergy') or 0) + min(c.get('inclusionRate') or 0, 0.6)) for c in page]
+        offer.append(rng.choices(page, weights=weights)[0])
+    taken = {c['name'] for c in offer}
+    while len(offer) < k:
+        by_kind: Dict[str, List[Dict[str, Any]]] = {}
+        for c in cands:
+            if c['name'] not in taken:
+                for kind in c.get('winKinds') or ['other']:
+                    by_kind.setdefault(kind, []).append(c)
+        if not by_kind:
+            break
+        kinds = sorted(by_kind)
+        kind = rng.choices(kinds, weights=[min(len(by_kind[x]), WINCON_KIND_FULL) for x in kinds])[0]
+        pick = rng.choice(by_kind[kind])
+        offer.append(pick)
+        taken.add(pick['name'])
+    rng.shuffle(offer)
+    return offer

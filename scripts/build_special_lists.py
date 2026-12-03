@@ -44,6 +44,34 @@ SCRYFALL_QUERIES = {
     # Not a special round: the cards the "Ban extra-turn cards" draft setting keeps out of every offer.
     'extra_turns': '(o:"take an extra turn" or o:"takes an extra turn" or o:"extra turn after this one") f:commander',
 }
+# Win Conditions round: game-ending cards that aren't infinite combos, by kind. The round rolls a kind
+# first, so a big kind (damage engines) shows up no more often than a small one (mill-out).
+WINCON_BASE = 'f:commander -is:funny -t:land -o:"extra turn"'
+WINCON_QUERIES = {
+    'alt_win': '(o:"you win the game" or o:"loses the game")',
+    'mass_pump': 'otag:overrun',
+    'extra_combat': 'otag:extra-combat',
+    'double_strike': '(o:"creatures you control gain double strike" or o:"creatures you control have double strike")',
+    'steal_all': '(o:"gain control of all" or o:"untap all creatures and gain control of them")',
+    'big_drain': '(o:"each opponent loses x" or o:"each opponent loses half" or (o:"loses life equal to" o:"each opponent"))',
+    'x_burn': '(t:instant or t:sorcery) (o:"x damage to any target" or o:"x damage to target player" '
+              'or o:"x damage to each opponent" or o:"x damage divided")',
+    # Triggered hitters and aristocrat drains; activated-ability pings (Deathrite Shaman) are value cards.
+    'damage_engine': 'o:whenever (o:"damage to each opponent" or o:"each opponent loses 1 life" or o:"each opponent loses 2 life")',
+    'mill_out': '(o:"mills half" or o:"mill half" or o:"cards equal to the number of cards in their library")',
+    # Anthems that scale (Coat of Arms, Shared Animosity, Jazal Goldmane), not tribal lords.
+    'anthem': '(o:"creatures you control get +x" or o:/creatures you control get \\+[^.]*for each/ '
+              'or o:"+1/+0 for each other attacking" or o:"for each other creature on the battlefield that shares")',
+    'big_bomb': 'kw:annihilator',
+}
+WINCON_NAMES = {   # hand-checked: poison that finishes on its own, and the scariest huge creatures
+    'poison': ['Blightsteel Colossus', 'Phyresis Outbreak', 'Phyrexian Swarmlord', "Vraska, Betrayal's Sting",
+               'Skithiryx, the Blight Dragon', 'Grafted Exoskeleton', 'Ixhel, Scion of Atraxa',
+               'Tekuthal, Inquiry Dominus', 'Hand of the Praetors', 'Triumph of the Hordes'],
+    'big_bomb': ['Ulamog, the Ceaseless Hunger', 'Ulamog, the Defiler', 'Kozilek, the Great Distortion',
+                 'Blightsteel Colossus',
+                 'Etali, Primal Conqueror', 'Koma, Cosmos Serpent', 'Worldspine Wurm'],
+}
 EXTRA = {'gamechangers': ['Sol Ring']}     # treated as a Game Changer in this app
 EDHREC_TOP_PAGES = ['year', 'white', 'blue', 'black', 'red', 'green', 'colorless', 'multicolor']
 STAPLE_MAX_PRICE = 10.0
@@ -111,6 +139,27 @@ def commander_staples():
     return out
 
 
+def wincons():
+    """The Win Conditions list: every card carries the kinds it belongs to (winKinds)."""
+    by_name, kinds = {}, {}
+    found = {k: scryfall_search(f'{q} {WINCON_BASE}') for k, q in WINCON_QUERIES.items()}
+    for k, names in WINCON_NAMES.items():
+        found[k] = found.get(k, []) + scryfall_by([{'name': n} for n in names])
+    for k, sf_cards in found.items():
+        for sf in sf_cards:
+            if (sf.get('legalities') or {}).get('commander') != 'legal':
+                continue
+            by_name.setdefault(sf['name'], sf)
+            kinds.setdefault(sf['name'], [])
+            if k not in kinds[sf['name']]:
+                kinds[sf['name']].append(k)
+        print(f'  {k}: {len(sf_cards)}')
+    out = records(list(by_name.values()), 'wincons')
+    for card in out:
+        card['winKinds'] = kinds.get(card['name'], [])
+    return out
+
+
 def records(sf_cards, key):
     seen, out = set(), []
     for sf in sf_cards:
@@ -144,6 +193,9 @@ def main():
             sf += scryfall_by([{'name': n} for n in EXTRA[key]])
         lists[key] = records(sf, key)
         print(f'{key}: {len(lists[key])} cards')
+    if only in (None, 'wincons'):
+        lists['wincons'] = wincons()
+        print(f"wincons: {len(lists['wincons'])} cards")
     if only in (None, 'commander_staples'):
         lists['commander_staples'] = records(commander_staples(), 'commander_staples')
         print(f"commander_staples: {len(lists['commander_staples'])} cards")

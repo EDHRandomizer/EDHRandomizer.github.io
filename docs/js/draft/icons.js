@@ -52,7 +52,7 @@ const PATHS = {
 const SPECIAL = {
     new_cards: 'spark', refined: 'target', essentials: 'shield', mana_value: 'hash', commander_staples: 'pin',
     high_synergy: 'nodes', premium_lands: 'mountain', mdfc_lands: 'moon', expensive: 'coin', blind: 'eye-off',
-    scangtech: 'wrench', jptech: 'flask', silver_border: 'smile', speed: 'bolt', test_cards: 'doc',
+    scangtech: 'wrench', jptech: 'flask', silver_border: 'smile', wincons: 'crown', speed: 'bolt', test_cards: 'doc',
     conspiracy: 'mask', gamechangers: 'star', banned: 'ban', final: 'flag',
 };
 

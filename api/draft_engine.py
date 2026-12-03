@@ -260,7 +260,7 @@ _CUT_TAGS = {
                          r'|creatures you control (?:get \+(?:X|[2-9]\d*)/\+(?:X|\d+)|(?:gain|have) double strike)'
                          r'|additional combat phase|extra combat'
                          r'|each opponent loses (?:X|half|life equal|that much|\d\d)'
-                         r'|deals? \d\d damage|deals? X damage to each opponent|damage to each opponent equal to', re.I),
+                         r'|deals? \d\d damage(?! to (?:each|all|target|up to) (?:other )?(?:creatures?|non))|deals? X damage to each opponent|damage to each opponent equal to', re.I),
     # Payoffs that do nothing until you are far ahead.
     'threshold': re.compile(r'(?:if|as long as) you (?:control (?:seven|eight|nine|ten|fifteen|twenty|\d\d) or more (?!lands)'
                             r'|have (?:thirty|forty|fifty|\d\d) or more life|have more life than|control more creatures than)', re.I),
@@ -1528,6 +1528,9 @@ class DraftEngine:
             if cands is not None:
                 if entry['special'] in ('essentials', 'mana_value'):
                     offer = offer_from(cands, used, offered_types, None, recs, k, rng)
+                elif entry['special'] == 'wincons':
+                    offer = special_rounds.wincon_offer(cands, pool, used, k, rng,
+                                                        include_gc=meta['settings'].get('includeGameChangers', True))
                 elif special_rounds.is_list_round(entry):
                     # Tech lists: up to 2 synergy picks for this commander, and always at least one wildcard.
                     tech = special_rounds.is_tech_round(entry)
