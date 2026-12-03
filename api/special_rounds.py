@@ -34,7 +34,7 @@ ONCE_PER_DRAFT = {'conspiracy'}
 LAND_SPECIAL_FACTOR = 0.25
 NETWORK_ROUNDS = {'new_cards', 'final', 'refined'}   # offers come from Recommander/Scryfall at round time
 
-ROLE_NAMES = {'ramp': 'Ramp', 'advantage': 'Card Advantage', 'removal': 'Removal'}
+ROLE_NAMES = {'ramp': 'Early Ramp', 'advantage': 'Card Advantage', 'removal': 'Removal'}
 
 SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
     'new_cards': {'rarity': 'common', 'icon': '🆕', 'name': 'New Cards',

@@ -2,7 +2,7 @@
 Card roles and deck "essentials" targets.
 
 The four essentials (agreed list):
-  ramp      - lasting mana costing 5 or less: rocks, dorks, lands put onto the battlefield, extra land
+  ramp      - "Early ramp": lasting mana costing 3 or less (it has to come down before your big turns): rocks, dorks, lands put onto the battlefield, extra land
               drops, cost reducers (tribal/type ones too), mana doublers, land auras, sac-for-mana altars,
               triggered or attack-based Treasure, lands that tap for extra. Not one-shot mana (rituals,
               Lotus Petal, 1-2 Treasures once), not lands put into your hand, not land theft, not ramping
@@ -25,7 +25,7 @@ Roles are derived from Scryfall oracle tags (community "Tagger" data) plus a few
 rules for known blind spots; see classify_roles(). The data file api/data/card_roles.json is
 built by scripts/build_card_roles.py and refreshed weekly by GitHub Actions.
 
-Targets per 99 non-commander cards follow the common Commander template (~10 ramp,
+Targets per 99 non-commander cards follow the common Commander template (~8 early ramp,
 ~10 card advantage, ~10 removal, ~3 wipes). When EDHREC's average deck for the commander is
 available its own counts are used instead (clamped), then scaled to the draft's deck size.
 """
@@ -43,7 +43,7 @@ ROLE_TO_LETTER = {v: k for k, v in LETTER_TO_ROLE.items()}
 
 # Essentials shown to players: key -> (label, generic count per 99 cards)
 CARD_ADVANTAGE_BONUS = 1      # most players run too little draw: every deck's target gets +1
-RAMP_MAX_CMC = 5              # ramp is for getting ahead early
+RAMP_MAX_CMC = 3              # "Early ramp": 4+ mana rocks and Explosive Vegetation come too late to get ahead
 REMOVAL_MAX_CMC = 6
 # Cards the rules get wrong, by name: the roles they really have ('' = none).
 OVERRIDES = {
@@ -51,7 +51,7 @@ OVERRIDES = {
 }
 
 ESSENTIALS = {
-    'ramp': ('Ramp', 10.0),
+    'ramp': ('Early ramp', 8.0),        # ~80% of a typical deck's ~10 ramp costs 3 or less
     'advantage': ('Card advantage', 10.0),
     'removal': ('Removal', 10.0),
     'wipe': ('Board wipes', 3.0),

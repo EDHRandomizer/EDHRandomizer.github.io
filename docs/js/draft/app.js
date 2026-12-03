@@ -1020,11 +1020,19 @@ function landingSpot(card) {
             || $('#deck-board');
         return find;
     }
-    if (card && onCurve(card)) {
-        const bucket = Math.min(7, Math.floor(card.cmc || 0));
-        return () => $$('#sidebar .curve-panel .curve-col')[bucket] || null;
-    }
+    if (card && onCurve(card)) return curveSpot(card);
     return () => $('#sidebar .side-list') || $('#sidebar');
+}
+
+const curveSpot = (card) => () => $$('#sidebar .curve-panel .curve-col')[Math.min(7, Math.floor(card.cmc || 0))] || null;
+
+/** Card view: a spell flies to its row in "Card types" (the curve bar still bumps as it lands); otherwise to the curve. */
+function landingSpots(card) {
+    const typeRow = () => (card?.type ? $(`#sidebar .types-panel .type-row[data-type="${CSS.escape(card.type)}"]`) : null);
+    if (draftLayout() !== 'deck' && card && !isLand(card) && $('#sidebar .types-panel')) {
+        return { fly: () => typeRow() || landingSpot(card)(), also: onCurve(card) ? [curveSpot(card)] : [] };
+    }
+    return { fly: landingSpot(card), also: [] };
 }
 
 const onScreen = (r) => r && r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
@@ -1034,8 +1042,8 @@ function landPulse(node) {
     if (!node) return;
     node.classList.remove('absorb', 'landing');
     void node.offsetWidth;
-    node.classList.add(node.classList.contains('curve-col') ? 'landing' : 'absorb');
-    if (node.classList.contains('curve-col') || node.classList.contains('deck-col')) {
+    node.classList.add(node.classList.contains('curve-col') || node.classList.contains('type-row') ? 'landing' : 'absorb');
+    if (node.classList.contains('curve-col') || node.classList.contains('deck-col') || node.classList.contains('type-row')) {
         const plus = el('span', { class: 'plus-one', 'aria-hidden': 'true', 'data-transient': '' }, '+1');
         node.append(plus);
         setTimeout(() => plus.remove(), 900);
@@ -1047,11 +1055,12 @@ function flyToDeck(indexes) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     indexes.forEach((i, n) => {
         const card = S.server?.offers?.[i];
-        const spot = landingSpot(card);
+        const { fly: spot, also } = landingSpots(card);
+        const land = () => { landPulse(spot()); also.forEach((f) => landPulse(f())); };
         const img = offers[i]?.querySelector('.face.front');
         const target = spot();
         const rect = target?.getBoundingClientRect();
-        if (reduced || !img) { setTimeout(() => landPulse(spot()), 400); return; }
+        if (reduced || !img) { setTimeout(land, 400); return; }
         // Off screen (phones: the curve is below the cards): drop toward the bottom edge instead.
         const to = onScreen(rect) ? rect : { left: innerWidth / 2 - 40, top: innerHeight + 40, width: 80, height: 10 };
         const from = img.getBoundingClientRect();
@@ -1067,7 +1076,7 @@ function flyToDeck(indexes) {
             { transform: `translate(${dx}px, ${dy}px) scale(${end}) rotate(8deg)`, opacity: 0.25 },
         ], { duration: 650, delay: 180 + n * 90, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' }).onfinish = () => {
             ghost.remove();
-            if (onScreen(rect)) landPulse(spot());        // (the sidebar re-rendered meanwhile: find the spot again)
+            if (onScreen(rect)) land();        // (the sidebar may have re-rendered meanwhile: find the spots again)
         };
     });
 }
@@ -1372,7 +1381,7 @@ function typesPanel(pool) {
             const tip = t.status === 'low' ? `Not many ${t.plural} so far (${t.have}; ${goal}). Maybe pick a few more.`
                 : t.status === 'high' ? `Lots of ${t.plural} already (${t.have}; ${goal}).`
                     : `${t.have} ${t.plural}; ${goal} (${Math.round(t.share * 100)}% of the spells).`;
-            return el('div', { class: `type-row type-${t.status}`, 'data-tip': tip, tabindex: '0' },
+            return el('div', { class: `type-row type-${t.status}`, 'data-tip': tip, tabindex: '0', 'data-key': `type:${t.type}`, 'data-type': t.type },
                 el('span', { class: 'type-name' }, t.type),
                 el('span', { class: 'type-count' }, el('strong', {}, String(t.have)), ` / ~${Math.round(t.target)}`),
                 el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${Math.min(100, t.target ? (t.have / t.target) * 100 : 0)}%` } })));
@@ -1710,7 +1719,7 @@ function renderBuildSide() {
                 el('div', {}, el('div', { class: 'big' }, String(n.landsTotal)), el('div', { class: 'muted small' }, 'total lands')),
                 el('div', { class: 'land-rec' },
                     el('div', {}, 'Recommended: ', el('strong', {}, String(n.rec.lands))),
-                    el('div', { class: 'muted small' }, `Avg mana value ${n.rec.avgManaValue.toFixed(2)} · ${n.rec.rampCount} ramp`)),
+                    el('div', { class: 'muted small' }, `Avg mana value ${n.rec.avgManaValue.toFixed(2)} · ${n.rec.rampCount} early ramp`)),
                 stepper(n.landsTotal, (v) => setLandTarget(v), 'Total lands', Math.max(n.keptLands.length, 0))),
             towerCard() ? el('label', { class: 'tower-row', title: 'Command Tower taps for any color in your commander\'s identity. It counts as one of your lands.' },
                 el('input', { type: 'checkbox', checked: !!S.build.tower, onchange: (e) => toggleTower(e.target.checked) }),

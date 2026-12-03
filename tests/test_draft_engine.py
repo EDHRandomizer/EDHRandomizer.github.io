@@ -491,14 +491,14 @@ def test_auto_build_respects_saved_choices_and_fixes_size():
 def test_generic_targets_scale_to_deck_size():
     t60 = compute_targets(60, None)['essentials']
     t100 = compute_targets(100, None)['essentials']
-    assert t60['ramp']['target'] == 6 and t60['wipe']['target'] == 2
-    assert t100['ramp']['target'] == 10 and t100['wipe']['target'] == 3
+    assert t60['ramp']['target'] == 5 and t60['wipe']['target'] == 2      # early ramp: 8 per 99
+    assert t100['ramp']['target'] == 8 and t100['wipe']['target'] == 3
 
 
 def test_commander_targets_follow_the_average_deck_but_stay_sane():
     avg = [fake_card(f'r{i}', roles=['ramp']) for i in range(25)] + [fake_card(f'x{i}') for i in range(74)]
     t = compute_targets(60, avg, average_deck_size=99)['essentials']
-    assert t['ramp']['commanderPer99'] == 25 and t['ramp']['per99'] == 16  # clamped to 1.6x generic
+    assert t['ramp']['commanderPer99'] == 25 and t['ramp']['per99'] == 12.8  # clamped to 1.6x generic (8)
     assert t['ramp']['source'] == 'commander'
 
 
@@ -510,7 +510,7 @@ def test_essential_counts_ignore_lands():
 def test_essentials_are_the_agreed_four():
     t = compute_targets(60, None)['essentials']
     assert list(t) == ['ramp', 'advantage', 'removal', 'wipe']
-    assert [v['label'] for v in t.values()] == ['Ramp', 'Card advantage', 'Removal', 'Board wipes']
+    assert [v['label'] for v in t.values()] == ['Early ramp', 'Card advantage', 'Removal', 'Board wipes']
     assert roles_for('Not A Real Card Name') == []
 
 
@@ -998,7 +998,7 @@ def test_off_color_fetches_are_not_in_the_land_pool():
 def test_card_advantage_target_gets_one_extra():
     t = compute_targets(60, None)
     assert t['essentials']['advantage']['target'] == round(10 * 59 / 99) + 1
-    assert t['essentials']['ramp']['target'] == round(10 * 59 / 99)
+    assert t['essentials']['ramp']['target'] == round(8 * 59 / 99)
 
 
 def test_conspiracies_do_not_count_toward_the_deck_and_ride_along_to_tts(setup):

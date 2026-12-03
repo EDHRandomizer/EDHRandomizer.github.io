@@ -39,10 +39,12 @@ EXPECTED = {
     'Dark Ritual': [], 'Seething Song': [], 'Path to Exile': ['removal'],
     'Sol Ring': ['ramp'], 'Arcane Signet': ['ramp'], 'Mind Stone': ['ramp'], "Commander's Sphere": ['ramp'],
     'Elvish Mystic': ['ramp'], 'Birds of Paradise': ['ramp'], 'Rampant Growth': ['ramp'], 'Cultivate': ['ramp'],
-    "Kodama's Reach": ['ramp'], 'Three Visits': ['ramp'], "Nature's Lore": ['ramp'], 'Smothering Tithe': ['ramp'],
+    "Kodama's Reach": ['ramp'], 'Three Visits': ['ramp'], "Nature's Lore": ['ramp'],
     'Burgeoning': ['ramp'], 'Exploration': ['ramp'], "Wayfarer's Bauble": ['ramp'],
+    # Early ramp only: 4+ mana ramp comes too late to count
+    'Smothering Tithe': [], 'Thran Dynamo': [], 'Explosive Vegetation': [], 'Gilded Lotus': [],
     # Treasure: recurring makers are ramp, one-time 1-2 Treasures are not
-    'Captain Lannery Storm': ['ramp'], 'Black Market Tycoon': ['ramp'], 'Goldspan Dragon': ['ramp'],
+    'Captain Lannery Storm': ['ramp'], 'Black Market Tycoon': ['ramp'], 'Goldspan Dragon': [],     # (5 mana: not early)
     'Brazen Freebooter': [], 'Corsair Captain': [], 'Common Crook': [],
     # --- removal (bounce counts) and wipes
     'Swords to Plowshares': ['removal'], 'Chaos Warp': ['removal'], 'Beast Within': ['removal'],
@@ -131,10 +133,11 @@ USER_CALLS = {
                 'Prodigal Pyromancer', 'Stone Rain', 'Liliana\'s Triumph', "Sheoldred's Edict"],
     },
     'ramp': {
-        True: ['Ruby Medallion', 'Exploration', 'Smothering Tithe', "Wayfarer's Bauble", 'Gilded Goose', 'Sol Ring',
-               'Cultivate', "Nature's Lore", 'Goldspan Dragon', 'Overlord of the Hauntwoods', 'Arbor Elf',
-               'Llanowar Elves', 'Farseek', 'Mind Stone', 'Goblin Warchief', 'Vernal Bloom', 'Phyrexian Altar'],
-        False: ['Matzalantli, the Great Door', 'The Great Henge', 'Mana Reflection', 'Tergrid, God of Fright', 'Lay of the Land', 'Lotus Petal', 'Dark Ritual', "Traveler's Amulet", 'Tinder Wall',
+        True: ['Ruby Medallion', 'Exploration', "Wayfarer's Bauble", 'Gilded Goose', 'Sol Ring',
+               'Cultivate', "Nature's Lore", 'Arbor Elf',
+               'Llanowar Elves', 'Farseek', 'Mind Stone', 'Goblin Warchief', 'Phyrexian Altar'],
+        False: ['Smothering Tithe', 'Goldspan Dragon', 'Overlord of the Hauntwoods', 'Vernal Bloom',   # 4+ mana: not early ramp
+                'Matzalantli, the Great Door', 'The Great Henge', 'Mana Reflection', 'Tergrid, God of Fright', 'Lay of the Land', 'Lotus Petal', 'Dark Ritual', "Traveler's Amulet", 'Tinder Wall',
                 'Deadly Dispute', "Jeska's Will", 'Firebending Student'],
     },
     'advantage': {
@@ -159,9 +162,19 @@ def test_x_spells_are_left_out_of_the_curve():
 def test_putting_lands_from_the_library_onto_the_battlefield_is_ramp_not_card_advantage():
     voyager = ('When U.S.S. Voyager enters, reveal cards from the top of your library until you reveal two land cards. '
                'Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.')
-    assert classify_roles({'card-advantage', 'ramp'}, voyager, 'Legendary Artifact — Spacecraft', 'U.S.S. Voyager, Lone Wanderer', 5) == ['ramp']
-    assert roles_for('U.S.S. Voyager, Lone Wanderer') == ['ramp']
+    assert classify_roles({'card-advantage', 'ramp'}, voyager, 'Legendary Artifact — Spacecraft', 'U.S.S. Voyager, Lone Wanderer', 3) == ['ramp']
+    # At its real 5 mana it's too slow for early ramp, and still not card advantage.
+    assert roles_for('U.S.S. Voyager, Lone Wanderer') == []
     # Creatures put onto the battlefield from the library are still free cards.
     magnetism = ('Reveal the top five cards of your library. An opponent chooses a creature card from among them. '
                  'Put that card onto the battlefield and the rest into your graveyard.')
     assert 'advantage' in classify_roles({'card-advantage'}, magnetism, 'Sorcery', 'Animal Magnetism', 6)
+
+
+def test_ramp_is_early_ramp_three_mana_or_less():
+    rock = '{T}: Add {C}{C}.'
+    assert classify_roles({'ramp'}, rock, 'Artifact', 'Rock', 3) == ['ramp']
+    assert classify_roles({'ramp'}, rock, 'Artifact', 'Rock', 4) == []
+    fetch = 'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'
+    assert classify_roles({'ramp'}, fetch, 'Sorcery', 'Fetch', 2) == ['ramp']
+    assert classify_roles({'ramp'}, fetch, 'Sorcery', 'Fetch', 5) == []
