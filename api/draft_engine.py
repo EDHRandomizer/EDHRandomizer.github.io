@@ -251,6 +251,37 @@ _COUNTERSPELL = re.compile(r'\bcounter (?:target|up to (?:one|two|three) target|
 COUNTERSPELL_SHARE = 0.053
 _COST_REDUCED = re.compile(r'this spell costs [^.]*less to cast|\baffinity for\b|\bconvoke\b|\bdelve\b|\bimprovise\b', re.I)
 
+# Oracle-text tags the deck builder's cut advisor reads (docs/js/draft/cutAdvisor.js): cards that are only good
+# when you're already winning, or only in some games.
+_CUT_TAGS = {
+    # Win-more: a one-turn team pump (Overrun, Craterhoof) or extra combats need a board that is already winning.
+    'overrun': re.compile(r'creatures you control get \+(?:\d+|X)/\+(?:\d+|X)\b[^.]*until end of turn', re.I),
+    'extraCombat': re.compile(r'additional combat phase', re.I),
+    # Payoffs that do nothing until you are far ahead.
+    'threshold': re.compile(r'(?:if|as long as) you (?:control (?:seven|eight|nine|ten|fifteen|twenty|\d\d) or more (?!lands)'
+                            r'|have (?:thirty|forty|fifty|\d\d) or more life|have more life than|control more creatures than)', re.I),
+    # Hosers that only work against one color.
+    'hoser': re.compile(r'\b(?:target|each|all|whenever an opponent casts an?) (?:white|blue|black|red|green) '
+                        r'(?:spells?|permanents?|creatures?)\b', re.I),
+    'graveyardHate': re.compile(r"exile (?:target card from a graveyard|all cards from (?:all graveyards|target player's graveyard"
+                                r"|each opponent's graveyard)|each opponent's graveyard|target player's graveyard|all graveyards)"
+                                r"|would be put into (?:an opponent's|a) graveyard from anywhere", re.I),
+    'fog': re.compile(r'prevent all combat damage that would be dealt (?:this turn|by)', re.I),
+}
+_KEYWORD_ONLY = re.compile(r'(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace'
+                           r'|reach|trample|vigilance|flash|defender|shroud|changeling|fear|intimidate|skulk|shadow|prowess'
+                           r'|devoid|horsemanship|protection from [\w ]+|ward \{[^}]+\}|ward\W\d+)', re.I)
+
+
+def cut_tags(text: str, card_type: str) -> List[str]:
+    """Tags for the cut advisor. 'vanilla': a creature that is only stats and keywords."""
+    tags = [key for key, rx in _CUT_TAGS.items() if rx.search(text or '')]
+    if card_type == 'Creature':
+        lines = [ln.strip() for ln in re.sub(r'\([^)]*\)', '', text or '').splitlines() if ln.strip()]
+        if all(_KEYWORD_ONLY.fullmatch(part.strip()) for ln in lines for part in re.split(r'[,;]', ln) if part.strip()):
+            tags.append('vanilla')
+    return tags
+
 
 def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Compact card record shared by the API and the web client."""
@@ -288,6 +319,10 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
         card['offCurve'] = True
     if card_type != 'Land' and _COUNTERSPELL.search(full_text or ''):
         card['counterspell'] = True
+    if card_type != 'Land':
+        tags = cut_tags(full_text, card_type)
+        if tags:
+            card['cutTags'] = tags
     if extra:
         card.update(extra)
     return card

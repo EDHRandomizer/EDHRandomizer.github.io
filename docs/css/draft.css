@@ -1569,3 +1569,22 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .card-popup-cards img + img { width: min(60vw, 340px); }
 @media (min-width: 701px) { .card-popup-cards { flex-direction: row; } .card-popup-cards img + img { width: min(40vw, 488px); } }
 @media (prefers-reduced-motion: reduce) { .card-popup, .card-popup-cards { transition: none; } }
+
+/* ---------- cut advisor: suggested cuts and why ---------- */
+.card-preview { flex-direction: column; }
+.preview-imgs { display: flex; gap: 8px; }
+.preview-note { width: 250px; padding: .55rem .7rem; border-radius: 10px; background: #0b0e15; border: 1px solid rgba(239,91,91,.45);
+    box-shadow: 0 12px 30px rgba(0,0,0,.6); font-size: .78rem; line-height: 1.4; color: #d5dbe6; }
+.preview-note strong { display: block; margin-bottom: .3rem; font-size: .68rem; text-transform: uppercase; letter-spacing: .09em; color: #f08a80; }
+.preview-note ul { margin: 0; padding-left: 1rem; }
+.preview-note li + li { margin-top: .3rem; }
+.card-popup { align-content: center; gap: .8rem; }
+.card-popup .preview-note { width: min(86vw, 488px); font-size: .9rem; }
+.pool-card.suggest-cut img { outline: 2px dashed rgba(239,91,91,.75); outline-offset: 2px; }
+.cut-hint { position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: .25rem;
+    padding: .12rem .45rem; border-radius: 999px; background: rgba(176,52,52,.92); color: #fff; font-size: .62rem; font-weight: 800;
+    text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none; }
+.why-dot { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(11,14,21,.85); border: 1px solid rgba(239,91,91,.7); color: #f08a80; font-size: .72rem; font-weight: 800; }
+@media (hover: hover) { .why-dot { pointer-events: none; } }
+@media (hover: none) { .why-dot { width: 26px; height: 26px; top: 4px; right: 4px; } }

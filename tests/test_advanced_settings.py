@@ -205,3 +205,19 @@ def test_whtz_is_never_rolled_or_offered():
     from api.draft_engine import card_allowed
     assert all(r['name'] != 'Whtz, the Bibliophile' for p in ('week', 'month', '2year') for r in commanders.load_rankings(p))
     assert not card_allowed(_card('Whtz, the Bibliophile'), list('WUBRG'), set(), True)
+
+
+def test_cards_carry_tags_for_the_cut_advisor():
+    def tags(text, t='Creature'):
+        return scryfall_to_card({'name': 'x', 'type_line': t, 'oracle_text': text}).get('cutTags', [])
+    assert tags('Creatures you control get +X/+X and gain trample until end of turn.', 'Sorcery') == ['overrun']
+    assert tags('After this main phase, there is an additional combat phase.', 'Sorcery') == ['extraCombat']
+    assert tags('If you control ten or more creatures, draw a card.', 'Enchantment') == ['threshold']
+    assert tags('As long as you control seven or more lands, draw a card.', 'Enchantment') == []
+    assert tags('Destroy target blue permanent.', 'Instant') == ['hoser']
+    assert tags('Destroy target nonblack creature.', 'Instant') == []
+    assert tags('Exile target card from a graveyard.') == ['graveyardHate']
+    assert tags('Flying, vigilance') == ['vanilla'] and tags('') == ['vanilla']
+    assert tags('Flying\nWhen this creature enters, draw a card.') == []
+    assert tags('Target creature gains indestructible until end of turn.', 'Instant') == []
+    assert tags('', 'Land') == []

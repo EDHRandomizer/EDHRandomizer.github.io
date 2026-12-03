@@ -81,14 +81,14 @@ export function formatPrice(price) {
 
 // ---------- floating card preview on hover ----------
 let previewEl;
-export function attachPreview(target, card, { tap = true } = {}) {
+export function attachPreview(target, card, { tap = true, note = null } = {}) {
     if (!card || !card.image) return;
-    target.addEventListener('mouseenter', (e) => showPreview(card, e));
+    target.addEventListener('mouseenter', (e) => showPreview(card, e, note));
     target.addEventListener('mousemove', movePreview);
     target.addEventListener('mouseleave', hidePreview);
     // Phones (no hover): a tap shows the card. Off where a tap already does something (build: cut a card).
     if (tap) {
-        target.addEventListener('click', () => { if (matchMedia('(hover: none)').matches) showCardPopup(card); });
+        target.addEventListener('click', () => { if (matchMedia('(hover: none)').matches) showCardPopup(card, note); });
         target.style.cursor = 'pointer';
     }
 }
@@ -96,12 +96,13 @@ export function attachPreview(target, card, { tap = true } = {}) {
 /** A card shown full screen on top of everything. It goes away the moment you do anything else: a tap
  * anywhere (which only closes it, never presses what's underneath), a scroll, or a key. */
 let popupEl = null;
-export function showCardPopup(card) {
+export function showCardPopup(card, note = null) {
     hideCardPopup();
     const node = el('div', { class: 'card-popup', role: 'dialog', 'aria-label': card.name },
         el('div', { class: 'card-popup-cards' },
             el('img', { src: card.image, alt: card.name, draggable: 'false' }),
-            card.imageBack ? el('img', { src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null));
+            card.imageBack ? el('img', { src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null),
+        note ? noteNode(note) : null);
     const opened = performance.now();
     node.addEventListener('click', (e) => { e.stopPropagation(); if (performance.now() - opened > 300) hideCardPopup(); });
     node.addEventListener('touchmove', hideCardPopup, { passive: true });
@@ -118,10 +119,17 @@ export function hideCardPopup() {
     popupEl = null;
 }
 
-function showPreview(card, e) {
+/** A short explanation shown with a card (e.g. why the cut advisor picked it): { title, lines }. */
+function noteNode(note) {
+    return el('div', { class: 'preview-note' }, el('strong', {}, note.title),
+        el('ul', {}, note.lines.map((line) => el('li', {}, line))));
+}
+
+function showPreview(card, e, note = null) {
     if (matchMedia('(hover: none)').matches) return;
     previewEl ??= document.body.appendChild(el('div', { class: 'card-preview', 'aria-hidden': 'true' }));
-    previewEl.innerHTML = `<img src="${card.image}" alt="">${card.imageBack ? `<img src="${card.imageBack}" alt="">` : ''}`;
+    previewEl.innerHTML = `<div class="preview-imgs"><img src="${card.image}" alt="">${card.imageBack ? `<img src="${card.imageBack}" alt="">` : ''}</div>`;
+    if (note) previewEl.append(noteNode(note));
     previewEl.classList.add('show');
     movePreview(e);
 }

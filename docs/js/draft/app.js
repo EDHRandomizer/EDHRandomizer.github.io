@@ -4,13 +4,14 @@
 import { draftApi } from './api.js';
 import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, groupByType, isConspiracy, isLand, manaCurve,
-    recommendBasics, recommendedLandCount, suggestCuts, typeCounts,
+    recommendBasics, recommendedLandCount, typeCounts,
 } from './deckMath.js';
+import { planCuts } from './cutAdvisor.js';
 import { landHelps, landSources, manaBaseStatus } from './manaBase.js';
 import { icon, iconSvg, specialIcon } from './icons.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
-    $, $$, SHOW_PRICES, attachPreview, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
+    $, $$, SHOW_PRICES, attachPreview, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     preloadImages, scaledCurve, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
@@ -1291,6 +1292,7 @@ function mountBuild() {
     document.title = 'Deck building · Arena Draft';
     hidePreview();
     if (!S.build) initBuildState();
+    S.build.why ??= new Map();       // round -> why the advisor cut it
     const s = S.server;
     app.replaceChildren(el('div', { class: 'build-layout' },
         el('header', { class: 'topbar' },
@@ -1309,8 +1311,8 @@ function mountBuild() {
                         el('div', { class: 'view-toggle build-view-toggle', role: 'group', 'aria-label': 'Sort cards by' },
                             el('button', { class: 'btn', type: 'button', 'data-view': 'curve', onclick: () => { localStorage.setItem(BUILD_VIEW_KEY, 'curve'); renderBuildGroups(); } }, 'By mana value'),
                             el('button', { class: 'btn', type: 'button', 'data-view': 'type', onclick: () => { localStorage.setItem(BUILD_VIEW_KEY, 'type'); renderBuildGroups(); } }, 'By type')),
-                        el('button', { class: 'btn', type: 'button', onclick: applySuggestedCuts, title: 'Cut the cards with the lowest EDHREC synergy and popularity' }, icon('scissors', 15), 'Suggest cuts'),
-                        el('button', { class: 'btn', type: 'button', onclick: () => { S.build.cut.clear(); changed(); } }, 'Keep all'))),
+                        el('button', { class: 'btn', type: 'button', onclick: applySuggestedCuts, title: 'Cut the weakest fits first: expensive, win-more, narrow and hard-to-cast cards. Hover a card to see why.' }, icon('scissors', 15), 'Suggest cuts'),
+                        el('button', { class: 'btn', type: 'button', onclick: () => { S.build.cut.clear(); S.build.why.clear(); changed(); } }, 'Keep all'))),
                 el('div', { id: 'build-groups' })),
             el('aside', { class: 'build-side', id: 'build-side' }))));
     changed();
@@ -1394,6 +1396,9 @@ function renderBuildGroups() {
     const pool = currentPool();
     const deckCards = pool.filter((c) => !isConspiracy(c));
     const groups = buildView() === 'type' ? groupByType(deckCards) : groupByManaValue(deckCards);
+    // Over the target size: mark what the advisor would cut. Cut cards keep the reasons they were cut for.
+    const n = buildNumbers();
+    const live = n.diff > 0 ? new Map(cutPlan(n).map((c) => [c.round, c.reasons])) : new Map();
     $$('.build-view-toggle .btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === buildView())));
     const zone = pool.filter(isConspiracy);
     if (zone.length) groups.push(['Command zone · not counted', zone]);
@@ -1403,14 +1408,20 @@ function renderBuildGroups() {
             el('h3', {}, type, el('span', { class: 'count' }, cards.length === keptN ? String(cards.length) : `${keptN} / ${cards.length}`)),
             el('div', { class: 'pool-grid' }, cards.map((c) => {
                 const cut = S.build.cut.has(c.round);
+                const why = cut ? S.build.why.get(c.round) : live.get(c.round);
+                const note = why ? { title: cut ? 'Why it was cut' : 'Suggested cut', lines: why } : null;
                 const tile = el('button', {
-                    class: `pool-card ${cut ? 'is-cut' : ''}`, type: 'button', 'aria-pressed': String(cut),
-                    'aria-label': `${cut ? 'Restore' : 'Cut'} ${c.name}`,
+                    class: `pool-card ${cut ? 'is-cut' : ''} ${why && !cut ? 'suggest-cut' : ''}`, type: 'button', 'aria-pressed': String(cut),
+                    'aria-label': `${cut ? 'Restore' : 'Cut'} ${c.name}${why ? `. ${note.title}: ${why.join(' ')}` : ''}`,
                     onclick: () => { if (buildLocked()) return; if (S.build.cut.has(c.round)) S.build.cut.delete(c.round); else S.build.cut.add(c.round); changed(); },
                 }, el('img', { src: c.image, alt: c.name, loading: 'lazy', draggable: 'false' }),
                 cut ? el('span', { class: 'cut-tag' }, icon('scissors', 12), 'Cut') : null,
-                c.autoPicked ? el('span', { class: 'auto-tag corner' }, 'auto') : null);
-                attachPreview(tile, c, { tap: false });   // a tap here cuts / restores the card
+                c.autoPicked ? el('span', { class: 'auto-tag corner' }, 'auto') : null,
+                why && !cut ? el('span', { class: 'cut-hint' }, icon('scissors', 11), 'Suggested cut') : null,
+                // Phones: the dot shows the reasons (a tap on the card itself cuts / restores it).
+                why ? el('span', { class: 'why-dot', 'aria-hidden': 'true',
+                    onclick: (e) => { e.stopPropagation(); showCardPopup(c, note); } }, '?') : null);
+                attachPreview(tile, c, { tap: false, note });
                 return tile;
             })));
     }));
@@ -1514,13 +1525,25 @@ function setLandTarget(totalLands) {
     changed();
 }
 
+/** The cut advisor's plan for the kept cards: [{ round, name, reasons }]. */
+function cutPlan(n = buildNumbers()) {
+    const s = S.server;
+    return planCuts({ spells: n.keptSpells, nonbasicLands: n.keptLands, basicsCount: n.basicsCount,
+        deckSize: s.settings.deckSize, targets: s.you.targets, commander: s.you.commander }).cuts;
+}
+
+function applyCuts(cuts) {
+    for (const c of cuts) { S.build.cut.add(c.round); S.build.why.set(c.round, c.reasons); }
+}
+
 function applySuggestedCuts() {
     if (buildLocked()) return;
     const n = buildNumbers();
-    const cuts = suggestCuts({ spells: n.keptSpells, nonbasicLands: n.keptLands, basicsCount: n.basicsCount, deckSize: S.server.settings.deckSize });
+    const cuts = cutPlan(n);
     if (!cuts.length) { toast(n.diff < 0 ? 'You need more cards, not fewer.' : 'Nothing to cut: you are at the target size.'); return; }
-    cuts.forEach((r) => S.build.cut.add(r));
-    toast(`Suggested ${plural(cuts.length, 'cut')} (lowest synergy). Click any card to swap.`);
+    applyCuts(cuts);
+    const how = matchMedia('(hover: none)').matches ? 'Tap the ? on a card' : 'Hover a card';
+    toast(`Suggested ${plural(cuts.length, 'cut')}. ${how} to see why; click any card to swap.`);
     changed();
 }
 
@@ -1528,13 +1551,13 @@ function autoFit() {
     if (buildLocked()) return;
     const s = S.server;
     S.build.cut.clear();
+    S.build.why.clear();
     let n = buildNumbers();
     S.build.basics = recommendBasics({ commander: s.you.commander, spells: n.keptSpells, nonbasicLands: n.keptLands,
         deckSize: s.settings.deckSize, targetLands: Math.max(n.keptLands.length, n.rec.lands) }).basics;
     n = buildNumbers();
     if (n.diff > 0) {
-        suggestCuts({ spells: n.keptSpells, nonbasicLands: n.keptLands, basicsCount: n.basicsCount, deckSize: s.settings.deckSize })
-            .forEach((r) => S.build.cut.add(r));
+        applyCuts(cutPlan(n));
     } else if (n.diff < 0) {
         // Not enough spells: fill the gap with basics in the same color ratio.
         S.build.basics = recommendBasics({ commander: s.you.commander, spells: n.keptSpells, nonbasicLands: n.keptLands,

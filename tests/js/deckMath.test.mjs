@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     apportion, colorPips, deckListText, deckTotal, groupByType, isRamp, landSources, manaCurve,
-    parseManaCost, recommendBasics, recommendedLandCount, suggestCuts,
+    parseManaCost, recommendBasics, recommendedLandCount,
 } from '../../docs/js/draft/deckMath.js';
+import { suggestCuts } from '../../docs/js/draft/cutAdvisor.js';
 
 const spell = (name, cmc, manaCost, extra = {}) => ({ name, cmc, manaCost, type: 'Creature', ...extra });
 const land = (name, producedMana = [], oracleText = '') => ({ name, cmc: 0, type: 'Land', producedMana, oracleText });
@@ -79,7 +80,7 @@ test('fetch lands count as full sources of the basic types they find', () => {
 });
 
 test('suggested cuts remove the lowest-scoring spells to hit deck size', () => {
-    const spells = Array.from({ length: 40 }, (_, i) => spell(`s${i}`, 2, '{G}', { round: i, synergy: i / 100 }));
+    const spells = Array.from({ length: 40 }, (_, i) => spell(`s${i}`, 2, '{G}', { round: i, synergy: i / 100, source: 'edhrec' }));
     const cuts = suggestCuts({ spells, nonbasicLands: [], basicsCount: 24, deckSize: 60 });
     assert.deepEqual(cuts, [0, 1, 2, 3, 4]);
     assert.deepEqual(suggestCuts({ spells: spells.slice(0, 30), nonbasicLands: [], basicsCount: 10, deckSize: 60 }), []);

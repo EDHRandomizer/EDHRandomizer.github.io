@@ -184,19 +184,6 @@ export function recommendBasics({ commander, spells, nonbasicLands, deckSize, ta
     return { ...rec, totalLands, basics, pips, sources };
 }
 
-/** Score for suggesting cuts: EDHRec synergy and popularity (higher = keep). */
-export function keepScore(card) {
-    return 1.5 * (card.synergy || 0) + (card.inclusionRate || 0) + (card.autoPicked ? -0.05 : 0);
-}
-
-/** Suggest which spells to cut so the deck lands on `deckSize`. Returns rounds to cut. */
-export function suggestCuts({ spells, nonbasicLands, basicsCount, deckSize }) {
-    const total = 1 + spells.length + nonbasicLands.length + basicsCount;
-    const excess = total - deckSize;
-    if (excess <= 0) return [];
-    return [...spells].sort((a, b) => keepScore(a) - keepScore(b)).slice(0, excess).map((c) => c.round);
-}
-
 export function deckTotal({ keptCards, basics }) {
     return 1 + keptCards.length + Object.values(basics).reduce((s, n) => s + (n || 0), 0);
 }
