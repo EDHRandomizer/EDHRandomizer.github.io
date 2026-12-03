@@ -791,22 +791,61 @@ function renderRoundInfo() {
         ${next ? `<span class="next-special" title="Scout: ${escapeHtml(next.description)}">${iconSvg('eye', 14)}<span>${next.inRounds === 1 ? 'Next pick' : `In ${next.inRounds} picks`}:</span>${specialIcon(next, 14)}<strong>${escapeHtml(next.name)}</strong></span>` : ''}`;
 }
 
-/** Special rounds stamp their banner down onto its spot as they start, with a small thud (bigger for mythic). */
-function stampSpecialBanner(sp) {
+/**
+ * Special rounds announce themselves on their banner. Common and uncommon: a big copy grows in the empty
+ * space above the cards, then settles into the banner (it never covers the cards). Rare and mythic: the
+ * banner stamps down with a thud through the stage; mythic thuds harder and a glint sweeps across it.
+ */
+function announceSpecial(sp) {
     const banner = $('#stage-banner .special-banner');
     const stage = $('.stage');
-    if (!banner || !stage || !sp) return;
+    if (!banner || !stage || !sp || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    stage.querySelector('.banner-grow')?.remove();
+    if (sp.rarity === 'rare' || sp.rarity === 'mythic') stampBanner(banner, stage, sp.rarity === 'mythic');
+    else growBanner(banner, stage, sp);
+}
+
+function stampBanner(banner, stage, mythic) {
     banner.classList.add('stamp');
+    if (mythic) banner.classList.add('glint');
     stage.classList.remove('thud', 'thud-mythic');
     void stage.offsetWidth;                              // restart the thud if it is still running
     stage.classList.add('thud');
-    stage.classList.toggle('thud-mythic', sp.rarity === 'mythic');
+    stage.classList.toggle('thud-mythic', mythic);
     const done = (e) => {                                // (card animations bubble up here too)
         if (e.target !== stage) return;
         stage.classList.remove('thud', 'thud-mythic');
         stage.removeEventListener('animationend', done);
     };
     stage.addEventListener('animationend', done);
+}
+
+function growBanner(banner, stage, sp) {
+    const b = banner.getBoundingClientRect();
+    const st = stage.getBoundingClientRect();
+    const room = Math.max(0, b.top - st.top - 8);        // the empty space above the banner
+    const left = b.left - st.left + stage.scrollLeft;
+    const top = b.top - st.top + stage.scrollTop;
+    const titleSize = parseFloat(getComputedStyle(banner.querySelector('strong') || banner).fontSize) || 18;
+    const height = room + b.height;
+    // As big as fits: the box's height, and the name on one line across the banner's width.
+    const big = Math.max(titleSize, Math.min(height * 0.42, (b.width - 80) / (Math.max(sp.name.length, 6) * 0.58), 46));
+    const ghost = el('div', { class: `banner-grow rarity-${sp.rarity}`, 'aria-hidden': 'true',
+        style: { left: `${left}px`, top: `${top - room}px`, width: `${b.width}px`, height: `${height}px`,
+            paddingLeft: getComputedStyle(banner).paddingLeft } },     // the name starts where the banner's does
+    el('span', { class: 'ic', html: specialIcon(sp, Math.round(big * 0.9)) }),
+    el('strong', { style: { fontSize: `${big}px` } }, sp.name));
+    stage.append(ghost);
+    banner.style.opacity = '0';
+    const settle = { duration: 450, delay: 950, easing: 'cubic-bezier(.5, 0, .2, 1)', fill: 'forwards' };
+    ghost.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'scale(1.03)', offset: 0.7 }, { opacity: 1, transform: 'none' }],
+        { duration: 320, easing: 'ease-out' });
+    ghost.animate([{ top: `${top - room}px`, height: `${height}px` }, { top: `${top}px`, height: `${b.height}px` }], settle);
+    ghost.querySelector('strong').animate([{ fontSize: `${big}px` }, { fontSize: `${titleSize}px` }], settle);
+    const out = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: 1380, fill: 'forwards' });
+    banner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 1380, fill: 'forwards' })
+        .finished.then(() => { banner.style.opacity = ''; }).catch(() => {});
+    out.finished.then(() => ghost.remove()).catch(() => ghost.remove());
 }
 
 /** Cards lean toward the pointer with a glossy shine (desktop only). */
@@ -963,7 +1002,7 @@ function renderOffers(offers, round, mulliganed = false) {
     $('#stage-banner').innerHTML = special
         ? `<span class="special-banner rarity-${special.rarity}">${specialIcon(special, 22)}<strong>${escapeHtml(special.name)}</strong><span class="special-desc">${escapeHtml(special.description)}</span></span>`
         : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>` : ''));
-    if (special && !mulliganed) stampSpecialBanner(special);
+    if (special && !mulliganed) announceSpecial(special);
     const banner = $('#tip-banner');
     if (tip) {
         banner.hidden = false;
