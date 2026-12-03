@@ -1225,36 +1225,32 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .tip-banner { display: flex; align-items: center; gap: .5rem; border-radius: 6px; }
 .tip-icon { display: inline-flex; font-size: 0; }
 
-/* special round entrances (announceSpecial in app.js). Common/uncommon: a big copy grows in the empty
-   space above the cards, then settles into the banner. Rare/mythic: the banner stamps down with a thud. */
+/* special round entrances (announceSpecial in app.js): a big copy of the banner fills the empty space above
+   the cards (clipped to it, never over them), then settles into the banner. Common/uncommon grow in;
+   rare/mythic stamp their name down with a thud through the stage, and mythic gets a glint. */
 .banner-grow {
     --rar: var(--r-common); position: absolute; z-index: 41; pointer-events: none; display: flex; align-items: center;
-    justify-content: flex-start; gap: .6rem; border-radius: 6px; background: var(--panel); overflow: hidden;
+    justify-content: flex-start; border-radius: 6px; background: var(--panel); overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--rar) 45%, var(--line-2)); border-left: 4px solid var(--rar);
 }
 .banner-grow.rarity-uncommon { --rar: var(--r-uncommon); }
+.banner-grow.rarity-rare { --rar: var(--r-rare); }
+.banner-grow.rarity-mythic { --rar: var(--r-mythic); }
+.banner-grow .gc { display: inline-flex; align-items: center; gap: .6rem; transform-origin: 0 50%; }
 .banner-grow .ic { color: var(--rar); display: inline-flex; }
 .banner-grow strong { color: color-mix(in srgb, var(--rar) 70%, #fff); font-weight: 700; white-space: nowrap; letter-spacing: -.01em; }
-#stage-banner .special-banner.glint { position: relative; overflow: hidden; }
-#stage-banner .special-banner.glint::after {
+.banner-grow.glint::after {
     content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; pointer-events: none;
-    background: linear-gradient(100deg, transparent, rgba(255,240,200,.55) 45%, rgba(255,255,255,.75) 50%, rgba(255,240,200,.55) 55%, transparent);
-    transform: skewX(-20deg); animation: bannerGlint .75s ease-in-out .42s both;
+    background: linear-gradient(100deg, transparent, rgba(255,240,200,.5) 45%, rgba(255,255,255,.75) 50%, rgba(255,240,200,.5) 55%, transparent);
+    transform: skewX(-20deg); animation: bannerGlint .8s ease-in-out .48s both;
 }
 @keyframes bannerGlint { from { left: -40%; } to { left: 120%; } }
-#stage-banner .special-banner.stamp { animation: bannerStamp .5s cubic-bezier(.5, 0, .75, 0) both; transform-origin: 50% 50%; }
 .stage.thud { animation: stageThud .26s linear .26s; }
-.stage.thud.thud-mythic { animation-name: stageThudBig; }
-@keyframes bannerStamp {
-    0% { opacity: 0; transform: scale(1.9); }
-    56% { opacity: 1; transform: scale(1); animation-timing-function: ease-out; }
-    72% { transform: scale(1.05); }
-    100% { opacity: 1; transform: scale(1); }
-}
+.stage.thud.thud-mythic { animation-name: stageThudBig; animation-duration: .34s; }
 @keyframes stageThud { 0%, 100% { transform: none; } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(3px, -1px); } 75% { transform: translate(-1px, 1px); } }
 .stage.thud.thud-mythic { animation-duration: .34s; }
 @keyframes stageThudBig { 0%, 100% { transform: none; } 15% { transform: translate(-8px, 5px); } 35% { transform: translate(7px, -3px); } 55% { transform: translate(-4px, 2px); } 75% { transform: translate(2px, -1px); } }
-@media (prefers-reduced-motion: reduce) { #stage-banner .special-banner.stamp, .stage.thud, #stage-banner .special-banner.glint::after { animation: none; } .banner-grow { display: none; } }
+@media (prefers-reduced-motion: reduce) { .stage.thud { animation: none; } .banner-grow { display: none; } }
 
 /* perk buttons + pills */
 .perk-panel { background: var(--panel); border-radius: 8px; }
