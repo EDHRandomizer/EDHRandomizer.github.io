@@ -19,13 +19,15 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
     // Advanced (mirrors api/draft_engine.py DEFAULT_SETTINGS: every default is how the draft has always played)
     optionsPerRound: 3, solRingGameChanger: true, weightInclusion: true, weightSynergy: true, weightPrice: true,
     typeBalance: true, rampCurve: true, roundVariety: true, offColorFetchFilter: true, specialFrequency: 'normal', thinCounterspells: true,
-    disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true };
+    disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true,
+    newCommanderBias: 'normal', newCardBias: 'light' };
 // Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
 const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommendations'], ['essentials', 'Essentials Round'],
     ['mana_value', 'X-Drop Round'], ['commander_staples', 'Commander Staples'], ['high_synergy', 'High Synergy'],
     ['premium_lands', 'Premium Lands'], ['mdfc_lands', 'MDFC Lands'], ['expensive', '$$$ Round'], ['blind', 'Blind Pick'],
     ['scangtech', 'ScangTech'], ['jptech', 'JpTech'], ['silver_border', 'Silver-Border'], ['wincons', 'Win Conditions'], ['test_cards', 'Playtest Cards'],
     ['conspiracy', 'Conspiracy'], ['gamechangers', 'Game Changer'], ['banned', 'Banned!'], ['final', 'Final Round (last pick)']];
+const NEW_BIAS = [['off', 'Off'], ['light', 'Light'], ['normal', 'Normal'], ['strong', 'Strong']];
 const FREQUENCY = [['low', 'Fewer (30% per pick)'], ['normal', 'Normal (55% per pick)'], ['high', 'More (75% per pick)']];
 const BALANCE = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']];
 const BALANCE_STRENGTH = { off: 0, light: 0.5, full: 1 };      // mirrors api/commander_power.py
@@ -501,6 +503,7 @@ const ADVANCED_FIELDS = {
     roundVariety: ['#set-w-variety', 'check'], adaptive: ['#set-adaptive', 'check'], commanderFit: ['#set-cmd-fit', 'check'],
     popularityCurve: ['#set-cmd-curve', 'check'], specialRounds: ['#set-special', 'check'], specialFrequency: ['#set-special-freq', 'value'],
     specialExtraTime: ['#set-special-time', 'check'], hints: ['#set-hints', 'check'],
+    newCommanderBias: ['#set-new-cmd', 'value'], newCardBias: ['#set-new-cards', 'value'],
 };
 
 function changedAdvanced(draft) {
@@ -570,6 +573,8 @@ function renderSettings() {
             advToggle('set-adaptive', 'Adapt offers to your picks (Recommander)', draft.adaptive === true, ro,
                 'Off by default. When on, after each pick your drafted cards are sent to Recommander, which scores the remaining pool for your deck. Cards it recommends get boosted and cards it doesn\'t list slowly fade (down to 0.5x). The effect grows over the first 15 picks and is weakened when Recommander knows few of the cards in your pool.',
                 'It tends to help players who already drafted well, which widened skill gaps, so it starts off.'),
+            option(field('Favor cards from new sets', select('set-new-cards', NEW_BIAS, draft.newCardBias || 'light', ro)),
+                'Cards first printed in the 3 newest releases get the same multiplier as new commanders: at Light (default) 1.5x for the newest release, 1.23x and 1.1x for the two before; Normal is 2x / 1.45x / 1.2x; Strong 3x / 1.9x / 1.4x. Reprints do not count.'),
             option(field('Commander balancing', select('set-balance', BALANCE, draft.balance || 'light', ro)),
                 'Each commander has a power score (from EDHREC bracket data, salt, card quality, mana values, tutors and engine text, rebuilt weekly). Compared with the other commanders at the table, a weaker commander\'s offers lean toward its most-played and pricier cards; a stronger one\'s lean toward its less-played, cheaper cards. It never adds generic staples or changes perks.',
                 'Light is half strength (default), Full is full strength: at full, a weak commander\'s top cards come up about 2.7x as often. Off: no balancing. Solo drafts are never balanced. Hover the small dot on each commander on the locked-in screen to see its power.')),
@@ -581,7 +586,10 @@ function renderSettings() {
             advToggle('set-cmd-fit', 'Show draft-unfriendly commanders less', draft.commanderFit !== false, ro,
                 'Looks at how each commander\'s decks are actually built (EDHREC\'s theme tags). Counterspells, extra turns and combo only cost a commander a lot when they are THE way to build it, clearly ahead of its best other build: Baral, Kinnan or Narset come up about 40% as often, the most extreme about 30%. When there is a real alternative (Eluge and Talrand as spellslinger, Urza as artifacts), a popular unfun build costs only a little, 15% at most.',
                 'Control gets a slight nudge at most (up to 30% when a commander is nearly always built as control). Stax is not held against anyone. Of the top 1,400 commanders about 15 drop below 60% and about 50 below 80%; over 85% are untouched. Rebuilt weekly.',
-                'Off: they come up as often as their popularity says.')),
+                'Off: they come up as often as their popularity says.'),
+            option(field('Favor commanders from new sets', select('set-new-cmd', NEW_BIAS, draft.newCommanderBias || 'normal', ro)),
+                'Commanders first printed in the 3 newest releases (with their Commander decks) come up more. Normal: the newest release is 2x as likely, the one before 1.45x, the third 1.2x; Light is 1.5x / 1.23x / 1.1x; Strong is 3x / 1.9x / 1.4x. Older commanders are untouched.',
+                'New commanders also skip the popularity curve and count as average, so a big new hit is as likely as any other new commander. At Normal about 1 roll in 7 includes a commander from the newest set (1 in 12 with this off). The release list is rebuilt weekly.')),
 
         advGroup('Special rounds',
             advToggle('set-special', 'Special rounds', draft.specialRounds !== false, ro,

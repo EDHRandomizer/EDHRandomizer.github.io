@@ -45,7 +45,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from api import commander_power, special_rounds
+from api import commander_power, recent_sets, special_rounds
 from api.commanders import NOT_FOR_DRAFT
 from api.card_roles import ESSENTIALS, compute_targets, essential_counts, roles_for
 
@@ -103,6 +103,8 @@ DEFAULT_SETTINGS = {
     'thinCounterspells': True,     # counterspell-heavy pools are thinned to the average blue commander's rate
     'commanderFit': True,          # commanders that can only be built as counterspells / combo... come up less
     'popularityCurve': True,       # commander choices center on mid-popularity commanders
+    'newCommanderBias': 'normal',  # commanders from the 3 newest releases come up more: off / light / normal / strong
+    'newCardBias': 'light',        # ...and so do cards first printed in them (api/recent_sets.py)
     'hints': True,                 # offer chips and sidebar guides (client only)
 }
 BOOL_SETTINGS = ('includeGameChangers', 'adaptive', 'specialRounds', 'noExtraTurns', 'solRingGameChanger',
@@ -194,6 +196,9 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         settings['specialFrequency'] = raw['specialFrequency']
     if isinstance(raw.get('disabledSpecials'), list):
         settings['disabledSpecials'] = sorted({k for k in raw['disabledSpecials'] if k in special_rounds.SPECIAL_ROUNDS})
+    for key in ('newCommanderBias', 'newCardBias'):
+        if raw.get(key) in recent_sets.STRENGTH:
+            settings[key] = raw[key]
     if raw.get('balance') in commander_power.BALANCE_LEVELS:
         settings['balance'] = raw['balance']
     return settings
@@ -888,7 +893,7 @@ def base_weight(card: Dict[str, Any], rules: Optional[Dict[str, Any]] = None) ->
         w *= synergy_factor(card.get('synergy') or 0)
     if rules.get('weightPrice', True):
         w *= price_factor(_price_value(card))
-    return w
+    return w * recent_sets.multiplier(card.get('name', ''), rules.get('newCardBias', 'off'))
 
 
 def adaptive_factor(card: Dict[str, Any], recs: Optional[Dict[str, Any]], coverage: float = 1.0) -> float:

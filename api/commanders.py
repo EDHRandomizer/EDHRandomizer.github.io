@@ -93,9 +93,11 @@ def color_ok(identity: List[str], mode: Optional[str], chosen: List[str]) -> boo
 
 def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[List[str]] = None,
                         rng: Optional[random.Random] = None, exclude: Optional[set] = None,
-                        period: str = DEFAULT_PERIOD, fit: bool = True, curve: bool = True) -> List[Dict[str, Any]]:
+                        period: str = DEFAULT_PERIOD, fit: bool = True, curve: bool = True,
+                        new_bias: str = 'off') -> List[Dict[str, Any]]:
     """Commander choices for one player, honouring their perks. `fit`: offer counterspell / combo commanders
-    less often; `curve`: center choices on mid-popularity commanders (off: every rank up to MAX_RANK alike)."""
+    less often; `curve`: center choices on mid-popularity commanders (off: every rank up to MAX_RANK alike);
+    `new_bias`: favor commanders from the newest releases (api/recent_sets.py: off / light / normal / strong)."""
     rng = rng or random.Random()
     eff = combine_effects(perks)
     chosen = validate_colors(eff, colors)
@@ -107,11 +109,22 @@ def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[Li
     width = 300
 
     from api.commander_power import offer_weight
+    from api import recent_sets
+
+    def popularity(rank):
+        return math.exp(-((rank - center) ** 2) / (2 * width ** 2)) + 1e-6 if curve else 1.0
+
+    # New-release commanders skip the bell curve: they get the average popularity, so a big new hit is as
+    # likely as any other new commander (then the new-release multiplier on top).
+    average = sum(popularity(r['rank']) for r in rows) / max(1, len(rows))
+    biased = recent_sets.STRENGTH.get(new_bias, 0) > 0
 
     def weight(r):
         # Popularity bell curve x draft fit (counterspell and combo commanders turn up less; api/commander_power.py)
-        pop = math.exp(-((r['rank'] - center) ** 2) / (2 * width ** 2)) + 1e-6 if curve else 1.0
-        return pop * (offer_weight(r['name']) if fit else 1.0)
+        # x new-release bias
+        new = biased and recent_sets.release_age(r['name']) is not None
+        pop = average if new else popularity(r['rank'])
+        return pop * (offer_weight(r['name']) if fit else 1.0) * recent_sets.multiplier(r['name'], new_bias)
 
     # Weighted sampling without replacement (salty commanders first for the Salty perk; if a color
     # filter leaves too few of them, the rest of the list fills in), then verify with Scryfall.

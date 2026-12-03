@@ -481,7 +481,8 @@ def op_generate_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
                                          exclude={t for t in taken if t},
                                          period=(session.get('settings') or {}).get('commanderPeriod', 'month'),
                                          fit=draft_settings.get('commanderFit', True) is not False,
-                                         curve=draft_settings.get('popularityCurve', True) is not False)
+                                         curve=draft_settings.get('popularityCurve', True) is not False,
+                                         new_bias=draft_settings.get('newCommanderBias', 'normal'))
     except ValueError as e:
         raise SessionError(400, str(e))
     if not commanders:

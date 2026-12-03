@@ -22,17 +22,19 @@ jobs:
         run: python scripts/build_card_roles.py
       - name: Build special-round card lists
         run: python scripts/build_special_lists.py || echo "special lists not refreshed (keeping the last snapshot)"
+      - name: Find the newest releases (new commander / card bias)
+        run: python scripts/build_recent_sets.py || echo "recent sets not refreshed (keeping the last snapshot)"
       - name: Score commander power and draft fit (top 1400, ~45 min)
         run: python scripts/commander_power.py --top 1400 --write-table --show 5 || echo "commander power not refreshed (keeping the last snapshot)"
       - name: Commit if changed
         run: |
-          if git diff --quiet api/data/card_roles.json api/data/special_lists.json api/data/commander_power.json; then
+          if git diff --quiet api/data/card_roles.json api/data/special_lists.json api/data/commander_power.json api/data/recent_sets.json; then
             echo "No changes"
             exit 0
           fi
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
-          git add api/data/card_roles.json api/data/special_lists.json api/data/commander_power.json
+          git add api/data/card_roles.json api/data/special_lists.json api/data/commander_power.json api/data/recent_sets.json
           git commit -m "🤖 Update card data - $(date -u +'%Y-%m-%d')"
           git pull --rebase origin main
           git push

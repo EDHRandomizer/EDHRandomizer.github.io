@@ -229,3 +229,58 @@ def test_cards_carry_tags_for_the_cut_advisor():
     assert tags('Flying\nWhen this creature enters, draw a card.') == []
     assert tags('Target creature gains indestructible until end of turn.', 'Instant') == []
     assert tags('', 'Land') == []
+
+
+# ---------------- new-release bias ----------------
+
+def _recent(monkeypatch, ages):
+    from api import recent_sets
+    monkeypatch.setattr(recent_sets, '_AGES', dict(ages))
+
+
+def test_new_release_multiplier_curve(monkeypatch):
+    from api import recent_sets as rs
+    _recent(monkeypatch, {'Newest': 0, 'Second': 1, 'Third': 2, 'Front Face': 0})
+    assert rs.multiplier('Newest', 'normal') == 2.0
+    assert abs(rs.multiplier('Second', 'normal') - 1.45) < 1e-9 and abs(rs.multiplier('Third', 'normal') - 1.2025) < 1e-9
+    assert rs.multiplier('Newest', 'light') == 1.5 and rs.multiplier('Newest', 'strong') == 3.0
+    assert rs.multiplier('Old Card', 'strong') == 1.0 and rs.multiplier('Newest', 'off') == 1.0
+    assert rs.multiplier('Front Face // Back Face', 'normal') == 2.0     # double-faced names
+
+
+def test_recent_sets_snapshot_has_three_releases_of_new_cards():
+    import json, os
+    from api import recent_sets as rs
+    path = os.path.join(os.path.dirname(rs.__file__), 'data', 'recent_sets.json')
+    releases = json.load(open(path, encoding='utf-8'))['releases']
+    assert len(releases) == rs.RECENT_RELEASES
+    assert all(len(r['cards']) >= 40 for r in releases)
+    assert [r['released'] for r in releases] == sorted((r['released'] for r in releases), reverse=True)
+    assert 'Sol Ring' not in {n for r in releases for n in r['cards']}           # reprints don't count
+
+
+def test_new_commanders_come_up_more_and_skip_the_popularity_curve(monkeypatch):
+    import api.commander_power as cp
+    monkeypatch.setattr(cp, 'offer_weight', lambda name: 1.0)
+    rows = [{'name': f'M{i}', 'rank': 600 + i, 'salt': 0} for i in range(40)] + [{'name': 'Big New Hit', 'rank': 5, 'salt': 0}]
+    _recent(monkeypatch, {'M0': 0, 'M1': 0, 'Big New Hit': 0})
+    plain = _hits(monkeypatch, rows, {'M0', 'M1'}, new_bias='off')
+    assert _hits(monkeypatch, rows, {'M0', 'M1'}, new_bias='normal') > plain * 1.6       # ~x2
+    assert _hits(monkeypatch, rows, {'Big New Hit'}, new_bias='off') < 5                 # rank 5: far off the curve
+    assert _hits(monkeypatch, rows, {'Big New Hit'}, new_bias='normal') > 20             # as likely as other new ones
+
+
+def test_new_cards_weigh_more_in_offers(monkeypatch):
+    from api.draft_engine import base_weight
+    _recent(monkeypatch, {'Fresh Card': 0})
+    card = {'name': 'Fresh Card', 'inclusionRate': 0.3, 'synergy': 0.1}
+    old = dict(card, name='Old Card')
+    assert base_weight(card, {'newCardBias': 'light'}) == 1.5 * base_weight(old, {'newCardBias': 'light'})
+    assert base_weight(card, {'newCardBias': 'off'}) == base_weight(old, {})
+
+
+def test_new_release_settings_are_validated():
+    from api.draft_engine import DEFAULT_SETTINGS, normalize_settings
+    assert DEFAULT_SETTINGS['newCommanderBias'] == 'normal' and DEFAULT_SETTINGS['newCardBias'] == 'light'
+    s = normalize_settings({'newCommanderBias': 'strong', 'newCardBias': 'bogus'})
+    assert s['newCommanderBias'] == 'strong' and s['newCardBias'] == 'light'
