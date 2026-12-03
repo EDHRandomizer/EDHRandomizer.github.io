@@ -830,19 +830,6 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 .special-banner.rarity-uncommon { border-color: var(--r-uncommon); }
 .special-banner.rarity-rare { border-color: var(--r-rare); }
 .special-banner.rarity-mythic { border-color: var(--r-mythic); box-shadow: none; }
-.special-splash {
-    position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 8; text-align: center; pointer-events: none;
-    padding: 1.4rem 2.2rem; border-radius: 18px; background: rgba(12,15,22,.94); border: 1px solid var(--gold);
-    box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: splash 2.6s ease both; max-width: min(520px, 90vw);
-}
-.special-splash.surprise { border-color: #9d8cc4; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
-.special-splash.rarity-mythic { border-color: var(--r-mythic); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
-.splash-eyebrow { font-size: .74rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-.splash-name { font-size: 2rem; font-weight: 800; margin: .2rem 0; color: var(--gold-2); }
-.special-splash.surprise .splash-name { color: #cfc3e6; }
-.splash-desc { color: #b9bcc2; }
-@keyframes splash { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.85); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
-    20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -56%); } }
 .offers.blind .offer .face { visibility: hidden; }
 .offers.blind .flip-btn { display: none; }
 .blind-face {
@@ -857,9 +844,6 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 
 .offers.five-up { gap: clamp(10px, 1.2vw, 18px); }
 .offers.five-up .offer { width: clamp(118px, min(calc((100vw - 340px - 200px) / 5), 34vh), 230px); }
-.special-splash { top: 15%; animation-duration: 1.8s; padding: 1rem 1.8rem; }
-.special-splash .splash-name { font-size: 1.6rem; }
-@media (max-width: 980px) { .special-splash { top: 8%; } }
 
 /* ---------- multiplayer: selected (not yet locked in) offer ---------- */
 .offer.selected { transform: translateY(-12px) scale(1.04); }
@@ -1241,29 +1225,19 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .tip-banner { display: flex; align-items: center; gap: .5rem; border-radius: 6px; }
 .tip-icon { display: inline-flex; font-size: 0; }
 
-/* special round splash: covers the whole stage cell (never half over the cards or the banner) */
-.special-splash {
-    --rar: var(--r-common);
-    grid-area: stage; position: relative; left: auto; top: auto; transform: none; z-index: 20; max-width: none;
-    display: flex; align-items: center; justify-content: center; padding: 1rem; border: 0; border-radius: 0;
-    background: rgba(13,14,16,.8); backdrop-filter: blur(3px); box-shadow: none; pointer-events: none;
-    animation: splashFade 1.8s ease both;
+/* special round: the banner stamps down onto its spot, with a small thud through the stage */
+#stage-banner .special-banner.stamp { animation: bannerStamp .5s cubic-bezier(.5, 0, .75, 0) both; transform-origin: 50% 50%; }
+.stage.thud { animation: stageThud .26s linear .26s; }
+.stage.thud.thud-mythic { animation-name: stageThudBig; }
+@keyframes bannerStamp {
+    0% { opacity: 0; transform: scale(1.9); }
+    56% { opacity: 1; transform: scale(1); animation-timing-function: ease-out; }
+    72% { transform: scale(1.05); }
+    100% { opacity: 1; transform: scale(1); }
 }
-.special-splash.rarity-uncommon { --rar: var(--r-uncommon); }
-.special-splash.rarity-rare { --rar: var(--r-rare); }
-.special-splash.rarity-mythic { --rar: var(--r-mythic); }
-.splash-card {
-    width: min(440px, 100%); text-align: center; padding: 1.3rem 1.6rem 1.4rem; border-radius: 10px;
-    background: var(--panel); border: 1px solid var(--line-2); border-top: 3px solid var(--rar);
-    box-shadow: 0 18px 50px rgba(0,0,0,.55); animation: splashCard 1.8s ease both;
-}
-.splash-icon { display: flex; justify-content: center; color: var(--rar); margin-bottom: .55rem; }
-.splash-eyebrow { font-family: var(--mono); font-size: .7rem; letter-spacing: .12em; color: var(--rar); }
-.special-splash .splash-name { font-size: 1.5rem; font-weight: 700; color: var(--text); margin: .25rem 0 .3rem; letter-spacing: -.01em; }
-.splash-desc { color: var(--muted); font-size: .92rem; }
-@keyframes splashFade { 0% { opacity: 0; } 10% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes splashCard { 0% { transform: translateY(10px) scale(.97); } 14% { transform: none; } 100% { transform: translateY(-4px); } }
-@media (max-width: 980px) { .special-splash { top: auto; position: fixed; inset: 0; } }
+@keyframes stageThud { 0%, 100% { transform: none; } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(3px, -1px); } 75% { transform: translate(-1px, 1px); } }
+@keyframes stageThudBig { 0%, 100% { transform: none; } 20% { transform: translate(-6px, 3px); } 45% { transform: translate(5px, -2px); } 70% { transform: translate(-2px, 2px); } }
+@media (prefers-reduced-motion: reduce) { #stage-banner .special-banner.stamp, .stage.thud { animation: none; } }
 
 /* perk buttons + pills */
 .perk-panel { background: var(--panel); border-radius: 8px; }
@@ -1761,7 +1735,7 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .perk-btn.rarity-mythic:not(:disabled), .perk-pill.rarity-mythic { box-shadow: 0 0 10px color-mix(in srgb, var(--r-mythic) 30%, transparent); }
 .perk-btn.armed[class*="rarity-"] { border-color: var(--rar); background: color-mix(in srgb, var(--rar) 30%, var(--panel-2)); box-shadow: 0 0 14px color-mix(in srgb, var(--rar) 45%, transparent); }
 
-/* special rounds: banner over the cards, the splash, and the list in the lobby settings */
+/* special rounds: banner over the cards and the list in the lobby settings */
 .special-banner[class*="rarity-"] {
     border-color: color-mix(in srgb, var(--rar) 45%, var(--line-2)); border-left: 4px solid var(--rar);
     background: linear-gradient(90deg, color-mix(in srgb, var(--rar) 22%, var(--panel)) 0%, var(--panel) 55%, color-mix(in srgb, var(--rar) 10%, var(--panel)) 100%);
@@ -1770,12 +1744,6 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .special-banner[class*="rarity-"] .ic { color: var(--rar); }
 .special-banner[class*="rarity-"] strong { color: color-mix(in srgb, var(--rar) 70%, #fff); }
 .special-banner.rarity-mythic { box-shadow: 0 0 18px color-mix(in srgb, var(--r-mythic) 30%, transparent); }
-.special-splash .splash-card {
-    border-color: color-mix(in srgb, var(--rar) 40%, var(--line-2)); border-top-color: var(--rar);
-    background: radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--rar) 18%, transparent), transparent 70%), var(--panel);
-    box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 40px color-mix(in srgb, var(--rar) 22%, transparent);
-}
-.special-splash .splash-eyebrow { text-transform: uppercase; }
 .special-types .check .rar-gem { margin-left: auto; }
 
 /* ======================================================================

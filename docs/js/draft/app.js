@@ -791,21 +791,22 @@ function renderRoundInfo() {
         ${next ? `<span class="next-special" title="Scout: ${escapeHtml(next.description)}">${iconSvg('eye', 14)}<span>${next.inRounds === 1 ? 'Next pick' : `In ${next.inRounds} picks`}:</span>${specialIcon(next, 14)}<strong>${escapeHtml(next.name)}</strong></span>` : ''}`;
 }
 
-/** Special rounds: a splash as they start (surprise rounds aren't announced, so they get a bigger one). */
-function specialSplash(sp) {
-    // A grid item laid over the whole stage cell (cards, banner and buttons), with a backdrop, so it
-    // never half-covers anything; it fades out on its own and doesn't block clicks.
-    const layout = $('.draft-layout');
-    if (!layout || !sp) return;
-    layout.querySelector('.special-splash')?.remove();
-    const node = el('div', { class: `special-splash rarity-${sp.rarity}`, role: 'status' },
-        el('div', { class: 'splash-card' },
-            el('div', { class: 'splash-icon', html: specialIcon(sp, 30) }),
-            el('div', { class: 'splash-eyebrow' }, sp.key === 'final' ? 'Last card pick' : `Special round · ${sp.rarity}`),
-            el('div', { class: 'splash-name' }, sp.name),
-            el('div', { class: 'splash-desc' }, sp.description)));
-    layout.append(node);
-    setTimeout(() => node.remove(), 1800);
+/** Special rounds stamp their banner down onto its spot as they start, with a small thud (bigger for mythic). */
+function stampSpecialBanner(sp) {
+    const banner = $('#stage-banner .special-banner');
+    const stage = $('.stage');
+    if (!banner || !stage || !sp) return;
+    banner.classList.add('stamp');
+    stage.classList.remove('thud', 'thud-mythic');
+    void stage.offsetWidth;                              // restart the thud if it is still running
+    stage.classList.add('thud');
+    stage.classList.toggle('thud-mythic', sp.rarity === 'mythic');
+    const done = (e) => {                                // (card animations bubble up here too)
+        if (e.target !== stage) return;
+        stage.classList.remove('thud', 'thud-mythic');
+        stage.removeEventListener('animationend', done);
+    };
+    stage.addEventListener('animationend', done);
 }
 
 /** Cards lean toward the pointer with a glossy shine (desktop only). */
@@ -912,7 +913,6 @@ function renderOffers(offers, round, mulliganed = false) {
     host.classList.remove('waiting');
     host.classList.toggle('blind', blind);
     $('.stage')?.setAttribute('data-special', special?.key || '');
-    if (special && !mulliganed) specialSplash(special);
     host.style.setProperty('--n', String(offers.length));
     host.closest('.stage')?.style.setProperty('--n', String(offers.length));   // the round banner spans the row
     host.classList.toggle('mulliganed', mulliganed);
@@ -963,6 +963,7 @@ function renderOffers(offers, round, mulliganed = false) {
     $('#stage-banner').innerHTML = special
         ? `<span class="special-banner rarity-${special.rarity}">${specialIcon(special, 22)}<strong>${escapeHtml(special.name)}</strong><span class="special-desc">${escapeHtml(special.description)}</span></span>`
         : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>` : ''));
+    if (special && !mulliganed) stampSpecialBanner(special);
     const banner = $('#tip-banner');
     if (tip) {
         banner.hidden = false;
