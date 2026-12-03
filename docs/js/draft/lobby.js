@@ -589,7 +589,7 @@ function renderSettings() {
                 'Off: they come up as often as their popularity says.'),
             option(field('Favor commanders from new sets', select('set-new-cmd', NEW_BIAS, draft.newCommanderBias || 'normal', ro)),
                 'Commanders first printed in the 3 newest releases (with their Commander decks) come up more. Normal: the newest release is 2x as likely, the one before 1.45x, the third 1.2x; Light is 1.5x / 1.23x / 1.1x; Strong is 3x / 1.9x / 1.4x. Older commanders are untouched.',
-                'New commanders also skip the popularity curve and count as average, so a big new hit is as likely as any other new commander. At Normal about 1 roll in 7 includes a commander from the newest set (1 in 12 with this off). The release list is rebuilt weekly.')),
+                'New commanders also feel the popularity curve only halfway (their popularity moves halfway toward the average), so a big new hit shows up more than the curve alone allows, though still less than a mid-ranked new commander. At Normal about 1 roll in 6 includes a commander from the newest set (1 in 12 with this off). The release list is rebuilt weekly.')),
 
         advGroup('Special rounds',
             advToggle('set-special', 'Special rounds', draft.specialRounds !== false, ro,

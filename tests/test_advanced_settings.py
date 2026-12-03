@@ -259,7 +259,7 @@ def test_recent_sets_snapshot_has_three_releases_of_new_cards():
     assert 'Sol Ring' not in {n for r in releases for n in r['cards']}           # reprints don't count
 
 
-def test_new_commanders_come_up_more_and_skip_the_popularity_curve(monkeypatch):
+def test_new_commanders_come_up_more_and_feel_the_popularity_curve_only_partly(monkeypatch):
     import api.commander_power as cp
     monkeypatch.setattr(cp, 'offer_weight', lambda name: 1.0)
     rows = [{'name': f'M{i}', 'rank': 600 + i, 'salt': 0} for i in range(40)] + [{'name': 'Big New Hit', 'rank': 5, 'salt': 0}]
@@ -267,7 +267,8 @@ def test_new_commanders_come_up_more_and_skip_the_popularity_curve(monkeypatch):
     plain = _hits(monkeypatch, rows, {'M0', 'M1'}, new_bias='off')
     assert _hits(monkeypatch, rows, {'M0', 'M1'}, new_bias='normal') > plain * 1.6       # ~x2
     assert _hits(monkeypatch, rows, {'Big New Hit'}, new_bias='off') < 5                 # rank 5: far off the curve
-    assert _hits(monkeypatch, rows, {'Big New Hit'}, new_bias='normal') > 20             # as likely as other new ones
+    hit = _hits(monkeypatch, rows, {'Big New Hit'}, new_bias='normal')
+    assert 10 < hit < _hits(monkeypatch, rows, {'M0'}, new_bias='normal')    # partly flattened: up, but below mid-ranked
 
 
 def test_new_cards_weigh_more_in_offers(monkeypatch):

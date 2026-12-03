@@ -114,16 +114,18 @@ def generate_commanders(source, perks: List[Dict[str, Any]], colors: Optional[Li
     def popularity(rank):
         return math.exp(-((rank - center) ** 2) / (2 * width ** 2)) + 1e-6 if curve else 1.0
 
-    # New-release commanders skip the bell curve: they get the average popularity, so a big new hit is as
-    # likely as any other new commander (then the new-release multiplier on top).
+    # New-release commanders feel the bell curve only partly: their popularity is moved FLATTEN of the way
+    # toward the average, so a big new hit (far off the curve) shows up more, but still less than a
+    # mid-ranked new commander (then the new-release multiplier on top).
     average = sum(popularity(r['rank']) for r in rows) / max(1, len(rows))
     biased = recent_sets.STRENGTH.get(new_bias, 0) > 0
 
     def weight(r):
         # Popularity bell curve x draft fit (counterspell and combo commanders turn up less; api/commander_power.py)
         # x new-release bias
-        new = biased and recent_sets.release_age(r['name']) is not None
-        pop = average if new else popularity(r['rank'])
+        pop = popularity(r['rank'])
+        if biased and recent_sets.release_age(r['name']) is not None:
+            pop += recent_sets.FLATTEN * (average - pop)
         return pop * (offer_weight(r['name']) if fit else 1.0) * recent_sets.multiplier(r['name'], new_bias)
 
     # Weighted sampling without replacement (salty commanders first for the Salty perk; if a color

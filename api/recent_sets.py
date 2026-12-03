@@ -10,9 +10,10 @@ multiplied by
 so at Normal the newest release is x2, the one before x1.45, the third x1.2; at Light x1.5 / x1.23 / x1.1;
 at Strong x3 / x1.9 / x1.4. Everything older is untouched (x1).
 
-Commanders from these releases also skip the popularity bell curve (api/commanders.py): they get the
-average popularity of all commanders instead, so a big new hit (The Borg Queen, rank 8) is as likely as
-any other new commander rather than almost never showing up.
+Commanders from these releases also feel the popularity bell curve only partly (api/commanders.py):
+their popularity moves FLATTEN (half) of the way toward the average of all commanders. A big new hit
+(The Borg Queen, rank 8) comes up more than the curve alone allows, but still less than a mid-ranked
+new commander.
 """
 
 import json
@@ -21,6 +22,7 @@ from typing import Dict, Optional
 
 RECENT_RELEASES = 3
 DECAY = 0.45
+FLATTEN = 0.5    # how far new commanders' popularity moves toward the average (0 = plain curve, 1 = average)
 STRENGTH = {'off': 0.0, 'light': 0.5, 'normal': 1.0, 'strong': 2.0}
 
 _AGES: Optional[Dict[str, int]] = None
