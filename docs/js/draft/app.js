@@ -685,7 +685,8 @@ function renderFocus() {
             e.currentTarget.textContent = showingBack ? 'Show other face' : 'Show front';
         } }, 'Show other face') : null),
         meta(...(chips.length ? cardBadges(card, chips) : [])),
-        card.blessed ? el('p', { class: 'blessing-note focus-blessing' }, blessingNote(card)) : null,
+        // (replaceChildren would print a null as "null": only pass the note when there is one)
+        ...(card.blessed ? [el('p', { class: 'blessing-note focus-blessing' }, blessingNote(card))] : []),
         action(serverSelect() ? el('p', { class: 'muted small focus-note' }, 'Selected. It\'s picked when the timer ends.')
             : el('button', { class: 'btn btn-gold btn-big btn-wide', type: 'button', onclick: lockIn }, blind ? 'Pick this card' : `Pick ${card.name.split(' // ')[0]}`)));
 }
