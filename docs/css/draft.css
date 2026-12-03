@@ -1811,3 +1811,57 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 @keyframes typeBar { 35% { filter: brightness(1.7); box-shadow: 0 0 10px rgba(240,199,90,.8); } }
 .type-row .plus-one { left: auto; right: 2.6rem; top: -2px; }
 @media (prefers-reduced-motion: reduce) { .type-row.landing, .type-row.landing .ess-bar div, .mana-row.landing, .mana-row.landing .mana-bar div { animation: none; } }
+
+/* ======================================================================
+   Polish: finished rows settle back, tip as the suggested card's ribbon, extra chips behind "+N",
+   focus on hover, sound toggle, finished-deck reveal.
+   ====================================================================== */
+/* a target reached: the bar fills, glows gold, cools to green, then the row steps back */
+.ess-row.ess-met, .ess-row.ess-plenty { opacity: .5; transition: opacity .3s; }
+.ess-row.ess-met:hover, .ess-row.ess-plenty:hover, .ess-row.ess-met:focus-visible, .ess-row.ess-plenty:focus-visible,
+.ess-row.landing, .ess-row.grew { opacity: 1; }
+.ess-row.reached { animation: essFlash 1.4s ease-out, essSettle 2.8s ease-in-out both; }
+@keyframes essSettle { 0%, 70% { opacity: 1; } 100% { opacity: .5; } }
+.ess-row.reached .ess-bar div { transform-origin: 0 50%; animation: barReach 1.6s ease-out both; }
+@keyframes barReach {
+    0% { transform: scaleX(.8); background: var(--gold-2); box-shadow: 0 0 12px rgba(226,179,65,.9); }
+    30% { transform: none; background: var(--gold-2); box-shadow: 0 0 12px rgba(226,179,65,.8); }
+    100% { background: var(--ok); box-shadow: 0 0 0 rgba(226,179,65,0); }
+}
+
+/* the pick tip lives on the suggested card's ribbon; hover it for the reason */
+.suggest-ribbon { display: inline-flex; align-items: center; gap: .25rem; cursor: help; }
+.suggest-ribbon.tip-curve { background: #b0c2d6; color: #111821; }
+.suggest-ribbon[data-tip]:hover::after, .suggest-ribbon[data-tip]:focus-visible::after {
+    left: 50%; right: auto; transform: translateX(-50%); width: 250px; text-align: left; }
+.badge-more { color: var(--muted); background: transparent; border-style: dashed; cursor: help; }
+.badge-more[data-tip]:hover::after, .badge-more[data-tip]:focus-visible::after {
+    left: 50%; right: auto; transform: translateX(-50%); width: 240px; white-space: pre-line; text-align: left; }
+
+/* focus on hover: the other offers step back */
+@media (hover: hover) {
+    .offers .offer .offer-card { transition: filter .22s ease; }
+    .offers:has(.offer:not(:disabled):hover) .offer:not(:hover):not(:disabled):not(.selected) .offer-card { filter: brightness(.6) saturate(.7); }
+}
+
+.sound-toggle { padding: .35rem .5rem; display: inline-flex; align-items: center; color: var(--muted); }
+.sound-toggle[aria-pressed="true"] { color: var(--gold-2); border-color: var(--gold); }
+
+/* finished deck reveal */
+.deck-view.revealing .deck-columns .stack-card { animation: revealCard .5s cubic-bezier(.2,.9,.3,1.25) calc(.25s + var(--d, 0ms)) both; }
+@keyframes revealCard { from { opacity: 0; transform: translateY(-28px) scale(.9); } }
+.deck-view.revealing .deck-hero .curve-bar { transform-origin: 50% 100%; animation: growBar .6s cubic-bezier(.2,.9,.3,1.2) calc(.2s + var(--i, 0) * 70ms) both; }
+@keyframes growBar { from { transform: scaleY(0); } }
+.deck-stamp { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem; margin: .7rem 0 .2rem; padding: .45rem .8rem; width: fit-content;
+    border: 1px solid rgba(201,164,92,.5); border-radius: 8px; background: rgba(201,164,92,.08); font-size: .84rem; color: var(--text); }
+.deck-stamp span { display: inline-flex; align-items: center; gap: .25rem; }
+.deck-stamp span + span::before { content: ''; width: 3px; height: 3px; border-radius: 50%; background: var(--muted); margin-right: .65rem; }
+.deck-stamp .ok svg { color: var(--ok); stroke-width: 3; }
+.deck-stamp .short strong { color: #e3c07a; }
+.deck-stamp strong { font-variant-numeric: tabular-nums; }
+.deck-view.revealing .deck-stamp { animation: deckStamp .5s cubic-bezier(.3,0,.3,1) 1.1s both; }
+@keyframes deckStamp { 0% { opacity: 0; transform: scale(1.8) rotate(-3deg); } 55% { opacity: 1; transform: scale(.96); } 75% { transform: scale(1.02); } 100% { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .ess-row.reached, .ess-row.reached .ess-bar div, .deck-view.revealing * { animation: none !important; }
+}

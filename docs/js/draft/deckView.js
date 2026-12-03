@@ -1,6 +1,7 @@
 // Finished deck view: used at the end of a draft and on the public share page (deck.html).
 import { BASIC_FOR_COLOR, averageManaValue, deckListFor, deckListText, groupByType, isLand, manaCurve } from './deckMath.js';
 import { icon } from './icons.js';
+import { sfx } from './sound.js';
 import { SHOW_PRICES, attachPreview, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js';
 
 const VIEW_KEY = 'edh_deck_view';   // 'curve' (default) or 'type'
@@ -9,7 +10,9 @@ const EXPORT_SITES = [['moxfield', 'Moxfield', 'https://moxfield.com/'], ['archi
 const basicImage = (color) =>
     `https://api.scryfall.com/cards/named?format=image&version=normal&exact=${encodeURIComponent(BASIC_FOR_COLOR[color])}`;
 
-export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
+export function renderDeckView(root, deck, { shareUrl, onEdit = null, reveal = null } = {}) {
+    const animate = !!reveal && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let dealt = 0;          // reveal: cards cascade into their columns one after another
     const cards = deck.cards || [];
     const basics = deck.basics || {};
     const basicsCount = Object.values(basics).reduce((a, b) => a + b, 0);
@@ -68,7 +71,8 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
                 el('h3', {}, isLandCol ? 'Lands' : title, el('span', { class: 'count' }, String(count))),
                 el('div', { class: 'stack' },
                     stacked(list).map(([c, n]) => {
-                        const item = el('div', { class: 'stack-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }),
+                        const item = el('div', { class: 'stack-card', style: animate ? { '--d': `${Math.min(dealt++ * 22, 1500)}ms` } : null },
+                            el('img', { src: c.image, alt: c.name, loading: 'lazy' }),
                             n > 1 ? el('span', { class: 'qty' }, `×${n}`) : null);
                         attachPreview(item, c);
                         return item;
@@ -122,6 +126,8 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
                     statBox(String(landsTotal), 'lands'),
                     statBox(averageManaValue(spells).toFixed(2), 'avg mana value'),
                     price ? statBox(formatPrice(price), 'est. price') : null),
+                reveal ? el('div', { class: 'deck-stamp', 'aria-label': 'Deck summary' }, reveal.map((r) => el('span', { class: r.ok ? 'ok' : r.ok === false ? 'short' : '' },
+                    r.label, ' ', r.ok ? icon('check', 13) : el('strong', {}, r.text)))) : null,
                 curveChart(manaCurve(cards), { height: 56 }),
                 actions,
                 deck.code ? el('div', { class: 'deck-code', title: 'The short code the Tabletop Simulator importer uses to load this deck' },
@@ -138,6 +144,29 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
                 return item;
             }))) : null,
         toggle, columns, cut, listView, tts, sites));
+    if (animate) playReveal(root.firstChild);
+}
+
+/** A freshly finished deck: cards cascade in, the curve grows, the stats count up, then the summary stamps down. */
+function playReveal(view) {
+    view.classList.add('revealing');
+    view.querySelectorAll('.deck-hero .curve-col').forEach((c, i) => c.style.setProperty('--i', String(i)));
+    for (const v of view.querySelectorAll('.deck-stats .stat-value')) {
+        const m = /^(\D*)([\d,]*\.?\d+)(.*)$/.exec(v.textContent);
+        if (!m) continue;
+        const end = parseFloat(m[2].replace(/,/g, ''));
+        const decimals = (m[2].split('.')[1] || '').length;
+        const t0 = performance.now() + 150;
+        const step = (now) => {
+            const p = Math.min(1, Math.max(0, (now - t0) / 1100));
+            const n = end * (1 - (1 - p) ** 3);
+            v.textContent = `${m[1]}${n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${m[3]}`;
+            if (p < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }
+    if (view.querySelector('.deck-stamp')) setTimeout(sfx.stamp, 1350);
+    setTimeout(() => view.classList.remove('revealing'), 3500);
 }
 
 /** [card, copies]: any-number cards (Relentless Rats) are listed once per copy but shown as one stack. */

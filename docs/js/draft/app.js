@@ -18,6 +18,7 @@ import { renderDeckView } from './deckView.js';
 import { gameLink, perkChips, startLobby } from './lobby.js';
 import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js';
 import { rememberDeck } from './history.js';
+import { setSound, sfx, soundOn } from './sound.js';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -346,7 +347,7 @@ function essentialsPanel(cards, progress) {
             const met = row.status === 'met' || row.status === 'plenty';
             const reached = met && lastStats[`${key}:met`] === 'no';
             lastStats[`${key}:met`] = met ? 'yes' : 'no';
-            if (reached && s.phase === 'drafting') setTimeout(() => toast(`${row.label} target reached!`, 'gold', 2200), 450);
+            if (reached && s.phase === 'drafting') setTimeout(sfx.chime, 350);
             return el('div', { class: `ess-row ess-${row.status} ${grew ? 'grew' : ''} ${reached ? 'reached' : ''}`, 'data-key': row.key, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
                 el('span', { class: `ess-icon ess-icon-${row.key}`, 'aria-hidden': 'true' }),
                 el('span', { class: 'ess-label' }, row.label),
@@ -409,7 +410,11 @@ function manaPanel(pool) {
                 : `${cname}: covered. Your deck wants about ${row.need} ${cname} sources (${why.join('; ') || 'at least one'}) and your lands can supply them.`;
             const pct = target ? Math.min(100, (got / target) * 100) : 100;
             const cls = row.status === 'good' ? 'ess-met' : row.status === 'caution' ? 'ess-behind' : 'ess-short';
-            return el('div', { class: `ess-row mana-row ${cls}`, 'data-tip': tip, tabindex: '0', 'aria-label': tip,
+            const metKey = `mana:${row.color}:met`;
+            const reached = row.status === 'good' && lastStats[metKey] === 'no';
+            lastStats[metKey] = row.status === 'good' ? 'yes' : 'no';
+            if (reached && s.phase === 'drafting') setTimeout(sfx.chime, 350);
+            return el('div', { class: `ess-row mana-row ${cls} ${reached ? 'reached' : ''}`, 'data-tip': tip, tabindex: '0', 'aria-label': tip,
                 'data-key': `mana:${row.color}`, 'data-color': row.color },
                 el('span', { class: 'mana-sym', 'aria-hidden': 'true' }, symImg(row.color, 16)),
                 el('span', { class: 'ess-label' }, more > 0 ? `${more} more` : 'Covered'),
@@ -540,6 +545,19 @@ function renderBoard() {
         })))) : [el('p', { class: 'muted board-empty' }, 'Your deck builds up here as you pick, sorted by mana value.')]));
 }
 
+/** Sound effects on/off (off by default). */
+function soundToggle() {
+    const paint = (btn) => {
+        btn.setAttribute('aria-pressed', String(soundOn()));
+        btn.title = soundOn() ? 'Sound on' : 'Sound off';
+        btn.replaceChildren(icon(soundOn() ? 'sound' : 'mute', 17));
+    };
+    const btn = el('button', { class: 'btn sound-toggle', type: 'button', 'aria-label': 'Sound effects',
+        onclick: () => { setSound(!soundOn()); paint(btn); sfx.pick(); } });
+    paint(btn);
+    return btn;
+}
+
 function mountDraft() {
     S.view = 'draft';
     S.renderedRound = -1;
@@ -553,13 +571,13 @@ function mountDraft() {
             el('button', { class: 'btn layout-toggle', id: 'layout-toggle', type: 'button', 'aria-pressed': String(draftLayout() === 'deck'),
                 title: 'Switch between big cards and seeing your deck as a mana curve',
                 onclick: () => setDraftLayout(draftLayout() === 'deck' ? 'cards' : 'deck') }, draftLayout() === 'deck' ? 'Card view' : 'Deck view'),
+            soundToggle(),
             el('div', { class: 'players-strip', id: 'players-strip' })),
         el('div', { class: 'timer', id: 'timer', hidden: !(s.settings.pickSeconds || s.settings.landSeconds) },
             el('div', { class: 'timer-fill', id: 'timer-fill' })),
         el('main', { class: 'stage' },
             el('div', { class: 'stage-banner', id: 'stage-banner' }),
 
-            el('div', { class: 'tip-banner', id: 'tip-banner', hidden: true, role: 'status' }),
             el('div', { class: 'offers', id: 'offers' }),
             el('section', { class: 'offer-focus', id: 'offer-focus', hidden: true, 'aria-live': 'polite' }),
             el('div', { class: 'stage-foot', id: 'stage-foot' }),
@@ -837,6 +855,7 @@ function announceSpecial(sp) {
         void stage.offsetWidth;                          // restart the thud if it is still running
         stage.classList.add('thud');
         stage.classList.toggle('thud-mythic', mythic);
+        sfx.thunk(mythic, 0.26);
         const done = (e) => {                            // (card animations bubble up here too)
             if (e.target !== stage) return;
             stage.classList.remove('thud', 'thud-mythic');
@@ -936,6 +955,11 @@ function cardBadges(card, chips) {
     const badges = chips.slice(0, 2).map((chip) => el('span', {
         class: `badge tone-${chip.tone || 'info'}`, 'data-tip': `${TONE_WORD[chip.tone] || 'Info'}: ${chip.tip || chip.label}`,
         title: chip.tip || chip.label, tabindex: '0' }, chip.label));
+    const rest = chips.slice(2);
+    if (rest.length) {
+        badges.push(el('span', { class: 'badge badge-more', tabindex: '0', 'aria-label': rest.map((c) => c.label).join(', '),
+            'data-tip': rest.map((c) => `${c.label}: ${c.tip || TONE_WORD[c.tone] || ''}`).join('\n') }, `+${rest.length}`));
+    }
     const price = (SHOW_PRICES || S.server?.roundInfo?.special?.showPrices) ? formatPrice(card.price) : '';
     if (price) badges.push(el('span', { class: 'badge tone-info', title: 'Current price' }, price));
     return badges;
@@ -970,6 +994,7 @@ function renderOffers(offers, round, mulliganed = false) {
     host.classList.toggle('five-up', offers.length >= 5);
     host.dataset.autoNotified = '';
     if (!mulliganed && host.dataset.round && host.dataset.round !== String(round)) sweepOffers(host);
+    if (mulliganed || host.dataset.round !== String(round)) setTimeout(() => sfx.riffle(offers.length), 120);
     host.dataset.round = String(round);
     host.replaceChildren(...offers.map((card, i) => {
         const chips = !hintsOn() ? [] : isLandRound || (landMode(s) && isLand(card)) ? landChips(card, pool) : offerChips(card, pool, s.you.targets, progress);
@@ -981,10 +1006,10 @@ function renderOffers(offers, round, mulliganed = false) {
             class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''} ${card.blessed ? 'blessed' : ''}`, type: 'button', style: { animationDelay: `${i * 110}ms`, '--i': String(i) },
             title: card.blessed ? blessingNote(card) : null,
             'aria-label': blind ? `Pick face-down card ${i + 1}: ${card.type}, mana value ${Math.floor(card.cmc || 0)}`
-                : `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? ', suggested' : ''}`,
+                : `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? `, suggested: ${tip.text}` : ''}`,
             onclick: () => chooseOffer(i, round),
         },
-        tip?.index === i ? el('span', { class: 'suggest-ribbon' }, tip.ribbon || 'Suggested') : null,
+        tip?.index === i ? el('span', { class: `suggest-ribbon tip-${tip.kind}`, 'data-tip': tip.text }, icon('bulb', 12), tip.ribbon || 'Suggested') : null,
         card.blessed ? el('span', { class: 'blessing-ribbon' }, icon('spark', 11), 'Blessing') : null,
         el('div', { class: 'offer-card' },
             el('img', { class: 'face front', src: card.image, alt: blind ? '' : card.name, draggable: 'false' }),
@@ -1013,14 +1038,6 @@ function renderOffers(offers, round, mulliganed = false) {
         ? `<span class="special-banner rarity-${special.rarity}">${specialIcon(special, 22)}<strong>${escapeHtml(special.name)}</strong><span class="special-desc">${escapeHtml(special.description)}</span></span>`
         : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>` : ''));
     if (special && !mulliganed) announceSpecial(special);
-    const banner = $('#tip-banner');
-    if (tip) {
-        banner.hidden = false;
-        banner.className = `tip-banner tip-${tip.kind}`;
-        banner.replaceChildren(el('span', { class: 'tip-icon', 'aria-hidden': 'true' }, icon('bulb', 16)), el('span', {}, tip.text));
-    } else {
-        banner.hidden = true;
-    }
     if (s.roundInfo?.kind === 'land' && s.roundInfo.landNumber === 1) {
         toast('Land rounds! Pick nonbasic lands for your mana base.', 'gold', 4000);
     }
@@ -1053,7 +1070,6 @@ function markPicked(index, auto, indexes = null) {
         o.classList.toggle('dismissed', !taken);
     });
     $('#offers')?.classList.remove('choosing-two');
-    $('#tip-banner')?.classList.add('spent');     // faded out but keeps its space, so the cards don't jump up
     renderFocus();
     if (auto && !$('#offers').dataset.autoNotified) {
         $('#offers').dataset.autoNotified = '1';
@@ -1122,6 +1138,7 @@ function landPulse(node, label = '+1') {
 }
 
 function flyToDeck(indexes) {
+    sfx.pick();
     const offers = [...document.querySelectorAll('#offers .offer')];
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     indexes.forEach((i, n) => {
@@ -1906,6 +1923,7 @@ async function finishDeck() {
         S.editing = false;
         toast(deck.autoBuilt ? 'Time ran out: your deck was finished automatically.' : 'Deck saved!', deck.autoBuilt ? 'warn' : 'gold');
         if (!deck.autoBuilt) confetti(innerWidth / 2, innerHeight / 3, 80);
+        S.revealDeck = !deck.autoBuilt;
         mountDone();
         poll();
     } catch (e) {
@@ -1941,9 +1959,21 @@ function mountDone() {
         el('section', { class: 'others', id: 'others' })));
     renderDeckView($('#deck-view'), deck, {
         shareUrl: shareUrl.toString(),
+        reveal: S.revealDeck ? deckSummary(deck) : null,
         onEdit: canEdit ? () => { S.editing = true; S.build = null; initBuildState(); mountBuild(); } : null,
     });
+    S.revealDeck = false;
     updateDonePlayers();
+}
+
+/** The stamp that lands on a freshly finished deck: each essential met (or how far off), and the curve. */
+function deckSummary(deck) {
+    const cards = deck.cards || [];
+    const rows = S.server?.you?.targets ? essentialStatus(cards, S.server.you.targets, 1).filter((r) => !r.hidden && r.target) : [];
+    return [
+        ...rows.map((r) => ({ label: r.label, ok: r.status === 'met' || r.status === 'plenty', text: `${r.have}/${r.target}` })),
+        { label: 'Curve', text: averageManaValue(cards.filter((c) => !isLand(c))).toFixed(1) },
+    ];
 }
 
 function updateDonePlayers() {
