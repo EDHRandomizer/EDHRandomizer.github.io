@@ -1801,10 +1801,13 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 }
 
 /* the picked card lands on its "Card types" row: the row flashes, its bar glows and the count bumps with a +1 */
-.type-row.landing { animation: typeLand .7s ease-out; }
+.type-row.landing, .mana-row.landing { animation: typeLand .7s ease-out; }
 @keyframes typeLand { 0% { background: rgba(226,179,65,0); } 25% { background: rgba(226,179,65,.2); box-shadow: 0 0 0 1px rgba(226,179,65,.55); } 100% { background: rgba(226,179,65,0); box-shadow: 0 0 0 1px rgba(226,179,65,0); } }
 .type-row.landing .type-count strong { animation: bump .55s cubic-bezier(.2,.9,.3,1.5); display: inline-block; color: var(--gold-2); }
-.type-row.landing .ess-bar div { animation: typeBar .7s ease-out; }
+.type-row.landing .ess-bar div, .mana-row.landing .mana-bar div { animation: typeBar .7s ease-out; }
+.mana-row.landing .ess-count strong, .mana-row.landing .mana-ok { animation: bump .55s cubic-bezier(.2,.9,.3,1.5); display: inline-block; color: var(--gold-2); }
+.mana-row { position: relative; }
+.mana-row .plus-one { left: auto; right: 2.6rem; top: -2px; }
 @keyframes typeBar { 35% { filter: brightness(1.7); box-shadow: 0 0 10px rgba(240,199,90,.8); } }
 .type-row .plus-one { left: auto; right: 2.6rem; top: -2px; }
-@media (prefers-reduced-motion: reduce) { .type-row.landing, .type-row.landing .ess-bar div { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .type-row.landing, .type-row.landing .ess-bar div, .mana-row.landing, .mana-row.landing .mana-bar div { animation: none; } }

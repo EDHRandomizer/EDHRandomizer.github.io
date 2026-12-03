@@ -409,7 +409,8 @@ function manaPanel(pool) {
                 : `${cname}: covered. Your deck wants about ${row.need} ${cname} sources (${why.join('; ') || 'at least one'}) and your lands can supply them.`;
             const pct = target ? Math.min(100, (got / target) * 100) : 100;
             const cls = row.status === 'good' ? 'ess-met' : row.status === 'caution' ? 'ess-behind' : 'ess-short';
-            return el('div', { class: `ess-row mana-row ${cls}`, 'data-tip': tip, tabindex: '0', 'aria-label': tip },
+            return el('div', { class: `ess-row mana-row ${cls}`, 'data-tip': tip, tabindex: '0', 'aria-label': tip,
+                'data-key': `mana:${row.color}`, 'data-color': row.color },
                 el('span', { class: 'mana-sym', 'aria-hidden': 'true' }, symImg(row.color, 16)),
                 el('span', { class: 'ess-label' }, more > 0 ? `${more} more` : 'Covered'),
                 more > 0 ? el('span', { class: 'ess-count' }, el('strong', {}, fmtSources(got)), ` / ${target}`)
@@ -1082,6 +1083,18 @@ const curveSpot = (card) => () => $$('#sidebar .curve-panel .curve-col')[Math.mi
 function landingSpots(card) {
     const typeRow = () => (card?.type ? $(`#sidebar .types-panel .type-row[data-type="${CSS.escape(card.type)}"]`) : null);
     const spot = landingSpot(card);
+    // A land flies to the "Mana sources" row of a color it makes; every color it makes bumps by what it adds.
+    if (card && isLand(card) && $('#sidebar .mana-panel')) {
+        const sources = Object.entries(landSources(card, S.server?.you?.commander?.colorIdentity || []));
+        const rows = sources.map(([color, v]) => ({ find: () => $(`#sidebar .mana-panel .mana-row[data-color="${color}"]`), label: `+${fmtSources(v)}` }));
+        if (rows.length) {
+            return {
+                fly: () => { const row = rows.map((r) => r.find()).find((n) => n && onScreen(n.getBoundingClientRect())); return row || spot(); },
+                also: [spot, ...rows.map((r) => r.find)],
+                labels: rows,
+            };
+        }
+    }
     if (card && !isLand(card) && $('#sidebar .types-panel')) {
         const deckView = draftLayout() === 'deck';
         return {
@@ -1095,13 +1108,14 @@ function landingSpots(card) {
 const onScreen = (r) => r && r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
 
 /** The landing spot bumps with a "+1" as the card arrives. */
-function landPulse(node) {
+function landPulse(node, label = '+1') {
     if (!node) return;
+    const row = ['curve-col', 'type-row', 'mana-row'].some((c) => node.classList.contains(c));
     node.classList.remove('absorb', 'landing');
     void node.offsetWidth;
-    node.classList.add(node.classList.contains('curve-col') || node.classList.contains('type-row') ? 'landing' : 'absorb');
-    if (node.classList.contains('curve-col') || node.classList.contains('deck-col') || node.classList.contains('type-row')) {
-        const plus = el('span', { class: 'plus-one', 'aria-hidden': 'true', 'data-transient': '' }, '+1');
+    node.classList.add(row ? 'landing' : 'absorb');
+    if (row || node.classList.contains('deck-col')) {
+        const plus = el('span', { class: 'plus-one', 'aria-hidden': 'true', 'data-transient': '' }, label);
         node.append(plus);
         setTimeout(() => plus.remove(), 900);
     }
@@ -1112,11 +1126,12 @@ function flyToDeck(indexes) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     indexes.forEach((i, n) => {
         const card = S.server?.offers?.[i];
-        const { fly: spot, also } = landingSpots(card);
+        const { fly: spot, also, labels = [] } = landingSpots(card);
+        const labelFor = (node) => labels.find((l) => l.find() === node)?.label;
         const land = () => {
             const hit = spot();
-            landPulse(hit);
-            also.forEach((f) => { const node = f(); if (node !== hit) landPulse(node); });
+            landPulse(hit, labelFor(hit));
+            also.forEach((f) => { const node = f(); if (node && node !== hit) landPulse(node, labelFor(node)); });
         };
         const img = offers[i]?.querySelector('.face.front');
         const target = spot();
