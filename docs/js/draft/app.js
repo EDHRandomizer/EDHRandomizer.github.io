@@ -12,7 +12,7 @@ import { icon, iconSvg, specialIcon } from './icons.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
     $, $$, SHOW_PRICES, attachPreview, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
-    preloadImages, scaledCurve, toast,
+    morphChildren, preloadImages, scaledCurve, swapScreen, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
 import { gameLink, perkChips, startLobby } from './lobby.js';
@@ -71,7 +71,7 @@ function enterDraft(draftId, playerId, gameCode) {
     const api = url.searchParams.get('api');
     url.search = new URLSearchParams({ draft: draftId, player: playerId, ...(S.gameCode ? { game: S.gameCode } : {}), ...(api ? { api } : {}) }).toString();
     history.replaceState(null, '', url);
-    app.replaceChildren(loadingScreen('Starting the draft…'));
+    swapScreen(app, loadingScreen('Starting the draft…'));
     poll();
 }
 
@@ -255,7 +255,7 @@ const spellProgress = () => Math.min(1, (S.server?.roundInfo?.spellIndex ?? S.se
 // SHARED PANELS
 // ======================================================================
 function commanderHeader(commander, extra = null) {
-    const art = el('div', { class: 'cmd-art', style: { backgroundImage: `url("${commander.artCrop || commander.image || ''}")` } },
+    const art = el('div', { class: 'cmd-art', 'data-key': `cmd:${commander.name}`, style: { backgroundImage: `url("${commander.artCrop || commander.image || ''}")` } },
         commander.image ? el('span', { class: 'cmd-peek-icon', 'aria-hidden': 'true' }, icon('eye', 18)) : null);
     if (commander.image) attachCommanderPeek(art, commander);
     return el('div', { class: 'cmd-header' },
@@ -270,6 +270,7 @@ function commanderHeader(commander, extra = null) {
 /** The eye on the commander's picture. Desktop: hover it to see the card big in the drafting area.
  * Phones: tap to open it (tap again to close), or press and hold to see it while holding. */
 function attachCommanderPeek(art, commander) {
+    art.__on = true;
     art.setAttribute('role', 'button');
     art.setAttribute('tabindex', '0');
     art.setAttribute('aria-label', `Show ${commander.name}`);
@@ -346,7 +347,7 @@ function essentialsPanel(cards, progress) {
             const reached = met && lastStats[`${key}:met`] === 'no';
             lastStats[`${key}:met`] = met ? 'yes' : 'no';
             if (reached && s.phase === 'drafting') setTimeout(() => toast(`${row.label} target reached!`, 'gold', 2200), 450);
-            return el('div', { class: `ess-row ess-${row.status} ${grew ? 'grew' : ''} ${reached ? 'reached' : ''}`, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
+            return el('div', { class: `ess-row ess-${row.status} ${grew ? 'grew' : ''} ${reached ? 'reached' : ''}`, 'data-key': row.key, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
                 el('span', { class: `ess-icon ess-icon-${row.key}`, 'aria-hidden': 'true' }),
                 el('span', { class: 'ess-label' }, row.label),
                 el('span', { class: 'ess-count' }, el('strong', {}, String(row.have)), row.status === 'toomany' ? ' · too many' : ` / ${row.target}`),
@@ -529,10 +530,10 @@ function renderBoard() {
         cols.get(key).push(c);
     }
     const order = [...cols.keys()].sort((a, b) => (a === 'Lands') - (b === 'Lands') || parseInt(a, 10) - parseInt(b, 10));
-    board.replaceChildren(...(pool.length ? order.map((key) => el('section', { class: 'deck-col' },
+    morphChildren(board, (pool.length ? order.map((key) => el('section', { class: 'deck-col', 'data-key': key },
         el('h3', {}, key === 'Lands' ? 'Lands' : `${key} mana`, el('span', { class: 'count' }, String(cols.get(key).length))),
         el('div', { class: 'stack' }, cols.get(key).map((c) => {
-            const item = el('div', { class: 'stack-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
+            const item = el('div', { class: 'stack-card', 'data-key': `r${c.round}` }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
             attachPreview(item, c);
             return item;
         })))) : [el('p', { class: 'muted board-empty' }, 'Your deck builds up here as you pick, sorted by mana value.')]));
@@ -543,7 +544,7 @@ function mountDraft() {
     S.renderedRound = -1;
     const s = S.server;
     setBackdrop(s.you?.commander);
-    app.replaceChildren(el('div', { class: `draft-layout ${draftLayout() === 'deck' ? 'layout-deck' : ''}` },
+    swapScreen(app, el('div', { class: `draft-layout ${draftLayout() === 'deck' ? 'layout-deck' : ''}` },
         el('header', { class: 'topbar' },
             el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info', id: 'round-info' }),
@@ -842,6 +843,18 @@ function attachTilt(node) {
     });
 }
 
+/** Deal only once the card images are decoded (up to 320ms), so every card arrives fully drawn. */
+function holdDealForImages(host) {
+    const imgs = [...host.querySelectorAll('.offer .face.front')];
+    if (!imgs.length || imgs.every((i) => i.complete && i.naturalWidth)) return;
+    host.classList.add('await-images');
+    const round = host.dataset.round;
+    const release = () => { if (host.dataset.round === round) host.classList.remove('await-images'); };
+    Promise.race([Promise.all(imgs.map((i) => (i.decode ? i.decode().catch(() => {}) : null))), new Promise((r) => setTimeout(r, 320))])
+        .then(release);
+    setTimeout(release, 400);
+}
+
 /** Last round's cards slide off to the left as the new ones are dealt in. */
 function sweepOffers(host) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -946,6 +959,7 @@ function renderOffers(offers, round, mulliganed = false) {
         return offerBtn;
     }));
     requestAnimationFrame(paintSelection);
+    holdDealForImages(host);
     $('#stage-banner').innerHTML = special
         ? `<span class="special-banner rarity-${special.rarity}">${specialIcon(special, 22)}<strong>${escapeHtml(special.name)}</strong><span class="special-desc">${escapeHtml(special.description)}</span></span>`
         : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>` : ''));
@@ -1022,7 +1036,7 @@ function landPulse(node) {
     void node.offsetWidth;
     node.classList.add(node.classList.contains('curve-col') ? 'landing' : 'absorb');
     if (node.classList.contains('curve-col') || node.classList.contains('deck-col')) {
-        const plus = el('span', { class: 'plus-one', 'aria-hidden': 'true' }, '+1');
+        const plus = el('span', { class: 'plus-one', 'aria-hidden': 'true', 'data-transient': '' }, '+1');
         node.append(plus);
         setTimeout(() => plus.remove(), 900);
     }
@@ -1096,12 +1110,31 @@ export function confetti(x = innerWidth / 2, y = innerHeight / 3, count = 46) {
     }
 }
 
+/** The moment of picking: a short freeze-frame flash on the card, a ring, a nudge of the row, a tick on phones. */
+function pickImpact(indexes) {
+    const offers = [...document.querySelectorAll('#offers .offer')];
+    if (matchMedia('(hover: none)').matches) navigator.vibrate?.(12);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const i of indexes) {
+        const card = offers[i]?.querySelector('.offer-card');
+        if (!card) continue;
+        const ring = el('span', { class: 'pick-ring', 'aria-hidden': 'true' });
+        card.append(ring);
+        setTimeout(() => ring.remove(), 700);
+    }
+    const host = $('#offers');
+    host?.classList.remove('impact');
+    void host?.offsetWidth;
+    host?.classList.add('impact');
+}
+
 async function pickCard(index, round, index2 = null, indexes = null) {
     const s = S.server;
     if (s.phase !== 'drafting' || round !== s.round || S.pickingRound === round) return;
     if (serverNow() < s.roundStartedAt - 0.2) return;
     S.pickingRound = round;
     markPicked(index, false, indexes || index2);
+    pickImpact([index, ...(indexes || (index2 !== null ? [index2] : []))]);
     flyToDeck([index, ...(indexes || (index2 !== null ? [index2] : []))]);
     if (index2 !== null) S.doubleArmed = false;
     try {
@@ -1229,7 +1262,7 @@ function mountPrep() {
     hidePreview();
     setBackdrop(S.server?.you?.commander);
     document.title = 'Choose an archetype · Arena Draft';
-    app.replaceChildren(el('div', { class: 'prep-layout' },
+    swapScreen(app, el('div', { class: 'prep-layout' },
         el('header', { class: 'topbar' },
             el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Before the draft')),
@@ -1358,13 +1391,13 @@ function renderSidebar(flashNewest = false) {
     const newest = pool.reduce((m, c) => (c.round > (m?.round ?? -1) ? c : m), null);
     const progress = spellProgress();
 
-    side.replaceChildren(...[
+    morphChildren(side, [
         commanderHeader(s.you.commander, s.you.theme ? el('span', { class: 'tag tag-gold cmd-theme' }, icon('compass', 13), s.you.theme.name) : null),
         ...(!hintsOn() ? [] : landMode(s) ? [manaPanel(pool), curvePanel(pool, progress)] : [essentialsPanel(pool, progress), curvePanel(pool, progress), typesPanel(pool)]).filter(Boolean),
-        el('div', { class: 'side-list' }, groupByType(pool).map(([type, cards]) => el('section', { class: 'side-group' },
+        el('div', { class: 'side-list' }, groupByType(pool).map(([type, cards]) => el('section', { class: 'side-group', 'data-key': type },
             el('h3', {}, `${type}`, el('span', { class: 'count' }, String(cards.length))),
             cards.map((c) => {
-                const row = el('div', { class: `side-row ${flashNewest && c === newest ? 'flash' : ''}` },
+                const row = el('div', { class: `side-row ${flashNewest && c === newest ? 'flash' : ''}`, 'data-key': `r${c.round}` },
                     el('span', { class: 'row-name' }, c.name),
                     c.autoPicked ? el('span', { class: 'auto-tag', title: 'Picked automatically when time ran out' }, 'auto') : null,
                     c.bonus ? el('span', { class: 'auto-tag bonus-tag', title: 'Second card from a Double Pick' }, '×2') : null,
@@ -1443,7 +1476,7 @@ function mountBuild() {
     if (!S.build) initBuildState();
     S.build.why ??= new Map();       // round -> why the advisor cut it
     const s = S.server;
-    app.replaceChildren(el('div', { class: 'build-layout' },
+    swapScreen(app, el('div', { class: 'build-layout' },
         el('header', { class: 'topbar' },
             el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Deck building'),
@@ -1662,7 +1695,7 @@ function renderBuildSide() {
                     el('div', { class: 'bar-have', style: { left: `${Math.min(100, Math.round(have * 100))}%` } })));
         })) : null;
 
-    $('#build-side').replaceChildren(
+    morphChildren($('#build-side'), [
         commanderHeader(s.you.commander),
         el('div', { class: `deck-counter ${statusClass}` },
             el('div', { class: 'counter-num' }, String(n.total), el('span', {}, ` / ${deckSize}`)),
@@ -1691,7 +1724,7 @@ function renderBuildSide() {
         el('div', { class: 'finish-row' },
             el('button', { class: 'btn btn-quiet', type: 'button', onclick: autoFit, title: 'Use recommended lands and cut the weakest cards' }, 'Auto-build'),
             el('button', { class: 'btn btn-gold btn-big', type: 'button', disabled: n.diff < 0, onclick: finishDeck },
-                n.diff === 0 ? 'Finish deck' : n.diff > 0 ? `Finish with ${n.total} cards` : `${n.total} / ${deckSize}`)));
+                n.diff === 0 ? 'Finish deck' : n.diff > 0 ? `Finish with ${n.total} cards` : `${n.total} / ${deckSize}`))]);
 }
 
 function stepper(value, onChange, label, min = 0) {
@@ -1812,7 +1845,7 @@ function mountDone() {
     const shareUrl = new URL('deck.html', location.href);
     shareUrl.search = `?code=${deck.code}`;
     const canEdit = s.phase === 'building' && !deck.autoBuilt && !buildLocked();
-    app.replaceChildren(el('div', { class: 'done-layout' },
+    swapScreen(app, el('div', { class: 'done-layout' },
         el('header', { class: 'topbar' },
             el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'Deck complete')),

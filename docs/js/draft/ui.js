@@ -22,7 +22,7 @@ export function el(tag, attrs = {}, ...children) {
                 else node.style[prop] = val;
             }
         }
-        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else if (k.startsWith('on') && typeof v === 'function') { node.addEventListener(k.slice(2), v); node.__on = true; }
         else if (k === 'html') node.innerHTML = v;
         else node.setAttribute(k, v === true ? '' : v);
     }
@@ -83,6 +83,7 @@ export function formatPrice(price) {
 let previewEl;
 export function attachPreview(target, card, { tap = true, note = null } = {}) {
     if (!card || !card.image) return;
+    target.__on = true;          // (morphChildren keeps it only when its data-key says it's the same card)
     target.addEventListener('mouseenter', (e) => showPreview(card, e, note));
     target.addEventListener('mousemove', movePreview);
     target.addEventListener('mouseleave', hidePreview);
@@ -193,4 +194,156 @@ export function curveChart(curve, { height = 56, label = true, target = null } =
 /** Scale a target curve (8 buckets for the whole deck) to how far through the draft we are. */
 export function scaledCurve(target, fraction) {
     return (target || []).map((n) => n * Math.max(0, Math.min(1, fraction)));
+}
+
+
+// ======================================================================
+// Smooth updates: patch the DOM in place (so bars grow and numbers count instead of redrawing),
+// and swap whole screens with a crossfade.
+// ======================================================================
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const KEEP_CLASSES = new Set(['landing', 'absorb']);          // added by animations after a render: leave them be
+const REPLAY_CLASSES = ['grew', 'reached', 'flash'];           // one-shot animations: restart them when asked again
+const keyOf = (n) => (n.nodeType === 1 ? n.getAttribute('data-key') : null);
+
+/**
+ * Make `parent`'s children match `next` (as el() builds them), reusing the nodes already there:
+ * matched by data-key where set, otherwise by position. Nodes with listeners are only reused when their
+ * data-key matches (same card, same handlers); [data-transient] nodes (a "+1" in flight) are left alone.
+ */
+export function morphChildren(parent, next) {
+    const nodes = next.flat().filter((n) => n !== null && n !== undefined && n !== false)
+        .map((n) => (n instanceof Node ? n : document.createTextNode(String(n))));
+    const olds = [...parent.childNodes].filter((o) => !(o.nodeType === 1 && o.hasAttribute('data-transient')));
+    const keyed = new Map(olds.filter(keyOf).map((o) => [keyOf(o), o]));
+    const unkeyed = olds.filter((o) => !keyOf(o));
+    const used = new Set();
+    let u = 0;
+    const result = nodes.map((n) => {
+        const k = keyOf(n);
+        const o = k ? keyed.get(k) : unkeyed[u++];
+        if (o && !used.has(o) && morphNode(o, n)) { used.add(o); return o; }
+        return n;
+    });
+    olds.forEach((o) => { if (!used.has(o)) o.remove(); });
+    let prev = null;
+    for (const node of result) {
+        const want = prev ? prev.nextSibling : parent.firstChild;
+        if (node !== want) parent.insertBefore(node, want);
+        prev = node;
+    }
+}
+
+function morphNode(o, n) {
+    if (o.nodeType !== n.nodeType) return false;
+    if (o.nodeType === 3) { if (o.data !== n.data) tweenText(o, n.data); return true; }
+    if (o.nodeType !== 1 || o.tagName !== n.tagName || /^(INPUT|SELECT|TEXTAREA)$/.test(o.tagName)) return false;
+    if ((o.__on || n.__on) && !(keyOf(n) && keyOf(o) === keyOf(n))) return false;
+    for (const { name } of [...o.attributes]) if (name !== 'class' && !n.hasAttribute(name)) o.removeAttribute(name);
+    for (const { name, value } of [...n.attributes]) if (name !== 'class' && o.getAttribute(name) !== value) o.setAttribute(name, value);
+    const keep = [...o.classList].filter((c) => KEEP_CLASSES.has(c));
+    const want = [...n.classList, ...keep];
+    if (REPLAY_CLASSES.some((c) => n.classList.contains(c) && o.classList.contains(c))) {
+        o.setAttribute('class', want.filter((c) => !REPLAY_CLASSES.includes(c)).join(' '));
+        void o.offsetWidth;             // restart the animation
+    }
+    if (want.length || o.hasAttribute('class')) {
+        if (o.getAttribute('class') !== want.join(' ')) o.setAttribute('class', want.join(' '));
+    }
+    morphChildren(o, [...n.childNodes]);
+    return true;
+}
+
+/** Text that changes only in its numbers ("12 / 40", "avg 3.50") counts to the new values. */
+const tweens = new WeakMap();
+export function tweenText(node, to) {
+    cancelAnimationFrame(tweens.get(node) || 0);
+    const NUM = /(-?\d+(?:\.\d+)?)/;
+    const a = node.data.split(NUM);
+    const b = to.split(NUM);
+    const same = a.length === b.length && a.every((t, i) => (i % 2 ? true : t === b[i]));
+    if (!same || reducedMotion() || document.hidden) { node.data = to; return; }
+    const start = performance.now();
+    const dur = 480;
+    const step = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const e = 1 - (1 - t) ** 3;
+        node.data = b.map((tok, i) => {
+            if (!(i % 2)) return tok;
+            const decimals = (tok.split('.')[1] || '').length;
+            const v = Number(a[i]) + (Number(tok) - Number(a[i])) * e;
+            return t === 1 ? tok : v.toFixed(decimals);
+        }).join('');
+        if (t < 1) tweens.set(node, requestAnimationFrame(step));
+    };
+    tweens.set(node, requestAnimationFrame(step));
+}
+
+/** Where the player's commander shows on each screen: it glides from one to the next. */
+const SHARED_COMMANDER = '.cmd-option.selected .face.front, .launch-player.you .launch-card img, #sidebar .cmd-art, #build-side .cmd-art, .prep-layout .cmd-art, .done-layout .cmd-art';
+let lastShared = null;
+
+function sharedRect(root) {
+    const node = root?.querySelector?.(SHARED_COMMANDER);
+    const r = node?.getBoundingClientRect();
+    if (!r || !r.width || r.bottom < 0 || r.top > innerHeight) return null;
+    const src = node.currentSrc || node.src || (getComputedStyle(node).backgroundImage.match(/url\("?(.*?)"?\)/) || [])[1];
+    return src ? { left: r.left, top: r.top, width: r.width, height: r.height, src, radius: getComputedStyle(node).borderRadius, at: performance.now() } : null;
+}
+
+/** Replace a whole screen: the old one fades out on top while the new one rises in. */
+export function swapScreen(host, ...nodes) {
+    const old = host.firstElementChild;
+    const shared = sharedRect(old);
+    if (shared) lastShared = shared;
+    if (reducedMotion() || document.hidden || !old) {
+        host.replaceChildren(...nodes);
+        return;
+    }
+    const r = old.getBoundingClientRect();
+    const ghostWrap = document.createElement('div');
+    ghostWrap.className = 'screen-ghost';
+    ghostWrap.setAttribute('aria-hidden', 'true');
+    ghostWrap.inert = true;
+    const ghost = old.cloneNode(true);
+    ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    ghost.removeAttribute('id');
+    ghost.querySelector(SHARED_COMMANDER)?.style.setProperty('visibility', 'hidden');
+    Object.assign(ghost.style, { position: 'absolute', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: '0' });
+    ghostWrap.append(ghost);
+    host.replaceChildren(...nodes);
+    document.body.append(ghostWrap);
+    setTimeout(() => ghostWrap.remove(), 320);
+    for (const n of nodes) {
+        if (!(n instanceof Element)) continue;
+        n.classList.add('screen-in');
+        setTimeout(() => n.classList.remove('screen-in'), 460);
+    }
+    requestAnimationFrame(() => glideShared(host));
+}
+
+/** The commander's picture flies from where it last was to its place on the new screen. */
+function glideShared(host) {
+    const from = lastShared;
+    const node = host.querySelector(SHARED_COMMANDER);
+    if (!from || !node || performance.now() - from.at > 15000) return;
+    const to = sharedRect(host);
+    if (!to) return;
+    lastShared = null;
+    const g = document.createElement('div');
+    g.className = 'share-glide';
+    g.setAttribute('aria-hidden', 'true');
+    const layer = (src, cls) => {
+        const d = document.createElement('div');
+        d.className = cls;
+        d.style.backgroundImage = `url("${src}")`;
+        return d;
+    };
+    g.append(layer(from.src, 'glide-from'), layer(to.src, 'glide-to'));
+    document.body.append(g);
+    node.style.visibility = 'hidden';
+    const box = (b) => ({ left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px`, borderRadius: b.radius || '8px' });
+    const opts = { duration: 560, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards' };
+    g.animate([box(from), box(to)], opts).onfinish = () => { node.style.visibility = ''; g.remove(); };
+    g.lastChild.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], opts);
 }

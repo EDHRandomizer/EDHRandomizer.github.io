@@ -1772,3 +1772,44 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 }
 .special-splash .splash-eyebrow { text-transform: uppercase; }
 .special-types .check .rar-gem { margin-left: auto; }
+
+/* ======================================================================
+   Feel: pick impact, in-place updates, screen crossfades, no image pop-in
+   ====================================================================== */
+/* the pick: a freeze-frame flash (the hold from 12% to 30% is the ~80ms hit-stop), then it settles */
+.offer.picked { animation: pickSnap .5s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes pickSnap {
+    0% { transform: none; filter: brightness(1); }
+    12% { transform: translateY(-10px) scale(1.12); filter: brightness(1.5) saturate(1.2); }
+    30% { transform: translateY(-10px) scale(1.12); filter: brightness(1.3); }
+    100% { transform: translateY(-14px) scale(1.06); filter: none; }
+}
+.offer.dismissed { transition-delay: 90ms; }
+.pick-ring { position: absolute; inset: 0; border-radius: var(--card-radius); pointer-events: none; z-index: 3;
+    box-shadow: 0 0 0 2px var(--gold-2), 0 0 24px 4px rgba(226,179,65,.55); animation: pickRing .6s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes pickRing { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.22); } }
+.offers.impact { animation: rowImpact .2s ease-out; }
+@keyframes rowImpact { 0% { translate: 0 0; } 35% { translate: 0 4px; } 100% { translate: 0 0; } }
+
+/* cards wait (briefly) for their images before being dealt */
+.offers.await-images .offer { animation-play-state: paused; }
+
+/* bars that persist between renders now grow instead of being redrawn */
+.curve-bar { transition: height .45s cubic-bezier(.2,.9,.3,1.15); }
+.curve-target { transition: bottom .45s ease; }
+.color-bar-row .bar-need { transition: width .45s ease; }
+.color-bar-row .bar-have { transition: left .45s ease; }
+
+/* screens: the old one fades out on top while the new one rises in; the commander glides between them */
+.screen-ghost { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; animation: screenOut .3s ease-in forwards; }
+@keyframes screenOut { to { opacity: 0; transform: scale(.985); } }
+.screen-in { animation: screenIn .42s cubic-bezier(.2,.8,.25,1) backwards; }
+@keyframes screenIn { from { opacity: 0; transform: translateY(12px); } }
+.share-glide { position: fixed; z-index: 80; pointer-events: none; overflow: hidden; box-shadow: 0 16px 40px rgba(0,0,0,.55); }
+.share-glide > div { position: absolute; inset: 0; background-size: cover; background-position: center top; }
+
+@media (prefers-reduced-motion: reduce) {
+    .offer.picked { animation: none; }
+    .pick-ring, .screen-ghost, .share-glide { display: none; }
+    .offers.impact, .screen-in { animation: none; }
+}

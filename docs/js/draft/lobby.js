@@ -2,7 +2,7 @@
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
 import { draftApi } from './api.js';
 import { sessionApi } from './sessionApi.js';
-import { $, copyText, el, manaSymbolUrl, preloadImages, toast } from './ui.js';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js';
 import { deckHistory, forgetDeck } from './history.js';
 import { icon, perkIcon } from './icons.js';
 
@@ -144,7 +144,7 @@ function renderHome(error = '') {
     const joinBtn = el('button', { class: 'btn btn-big', id: 'join-game', type: 'button', onclick: () => joinGame(codeInput.value) }, 'Join');
     codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(codeInput.value); });
 
-    L.app.replaceChildren(el('div', { class: 'flow home' },
+    swapScreen(L.app, el('div', { class: 'flow home' },
         brandBar(),
         el('main', { class: 'home-main' },
             el('section', { class: 'home-hero' },
@@ -247,7 +247,7 @@ function renderJoin(code, error = '') {
     const btn = el('button', { class: 'btn btn-gold btn-big', id: 'join-confirm', type: 'button', onclick: () => joinGame(code) }, 'Join game');
     const input = nameInput('join-name');
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(code); });
-    L.app.replaceChildren(el('div', { class: 'flow' }, brandBar(),
+    swapScreen(L.app, el('div', { class: 'flow' }, brandBar(),
         el('main', { class: 'center-screen join-screen' },
             el('div', { class: 'code-badge large' }, code),
             el('h1', {}, 'Join this game'),
@@ -260,7 +260,7 @@ function renderJoin(code, error = '') {
 function renderMissing(code) {
     stopPoll();
     L.view = 'missing';
-    L.app.replaceChildren(el('div', { class: 'flow' }, brandBar(),
+    swapScreen(L.app, el('div', { class: 'flow' }, brandBar(),
         el('main', { class: 'center-screen' },
             el('h1', {}, 'Game not found'),
             el('p', { class: 'muted' }, `There's no game with code ${code}. It may have expired.`),
@@ -361,7 +361,7 @@ function show(view, mount, update) {
 function renderKicked() {
     stopPoll();
     L.view = 'kicked';
-    L.app.replaceChildren(el('div', { class: 'flow' }, brandBar(),
+    swapScreen(L.app, el('div', { class: 'flow' }, brandBar(),
         el('main', { class: 'center-screen' },
             el('h1', {}, 'You were removed from this game'),
             el('p', { class: 'muted' }, 'The host removed you. You can rejoin if it was a mistake.'),
@@ -376,7 +376,7 @@ function renderKicked() {
 function mountLobby() {
     document.title = `Lobby ${L.code} · Arena Draft`;
     const link = gameLink(L.code);
-    L.app.replaceChildren(el('div', { class: 'flow lobby' },
+    swapScreen(L.app, el('div', { class: 'flow lobby' },
         brandBar(el('div', { class: 'code-badge', title: 'Game code' }, L.code)),
         steps(0),
         el('main', { class: 'lobby-main' },
@@ -727,7 +727,7 @@ function mountPerks() {
     document.title = 'Your perks · Arena Draft';
     const mine = me();
     const perks = mine.perks || [];
-    L.app.replaceChildren(el('div', { class: 'flow perks' },
+    swapScreen(L.app, el('div', { class: 'flow perks' },
         brandBar(el('div', { class: 'code-badge' }, L.code)),
         steps(1),
         el('main', { class: 'perks-main' },
@@ -787,7 +787,7 @@ const commanderArt = (c) => c?.art_crop || (c?.name ? `https://api.scryfall.com/
 function mountCommander() {
     document.title = 'Choose your commander · Arena Draft';
     L.selected = null;
-    L.app.replaceChildren(el('div', { class: 'flow commander' },
+    swapScreen(L.app, el('div', { class: 'flow commander' },
         brandBar(el('div', { class: 'code-badge' }, L.code)),
         steps(2),
         el('main', { class: 'cmd-main' },
@@ -1020,7 +1020,7 @@ function mountLaunch() {
     document.title = 'Starting the draft · Arena Draft';
     L.draftReady = null;
     const solo = activePlayers().length <= 1;
-    L.app.replaceChildren(el('div', { class: 'flow launch' },
+    swapScreen(L.app, el('div', { class: 'flow launch' },
         brandBar(el('div', { class: 'code-badge' }, L.code)),
         steps(3),
         el('main', { class: 'center-screen launch-main' },
