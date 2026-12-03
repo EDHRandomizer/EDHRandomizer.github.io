@@ -198,3 +198,21 @@ export function deckListText(commander, cards, basics) {
     }
     return lines.join('\n');
 }
+
+/**
+ * The deck as text for an online deck builder. Neither site has a command zone, so Conspiracies go to the
+ * sideboard, which both leave out of the deck count.
+ * - moxfield: Arena-style sections (Commander / Deck / Sideboard), which Moxfield's importer reads.
+ * - archidekt: "1x Name [Category]"; the Commander category makes the commander, Sideboard stays out of the deck.
+ */
+export function deckListFor(site, { commander, cards = [], basics = {}, commandZone = [] }) {
+    const main = deckListText(commander, cards, basics).split('\n').slice(1);
+    const side = commandZone.map((c) => `1 ${c.name}`);
+    if (site === 'archidekt') {
+        const tag = (line, cat) => line.replace(/^(\d+) (.*)$/, `$1x $2 [${cat}]`);
+        return [tag(`1 ${commander.name}`, 'Commander'), ...main.map((l) => l.replace(/^(\d+) /, '$1x ')),
+            ...side.map((l) => tag(l, 'Sideboard'))].join('\n');
+    }
+    return ['Commander', `1 ${commander.name}`, '', 'Deck', ...main,
+        ...(side.length ? ['', 'Sideboard', ...side] : [])].join('\n');
+}

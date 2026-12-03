@@ -1,9 +1,10 @@
 // Finished deck view: used at the end of a draft and on the public share page (deck.html).
-import { BASIC_FOR_COLOR, averageManaValue, deckListText, groupByType, isLand, manaCurve } from './deckMath.js';
+import { BASIC_FOR_COLOR, averageManaValue, deckListFor, deckListText, groupByType, isLand, manaCurve } from './deckMath.js';
 import { icon } from './icons.js';
 import { SHOW_PRICES, attachPreview, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js';
 
 const VIEW_KEY = 'edh_deck_view';   // 'curve' (default) or 'type'
+const EXPORT_SITES = [['moxfield', 'Moxfield', 'https://moxfield.com/'], ['archidekt', 'Archidekt', 'https://archidekt.com/']];
 
 const basicImage = (color) =>
     `https://api.scryfall.com/cards/named?format=image&version=normal&exact=${encodeURIComponent(BASIC_FOR_COLOR[color])}`;
@@ -29,6 +30,12 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
             const a = el('a', { href: URL.createObjectURL(blob), download: `${deck.commander.name.split(',')[0].replace(/[^\w\s-]/g, '')} draft.txt` });
             document.body.append(a); a.click(); a.remove();
         } }, icon('download', 16), 'Download .txt'),
+        ...EXPORT_SITES.map(([site, label, url]) => el('button', { class: 'btn', type: 'button', onclick: async () => {
+            if (await copyText(deckListFor(site, deck))) {
+                toast(`Copied for ${label}. Opening ${label}: start a new deck and paste it into Import.`, 'gold', 5000);
+                window.open(url, '_blank', 'noopener');
+            }
+        } }, icon('copy', 16), `Copy for ${label}`)),
         onEdit ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: onEdit }, icon('edit', 16), 'Edit deck') : null);
 
     const cmdImg = el('img', { class: 'deck-cmd-img', src: deck.commander.image, alt: deck.commander.name });
@@ -88,6 +95,12 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
             el('li', {}, 'In TTS, open any MTG deck importer (e.g. the Card Importer on the EDH table) and paste the list.'),
             el('li', {}, 'The first line is your commander; pull it out and put it in your command zone.')));
 
+    const sites = el('details', { class: 'tts-help' }, el('summary', {}, 'How do I move this to Moxfield or Archidekt?'),
+        el('ol', {},
+            el('li', {}, 'Click ', el('strong', {}, 'Copy for Moxfield'), ' or ', el('strong', {}, 'Copy for Archidekt'), '. The site opens in a new tab.'),
+            el('li', {}, 'Create a new deck there, open its Import, and paste. Your commander is already marked as the commander.'),
+            el('li', {}, 'Neither site has a command zone, so any Conspiracies go in the sideboard, where they don\'t count toward the deck. Move them to your command zone when you play.')));
+
     const cut = deck.cut?.length ? el('details', { class: 'cut-view' }, el('summary', {}, `Sideboard · ${deck.cut.length} cut card${deck.cut.length === 1 ? '' : 's'}`),
         el('div', { class: 'cut-grid' }, deck.cut.map((c) => {
             const item = el('div', { class: 'cut-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
@@ -123,7 +136,7 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
                 attachPreview(item, c);
                 return item;
             }))) : null,
-        toggle, columns, cut, listView, tts));
+        toggle, columns, cut, listView, tts, sites));
 }
 
 function statBox(value, label) {
