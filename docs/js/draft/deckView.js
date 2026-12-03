@@ -67,8 +67,9 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
             return el('section', { class: 'deck-col' },
                 el('h3', {}, isLandCol ? 'Lands' : title, el('span', { class: 'count' }, String(count))),
                 el('div', { class: 'stack' },
-                    list.map((c) => {
-                        const item = el('div', { class: 'stack-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
+                    stacked(list).map(([c, n]) => {
+                        const item = el('div', { class: 'stack-card' }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }),
+                            n > 1 ? el('span', { class: 'qty' }, `×${n}`) : null);
                         attachPreview(item, c);
                         return item;
                     }),
@@ -137,6 +138,13 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null } = {}) {
                 return item;
             }))) : null,
         toggle, columns, cut, listView, tts, sites));
+}
+
+/** [card, copies]: any-number cards (Relentless Rats) are listed once per copy but shown as one stack. */
+function stacked(list) {
+    const by = new Map();
+    for (const c of list) by.set(c.name, [c, (by.get(c.name)?.[1] || 0) + 1]);
+    return [...by.values()];
 }
 
 function statBox(value, label) {

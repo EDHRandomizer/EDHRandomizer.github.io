@@ -105,13 +105,14 @@ DEFAULT_SETTINGS = {
     'popularityCurve': True,       # commander choices center on mid-popularity commanders
     'newCommanderBias': 'normal',  # commanders from the 3 newest releases come up more: off / light / normal / strong
     'newCardBias': 'light',        # ...and so do cards first printed in them (api/recent_sets.py)
+    'anyNumberVisitors': True,     # cards like Relentless Rats on the commander's page visit as a 4th option
     'tutorRate': 0.2,              # nonland tutors' offer weight: 0 = never offered, 1 = as often as their stats say
     'hints': True,                 # offer chips and sidebar guides (client only)
 }
 BOOL_SETTINGS = ('includeGameChangers', 'adaptive', 'specialRounds', 'noExtraTurns', 'solRingGameChanger',
                  'weightInclusion', 'weightSynergy', 'weightPrice', 'typeBalance', 'rampCurve', 'roundVariety',
                  'offColorFetchFilter', 'specialExtraTime', 'commanderFit', 'popularityCurve', 'hints',
-                 'thinCounterspells')
+                 'thinCounterspells', 'anyNumberVisitors')
 
 SETTING_LIMITS = {
     'deckSize': (40, 100),
@@ -288,6 +289,21 @@ _KEYWORD_ONLY = re.compile(r'(?:flying|first strike|double strike|deathtouch|has
                            r'|devoid|horsemanship|protection from [\w ]+|ward \{[^}]+\}|ward\W\d+)', re.I)
 
 
+# "A deck can have any number of cards named Relentless Rats." / "...up to seven cards named Seven Dwarves."
+_ANY_NUMBER = re.compile(r'a deck can have (?:any number of|up to (\w+)) cards named', re.I)
+_NUMBER_WORDS = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10}
+
+
+def any_number_limit(text: str) -> Optional[int]:
+    """Copies a deck may run of a card that breaks the singleton rule: 0 = any number, N = up to N,
+    None = a normal singleton card."""
+    m = _ANY_NUMBER.search(text or '')
+    if not m:
+        return None
+    word = (m.group(1) or '').lower()
+    return int(word) if word.isdigit() else _NUMBER_WORDS.get(word, 0)
+
+
 def cut_tags(text: str, card_type: str) -> List[str]:
     """Tags for the cut advisor. 'vanilla': a creature that is only stats and keywords."""
     tags = [key for key, rx in _CUT_TAGS.items() if rx.search(text or '')]
@@ -335,6 +351,9 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
     if card_type != 'Land' and _COUNTERSPELL.search(full_text or ''):
         card['counterspell'] = True
     if card_type != 'Land':
+        limit = any_number_limit(full_text)
+        if limit is not None:
+            card['anyNumber'] = limit
         tags = cut_tags(full_text, card_type)
         if tags:
             card['cutTags'] = tags
@@ -999,7 +1018,8 @@ def best_offer_index(offers: List[Dict[str, Any]]) -> int:
     """What an expert would auto-pick on timeout: the card most decks with this commander play."""
     if not offers:
         return -1
-    return max(range(len(offers)), key=lambda i: ((offers[i].get('inclusionRate') or 0), (offers[i].get('synergy') or 0)))
+    regular = [i for i, c in enumerate(offers) if not c.get('visitor')] or list(range(len(offers)))
+    return max(regular, key=lambda i: ((offers[i].get('inclusionRate') or 0), (offers[i].get('synergy') or 0)))
 
 
 # ==========================================
@@ -1013,7 +1033,9 @@ def tower_default(commander: Dict[str, Any], tower: Optional[Dict[str, Any]]) ->
 
 def validate_deck(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict[int, Dict[str, Any]],
                   keep_rounds: List[int], basics: Dict[str, int], tower: Optional[Dict[str, Any]] = None,
-                  include_tower: bool = False) -> Dict[str, Any]:
+                  include_tower: bool = False, copies: Optional[Dict[Any, int]] = None) -> Dict[str, Any]:
+    """`copies`: round -> how many copies of an any-number card (Relentless Rats) the deck runs (default 1);
+    the deck lists each copy."""
     keep = []
     seen = set()
     for r in keep_rounds:
@@ -1024,6 +1046,8 @@ def validate_deck(settings: Dict[str, Any], commander: Dict[str, Any], picked: D
             raise DraftError(f'No card picked in round {r}')
         seen.add(r)
         keep.append(picked[r])
+        n = copy_count(picked[r], (copies or {}).get(str(r), (copies or {}).get(r)))
+        keep.extend([picked[r]] * (n - 1))
     allowed_basics = set(commander.get('colorIdentity') or []) | {'C'}
     clean_basics: Dict[str, int] = {}
     for color, count in (basics or {}).items():
@@ -1053,6 +1077,25 @@ def validate_deck(settings: Dict[str, Any], commander: Dict[str, Any], picked: D
     return {'cards': keep, 'basics': clean_basics, 'total': total, 'conspiracies': conspiracies}
 
 
+def copy_count(card: Dict[str, Any], wanted: Any) -> int:
+    """Copies of a kept card in the deck: 1, or for an any-number card what the player asked for (within the
+    card's own limit, e.g. 7 for Seven Dwarves)."""
+    limit = card.get('anyNumber')
+    if limit is None or wanted is None:
+        return 1
+    try:
+        n = int(wanted)
+    except (TypeError, ValueError):
+        raise DraftError(f'Invalid number of copies of {card.get("name", "a card")}')
+    if n < 1:
+        raise DraftError('Keep at least one copy, or cut the card')
+    if limit and n > limit:
+        raise DraftError(f'A deck can have at most {limit} copies of {card.get("name")}')
+    return min(n, 99)
+
+
+VISITOR_CHANCE = 0.12         # any-number visitors: chance per normal card pick (see _visitor)
+VISITOR_FIRST_PICK = 2        # ...never on the first two picks
 MAX_EXTRA_CARDS = 60          # decks may run over the target size (e.g. self-mill), within reason
 
 
@@ -1112,10 +1155,10 @@ def keep_score(card: Dict[str, Any]) -> float:
 
 def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict[int, Dict[str, Any]],
                saved: Optional[Dict[str, Any]] = None,
-               tower: Optional[Dict[str, Any]] = None) -> Tuple[List[int], Dict[str, int], bool]:
+               tower: Optional[Dict[str, Any]] = None) -> Tuple[List[int], Dict[str, int], bool, Dict[str, int]]:
     """A legal deck from the player's picks: their saved choices if any, adjusted to the exact size.
 
-    Returns (kept rounds, basics, include Command Tower).
+    Returns (kept rounds, basics, include Command Tower, copies of any-number cards).
     """
     deck_size = settings['deckSize']
     identity = set(commander.get('colorIdentity') or []) | {'C'}
@@ -1125,20 +1168,30 @@ def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict
     extra = 1 if include_tower else 0
     conspiracy_rounds = [r for r, c in picked.items() if is_conspiracy(c)]
     picked = {r: c for r, c in picked.items() if not is_conspiracy(c)}
+    copies: Dict[str, int] = {}
     if saved:
         keep = [int(r) for r in saved.get('keepRounds', []) if int(r) in picked]
         basics = {c: max(0, int(n)) for c, n in (saved.get('basics') or {}).items() if c in identity and int(n) > 0}
+        for r, n in (saved.get('copies') or {}).items():
+            if r.lstrip('-').isdigit() and int(r) in picked:
+                try:
+                    copies[r] = copy_count(picked[int(r)], n)
+                except DraftError:
+                    pass
     else:
         keep = sorted(picked)
         spells = [picked[r] for r in keep if picked[r]['type'] != 'Land']
         lands = [r for r in keep if picked[r]['type'] == 'Land']
         basics = basics_split(commander, spells, max(0, recommended_lands(spells, deck_size) - len(lands) - extra))
-    total = 1 + extra + len(keep) + sum(basics.values())
+    size = lambda r: copies.get(str(r), 1)
+    total = 1 + extra + sum(size(r) for r in keep) + sum(basics.values())
     # Too many cards: cut the weakest spells first (players expect to cut spells, not lands).
     while total > deck_size:
         spells_kept = [r for r in keep if picked[r]['type'] != 'Land']
         if spells_kept:
-            keep.remove(min(spells_kept, key=lambda r: keep_score(picked[r])))
+            weakest = min(spells_kept, key=lambda r: keep_score(picked[r]))
+            keep.remove(weakest)
+            total -= size(weakest) - 1
         elif basics:
             biggest = max(basics, key=basics.get)
             basics[biggest] -= 1
@@ -1152,13 +1205,16 @@ def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict
         spells = [picked[r] for r in keep if picked[r]['type'] != 'Land']
         for c, n in basics_split(commander, spells, deck_size - total).items():
             basics[c] = basics.get(c, 0) + n
-    return sorted(keep + conspiracy_rounds), basics, include_tower
+    copies = {r: n for r, n in copies.items() if int(r) in keep}
+    return sorted(keep + conspiracy_rounds), basics, include_tower, copies
 
 
 def deck_list_text(commander: Dict[str, Any], cards: List[Dict[str, Any]], basics: Dict[str, int]) -> str:
     lines = [f'1 {commander["name"]}']
+    counts: Dict[str, int] = {}
     for c in sorted(cards, key=lambda c: (TYPE_ORDER.index(c['type']) if c['type'] in TYPE_ORDER else 99, c['cmc'], c['name'])):
-        lines.append(f'1 {c["name"]}')
+        counts[c['name']] = counts.get(c['name'], 0) + 1      # any-number cards appear once per copy
+    lines += [f'{n} {name}' for name, n in counts.items()]
     for color in ['W', 'U', 'B', 'R', 'G', 'C']:
         if basics.get(color):
             lines.append(f'{basics[color]} {BASIC_FOR_COLOR[color]}')
@@ -1520,6 +1576,9 @@ class DraftEngine:
                 offered_types[c['type']] = offered_types.get(c['type'], 0) + 1
         if meta['settings'].get('noExtraTurns', True):
             used |= special_rounds.extra_turn_names()      # never offered, from any source
+        visitors_on = meta['settings'].get('anyNumberVisitors', False)
+        if visitors_on:     # any-number cards (Relentless Rats) only show up as visitors
+            used |= {c['name'] for c in pool.get('spells', []) if c.get('anyNumber') is not None}
         recs_raw = self.store.get(self._k_recs(meta['id'], player_id)) if meta['settings'].get('adaptive', False) else None
         recs = json.loads(recs_raw) if recs_raw else None
         rng = random.Random(f'{meta["seed"]}:{player_id}:{r}{salt}')
@@ -1577,7 +1636,28 @@ class DraftEngine:
             more = offer_from(pool.get('spells', []), used | {c['name'] for c in offer}, offered_types,
                                   pool.get('typeWeights'), recs, k - len(offer), rng, ideal_ramp=pool.get('idealRampCmc'))
             offer += more
+        if visitors_on and entry['kind'] == 'spell' and not entry.get('special'):
+            visitor = self._visitor(meta, player_id, r, pool)
+            if visitor:
+                offer.append(visitor)
         return offer
+
+    def _visitor(self, meta: Dict[str, Any], player_id: str, r: int, pool: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Any-number visitor: on a normal card pick, a card on the commander's EDHREC page that a deck can run
+        any number of (Relentless Rats, Hare Apparent) may join the offer as an extra option. Decided by its own
+        seed, so a Mulligan doesn't change whether it comes; once you've taken one, visitors stop."""
+        if self.round_info(meta, r)['spellIndex'] < VISITOR_FIRST_PICK:
+            return None
+        cands = [c for c in pool.get('spells', []) if c.get('anyNumber') is not None]
+        if not cands:
+            return None
+        rng = random.Random(f'{meta["seed"]}:{player_id}:{r}:visitor')
+        if rng.random() >= VISITOR_CHANCE:
+            return None
+        if any(c.get('anyNumber') is not None for c in self._picked_cards(meta['id'], player_id).values()):
+            return None
+        weights = [0.05 + (c.get('inclusionRate') or 0) + max(0.0, c.get('synergy') or 0) for c in cands]
+        return dict(rng.choices(cands, weights=weights)[0], visitor=True)
 
     def _network_offer(self, meta: Dict[str, Any], player_id: str, key: str, pool: Dict[str, Any],
                        used: set, k: int, rng: random.Random) -> List[Dict[str, Any]]:
@@ -1831,9 +1911,9 @@ class DraftEngine:
                 continue
             picked = self._picked_cards(meta['id'], p['id'])
             saved_raw = self.store.get(self._k_build(meta['id'], p['id']))
-            keep, basics, tower = auto_build(meta['settings'], p['commander'], picked,
-                                             json.loads(saved_raw) if saved_raw else None, p.get('commandTower'))
-            self._store_deck(meta, p, picked, keep, basics, auto=True, include_tower=tower)
+            keep, basics, tower, copies = auto_build(meta['settings'], p['commander'], picked,
+                                                     json.loads(saved_raw) if saved_raw else None, p.get('commandTower'))
+            self._store_deck(meta, p, picked, keep, basics, auto=True, include_tower=tower, copies=copies)
         meta['buildFinalized'] = True
         self._save_meta(meta)
         return meta
@@ -2056,7 +2136,7 @@ class DraftEngine:
         return state
 
     def save_build(self, draft_id: str, player_id: str, keep_rounds: List[int], basics: Dict[str, int],
-                   command_tower: Optional[bool] = None) -> Dict[str, Any]:
+                   command_tower: Optional[bool] = None, copies: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
         """Autosave of the deck builder, used if the build timer runs out before the player finishes."""
         meta = self._maybe_advance(self._load_meta(draft_id))
         if not self._player(meta, player_id):
@@ -2065,14 +2145,16 @@ class DraftEngine:
             return {'saved': False}
         clean = {'keepRounds': [int(r) for r in keep_rounds][:200],
                  'basics': {str(c): max(0, min(99, int(n))) for c, n in (basics or {}).items() if c in BASIC_FOR_COLOR},
-                 'commandTower': None if command_tower is None else bool(command_tower)}
+                 'commandTower': None if command_tower is None else bool(command_tower),
+                 'copies': {str(int(r)): max(1, min(99, int(n))) for r, n in (copies or {}).items()
+                            if str(r).lstrip('-').isdigit() and str(n).isdigit()}}
         self.store.set(self._k_build(draft_id, player_id), json.dumps(clean), ex=DRAFT_TTL)
         return {'saved': True}
 
     def _store_deck(self, meta, me, picked, keep_rounds, basics, auto=False, deck_name=None,
-                    include_tower=False) -> Dict[str, Any]:
+                    include_tower=False, copies=None) -> Dict[str, Any]:
         result = validate_deck(meta['settings'], me['commander'], picked, keep_rounds, basics,
-                               me.get('commandTower'), include_tower)
+                               me.get('commandTower'), include_tower, copies)
         existing = self.store.get(self._k_deck(meta['id'], me['id']))
         code = json.loads(existing)['code'] if existing else _code(8)
         keep_set = {int(x) for x in keep_rounds}
@@ -2091,7 +2173,8 @@ class DraftEngine:
         return deck
 
     def finalize(self, draft_id: str, player_id: str, keep_rounds: List[int], basics: Dict[str, int],
-                 deck_name: Optional[str] = None, command_tower: Optional[bool] = None) -> Dict[str, Any]:
+                 deck_name: Optional[str] = None, command_tower: Optional[bool] = None,
+                 copies: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
         meta = self._maybe_advance(self._load_meta(draft_id))
         me = self._player(meta, player_id)
         if not me:
@@ -2106,7 +2189,8 @@ class DraftEngine:
             raise DraftError('Deck building time is over', 409)
         picked = self._picked_cards(draft_id, player_id)
         include_tower = tower_default(me['commander'], me.get('commandTower')) if command_tower is None else bool(command_tower)
-        return self._store_deck(meta, me, picked, keep_rounds, basics, deck_name=deck_name, include_tower=include_tower)
+        return self._store_deck(meta, me, picked, keep_rounds, basics, deck_name=deck_name, include_tower=include_tower,
+                                copies=copies)
 
     def get_shared_deck(self, code: str) -> Dict[str, Any]:
         if code.upper().strip() == TEST_DECK['code']:

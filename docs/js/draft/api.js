@@ -22,10 +22,10 @@ export const draftApi = {
     table: (draftId, playerId) => request(`/table/${draftId}${q(playerId)}`, { timeout: 8000 }),
     playerPicks: (draftId, playerId, targetId) =>
         request(`/picks/${draftId}/${encodeURIComponent(targetId)}${q(playerId)}`, { timeout: 8000 }),
-    saveBuild: (draftId, playerId, keepRounds, basics, commandTower) =>
-        request('/save-build', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower }, timeout: 8000 }),
-    finalize: (draftId, playerId, keepRounds, basics, commandTower, name) =>
-        request('/finalize', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower, name } }),
+    saveBuild: (draftId, playerId, keepRounds, basics, commandTower, copies = {}) =>
+        request('/save-build', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower, copies }, timeout: 8000 }),
+    finalize: (draftId, playerId, keepRounds, basics, commandTower, name, copies = {}) =>
+        request('/finalize', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower, name, copies } }),
     deck: (code) => request(`/deck/${encodeURIComponent(code)}`),
     health: () => request('/health', { timeout: 6000 }),
 };

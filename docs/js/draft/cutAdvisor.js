@@ -223,7 +223,10 @@ export function planCuts({ spells, nonbasicLands = [], basicsCount = 0, deckSize
     while (excess > 0 && left.length) {
         const ctx = deckContext(left, { targets, commander });
         let worst = null;
-        const pool = left.some((c) => !isWinCondition(c)) ? left.filter((c) => !isWinCondition(c)) : left;
+        // Any-number cards (Relentless Rats) are a build the player chose; their copies are set with +/-.
+        const open = left.filter((c) => c.anyNumber == null);
+        if (!open.length) break;
+        const pool = open.some((c) => !isWinCondition(c)) ? open.filter((c) => !isWinCondition(c)) : open;
         for (const card of pool) {
             const j = judgeCard(card, ctx);
             if (!worst || j.value < worst.value - 1e-9) worst = { card, ...j };

@@ -20,7 +20,7 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
     optionsPerRound: 3, solRingGameChanger: true, weightInclusion: true, weightSynergy: true, weightPrice: true,
     typeBalance: true, rampCurve: true, roundVariety: true, offColorFetchFilter: true, specialFrequency: 'normal', thinCounterspells: true,
     disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true,
-    newCommanderBias: 'normal', newCardBias: 'light', tutorRate: 0.2 };
+    newCommanderBias: 'normal', newCardBias: 'light', tutorRate: 0.2, anyNumberVisitors: true };
 // Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
 const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommendations'], ['essentials', 'Essentials Round'],
     ['mana_value', 'X-Drop Round'], ['commander_staples', 'Commander Staples'], ['high_synergy', 'High Synergy'],
@@ -504,7 +504,7 @@ const ADVANCED_FIELDS = {
     roundVariety: ['#set-w-variety', 'check'], adaptive: ['#set-adaptive', 'check'], commanderFit: ['#set-cmd-fit', 'check'],
     popularityCurve: ['#set-cmd-curve', 'check'], specialRounds: ['#set-special', 'check'], specialFrequency: ['#set-special-freq', 'value'],
     specialExtraTime: ['#set-special-time', 'check'], hints: ['#set-hints', 'check'],
-    newCommanderBias: ['#set-new-cmd', 'value'], newCardBias: ['#set-new-cards', 'value'], tutorRate: ['#set-tutors', 'value'],
+    newCommanderBias: ['#set-new-cmd', 'value'], newCardBias: ['#set-new-cards', 'value'], tutorRate: ['#set-tutors', 'value'], anyNumberVisitors: ['#set-visitors', 'check'],
 };
 
 function changedAdvanced(draft) {
@@ -574,6 +574,9 @@ function renderSettings() {
             advToggle('set-adaptive', 'Adapt offers to your picks (Recommander)', draft.adaptive === true, ro,
                 'Off by default. When on, after each pick your drafted cards are sent to Recommander, which scores the remaining pool for your deck. Cards it recommends get boosted and cards it doesn\'t list slowly fade (down to 0.5x). The effect grows over the first 15 picks and is weakened when Recommander knows few of the cards in your pool.',
                 'It tends to help players who already drafted well, which widened skill gaps, so it starts off.'),
+            advToggle('set-visitors', 'Any-number visitors (Relentless Rats & co.)', draft.anyNumberVisitors !== false, ro,
+                'Some cards break the one-copy rule ("A deck can have any number of cards named Relentless Rats"; Seven Dwarves up to 7, Nazgûl up to 9). If one is anywhere on your commander’s EDHREC page, players really build that deck around piles of it, so it can visit: on a normal card pick (not the first two, not special or land rounds) there is a 12% chance it joins the offer as a bonus 4th option. About 9 in 10 drafts with such a commander see it at least once (2 to 3 visits on average). Around 60 commanders qualify, such as Marrow-Gnawer, Sauron, Lord of the Nazgûl, Baylen and Athreos.',
+                'Take it and, when you build your deck, use + and − on the card to run as many copies as you like (each copy counts toward the deck size). Once you have one, it stops visiting. Off: these cards are offered like any other card, one copy only.'),
             option(field('Tutor rate', select('set-tutors', TUTOR_RATE, draft.tutorRate ?? 0.2, ro)),
                 'Multiplies the offer weight of every card that searches your library for a nonland card: any-card tutors (Demonic Tutor, Diabolic Intent, transmute), card-type tutors (Worldly Tutor, Chord of Calling, Green Sun’s Zenith, Fabricate, Mystical Tutor, Survival of the Fittest), narrow toolbox tutors (Stoneforge Mystic, Ranger-Captain of Eos, aura and planeswalker tutors, "search for an Elf"), graveyard tutors (Entomb, Buried Alive), and lands or spells that also find a nonland card (Urza’s Saga, Archdruid’s Charm). About 550 cards.',
                 'Not affected: land tutors (Cultivate, Three Visits, fetch lands, Crop Rotation) and cards that only find copies of themselves or a named card (Squadron Hawk). 0.2 (default) makes a tutor a fifth as likely as its EDHREC stats say; 0 never offers one; 1 leaves them alone. Normal offers only: special rounds show their lists as they are. Many of the strongest tutors are Game Changers, which are already left out unless Game Changers are on.'),

@@ -409,7 +409,7 @@ TOWER = fake_card('Command Tower', 'Land', 0, ci=())
 
 def test_command_tower_defaults_on_for_two_colors_and_counts_toward_size():
     picked = picked_cards(40, 4)
-    keep, basics, tower = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W']}, picked, tower=TOWER)
+    keep, basics, tower, _copies = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W']}, picked, tower=TOWER)
     assert tower and 2 + len(keep) + sum(basics.values()) == 60
     lands = sum(1 for r in keep if picked[r]['type'] == 'Land') + sum(basics.values()) + 1
     assert lands == 24                                   # 24 lands at 60 cards
@@ -467,21 +467,21 @@ def picked_cards(n_spells, n_lands=0):
 
 def test_auto_build_cuts_lowest_synergy_spells_when_over():
     picked = picked_cards(40, 6)
-    keep, basics, tower = auto_build({'deckSize': 60}, {'colorIdentity': ['G']}, picked)
+    keep, basics, tower, _copies = auto_build({'deckSize': 60}, {'colorIdentity': ['G']}, picked)
     assert 1 + len(keep) + sum(basics.values()) == 60 and tower is False
     assert 0 not in keep and 39 in keep          # s0 has the lowest synergy
     assert all(r in keep for r in range(40, 46))  # nonbasic lands are never cut first
 
 
 def test_auto_build_fills_with_basics_when_under():
-    keep, basics, tower = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W'], 'manaCost': '{G}{W}'}, picked_cards(10),
+    keep, basics, tower, _copies = auto_build({'deckSize': 60}, {'colorIdentity': ['G', 'W'], 'manaCost': '{G}{W}'}, picked_cards(10),
                                      tower=TOWER)
     assert tower is True and len(keep) == 10 and sum(basics.values()) == 48 and set(basics) <= {'G', 'W'}
 
 
 def test_auto_build_respects_saved_choices_and_fixes_size():
     picked = picked_cards(30)
-    keep, basics, _ = auto_build({'deckSize': 40}, {'colorIdentity': ['G']}, picked,
+    keep, basics, _, _copies = auto_build({'deckSize': 40}, {'colorIdentity': ['G']}, picked,
                                  {'keepRounds': list(range(20)), 'basics': {'G': 25, 'U': 3}})
     assert 1 + len(keep) + sum(basics.values()) == 40 and 'U' not in basics
 

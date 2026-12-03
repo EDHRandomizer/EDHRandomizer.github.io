@@ -192,7 +192,9 @@ export function deckListText(commander, cards, basics) {
     const lines = [`1 ${commander.name}`];
     const sorted = [...cards].sort((a, b) =>
         (TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type)) || (a.cmc - b.cmc) || a.name.localeCompare(b.name));
-    for (const c of sorted) lines.push(`1 ${c.name}`);
+    const counts = new Map();      // any-number cards appear once per copy
+    for (const c of sorted) counts.set(c.name, (counts.get(c.name) || 0) + 1);
+    for (const [name, n] of counts) lines.push(`${n} ${name}`);
     for (const color of ['W', 'U', 'B', 'R', 'G', 'C']) {
         if (basics[color]) lines.push(`${basics[color]} ${BASIC_FOR_COLOR[color]}`);
     }

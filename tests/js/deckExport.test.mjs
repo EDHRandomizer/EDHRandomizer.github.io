@@ -22,3 +22,18 @@ test('Archidekt gets categories: the commander and a sideboard for Conspiracies'
         '1x Esika, God of the Tree // The Prismatic Bridge [Commander]',
         '1x Cultivate', '1x Sol Ring', '5x Mountain', '6x Forest', '1x Power Play [Sideboard]'].join('\n'));
 });
+
+test('copies of an any-number card merge into one line', async () => {
+    const { deckListText } = await import('../../docs/js/draft/deckMath.js');
+    const rat = { name: 'Relentless Rats', type: 'Creature', cmc: 3, anyNumber: 0 };
+    const text = deckListText({ name: 'Marrow-Gnawer' }, [rat, rat, rat, { name: 'Sol Ring', type: 'Artifact', cmc: 1 }], { B: 2 });
+    assert.equal(text, ['1 Marrow-Gnawer', '3 Relentless Rats', '1 Sol Ring', '2 Swamp'].join('\n'));
+});
+
+test('the cut advisor never cuts an any-number card', async () => {
+    const { planCuts } = await import('../../docs/js/draft/cutAdvisor.js');
+    const rat = { name: 'Relentless Rats', type: 'Creature', cmc: 3, anyNumber: 0, round: 1, source: 'edhrec', inclusionRate: 0.01 };
+    const others = Array.from({ length: 5 }, (_, i) => ({ name: `Card ${i}`, type: 'Creature', cmc: 2, round: 10 + i, source: 'edhrec', inclusionRate: 0.5 }));
+    const { cuts } = planCuts({ spells: [...Array(10).fill(rat), ...others], deckSize: 10 });
+    assert.ok(cuts.length && cuts.every((c) => c.name !== 'Relentless Rats'));
+});
