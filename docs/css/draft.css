@@ -1656,17 +1656,13 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 /* ======================================================================
    Polish: foil sheen, dealing from a deck, essentials milestones, the end-of-draft fan, last-seconds tension
    ====================================================================== */
-/* rares and mythics catch the light now and then; brighter in special rounds */
+/* expensive cards (over $15) catch the light now and then; brighter in special rounds */
 .offer-card .foil { position: absolute; inset: 0; border-radius: var(--card-radius); overflow: hidden; pointer-events: none; }
 .offer-card .foil::before {
     content: ''; position: absolute; top: -10%; bottom: -10%; left: -45%; width: 34%;
-    background: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,250,232,.16) 32%, rgba(255,253,245,.62) 50%, rgba(255,250,232,.16) 68%, rgba(255,255,255,0) 100%);
-    transform: translateX(0) skewX(-14deg); opacity: .85;
-    animation: foilSweep 5.5s cubic-bezier(.45,.05,.4,1) var(--foil-delay, 0s) infinite; will-change: transform;
-}
-.offer.rarity-mythic .offer-card .foil::before {
     background: linear-gradient(100deg, rgba(255,150,70,0) 0%, rgba(255,150,70,.34) 25%, rgba(255,253,245,.66) 50%, rgba(130,195,255,.36) 75%, rgba(130,195,255,0) 100%);
-    animation-duration: 4.4s;
+    transform: translateX(0) skewX(-14deg); opacity: .85;
+    animation: foilSweep 5s cubic-bezier(.45,.05,.4,1) var(--foil-delay, 0s) infinite; will-change: transform;
 }
 .stage:not([data-special=""]) .offer-card .foil::before { opacity: 1; filter: brightness(1.3) saturate(1.4); animation-duration: 3.2s; }
 @keyframes foilSweep { 0%, 55% { transform: translateX(0) skewX(-14deg); } 100% { transform: translateX(480%) skewX(-14deg); } }

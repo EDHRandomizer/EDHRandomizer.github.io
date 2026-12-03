@@ -852,6 +852,9 @@ function sweepOffers(host) {
     });
 }
 
+/** Cards worth more than this (USD) get the foil sheen. */
+const FOIL_PRICE = 15;
+
 function rarityClass(card) {
     return `rarity-${(card.rarity || 'common').toLowerCase()}`;
 }
@@ -916,7 +919,7 @@ function renderOffers(offers, round, mulliganed = false) {
         card.blessed ? el('span', { class: 'blessing-ribbon' }, icon('spark', 11), 'Blessing') : null,
         el('div', { class: 'offer-card' },
             el('img', { class: 'face front', src: card.image, alt: blind ? '' : card.name, draggable: 'false' }),
-            !blind && /^(rare|mythic)$/i.test(card.rarity || '') ? el('span', { class: 'foil', 'aria-hidden': 'true', style: { '--foil-delay': `${(i * 1.7 + round * 0.6) % 4}s` } }) : null,
+            !blind && Number(card.price) > FOIL_PRICE ? el('span', { class: 'foil', 'aria-hidden': 'true', style: { '--foil-delay': `${(i * 1.7 + round * 0.6) % 4}s` } }) : null,
             card.imageBack ? el('img', { class: 'face back', src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null,
             blind ? el('div', { class: 'blind-face', 'aria-hidden': 'true' },
                 el('span', { class: 'blind-type' }, (card.typeLine || card.type || '').split('—')[0].trim()),
