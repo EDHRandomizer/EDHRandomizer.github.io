@@ -105,6 +105,7 @@ DEFAULT_SETTINGS = {
     'popularityCurve': True,       # commander choices center on mid-popularity commanders
     'newCommanderBias': 'normal',  # commanders from the 3 newest releases come up more: off / light / normal / strong
     'newCardBias': 'light',        # ...and so do cards first printed in them (api/recent_sets.py)
+    'tutorRate': 0.2,              # nonland tutors' offer weight: 0 = never offered, 1 = as often as their stats say
     'hints': True,                 # offer chips and sidebar guides (client only)
 }
 BOOL_SETTINGS = ('includeGameChangers', 'adaptive', 'specialRounds', 'noExtraTurns', 'solRingGameChanger',
@@ -196,6 +197,11 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         settings['specialFrequency'] = raw['specialFrequency']
     if isinstance(raw.get('disabledSpecials'), list):
         settings['disabledSpecials'] = sorted({k for k in raw['disabledSpecials'] if k in special_rounds.SPECIAL_ROUNDS})
+    if 'tutorRate' in raw:
+        try:
+            settings['tutorRate'] = round(max(0.0, min(1.0, float(raw['tutorRate']))), 2)
+        except (TypeError, ValueError):
+            pass
     for key in ('newCommanderBias', 'newCardBias'):
         if raw.get(key) in recent_sets.STRENGTH:
             settings[key] = raw[key]
@@ -893,6 +899,9 @@ def base_weight(card: Dict[str, Any], rules: Optional[Dict[str, Any]] = None) ->
         w *= synergy_factor(card.get('synergy') or 0)
     if rules.get('weightPrice', True):
         w *= price_factor(_price_value(card))
+    rate = rules.get('tutorRate', 1.0)
+    if rate < 1.0 and card.get('name') in special_rounds.tutor_names():
+        w *= rate
     return w * recent_sets.multiplier(card.get('name', ''), rules.get('newCardBias', 'off'))
 
 
@@ -928,6 +937,8 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
     `rules`: the draft settings; the advanced ones switch individual weighting rules off."""
     rules = rules or {}
     candidates = [c for c in pool if c['name'] not in used]
+    if rules.get('tutorRate', 1.0) <= 0:        # tutor rate 0: never offered
+        candidates = [c for c in candidates if c['name'] not in special_rounds.tutor_names()]
     if not candidates:
         return []
     total_offered = sum(offered_types.values())

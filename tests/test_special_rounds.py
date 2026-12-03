@@ -285,7 +285,8 @@ def test_special_lists_snapshot_is_complete():
     for spec in sr.SPECIAL_ROUNDS.values():
         if spec.get('list'):
             assert len(lists.get(spec['list'], [])) >= 20, spec['list']
-    assert all(c['image'] and c['name'] != COMMAND_TOWER for cards in lists.values() for c in cards)
+    names_only = {'tutors'}       # NAME_QUERIES in scripts/build_special_lists.py
+    assert all(c['image'] and c['name'] != COMMAND_TOWER for key, cards in lists.items() if key not in names_only for c in cards)
 
 
 # ---------------- perks during special rounds ----------------

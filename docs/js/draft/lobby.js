@@ -20,7 +20,7 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
     optionsPerRound: 3, solRingGameChanger: true, weightInclusion: true, weightSynergy: true, weightPrice: true,
     typeBalance: true, rampCurve: true, roundVariety: true, offColorFetchFilter: true, specialFrequency: 'normal', thinCounterspells: true,
     disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true,
-    newCommanderBias: 'normal', newCardBias: 'light' };
+    newCommanderBias: 'normal', newCardBias: 'light', tutorRate: 0.2 };
 // Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
 const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommendations'], ['essentials', 'Essentials Round'],
     ['mana_value', 'X-Drop Round'], ['commander_staples', 'Commander Staples'], ['high_synergy', 'High Synergy'],
@@ -28,6 +28,7 @@ const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommen
     ['scangtech', 'ScangTech'], ['jptech', 'JpTech'], ['silver_border', 'Silver-Border'], ['wincons', 'Win Conditions'], ['test_cards', 'Playtest Cards'],
     ['conspiracy', 'Conspiracy'], ['gamechangers', 'Game Changer'], ['banned', 'Banned!'], ['final', 'Final Round (last pick)']];
 const NEW_BIAS = [['off', 'Off'], ['light', 'Light'], ['normal', 'Normal'], ['strong', 'Strong']];
+const TUTOR_RATE = [[0, '0 · No tutors'], [0.1, '0.1'], [0.2, '0.2 (default)'], [0.35, '0.35'], [0.5, '0.5'], [0.75, '0.75'], [1, '1 · Normal rate']];
 const FREQUENCY = [['low', 'Fewer (30% per pick)'], ['normal', 'Normal (55% per pick)'], ['high', 'More (75% per pick)']];
 const BALANCE = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']];
 const BALANCE_STRENGTH = { off: 0, light: 0.5, full: 1 };      // mirrors api/commander_power.py
@@ -503,7 +504,7 @@ const ADVANCED_FIELDS = {
     roundVariety: ['#set-w-variety', 'check'], adaptive: ['#set-adaptive', 'check'], commanderFit: ['#set-cmd-fit', 'check'],
     popularityCurve: ['#set-cmd-curve', 'check'], specialRounds: ['#set-special', 'check'], specialFrequency: ['#set-special-freq', 'value'],
     specialExtraTime: ['#set-special-time', 'check'], hints: ['#set-hints', 'check'],
-    newCommanderBias: ['#set-new-cmd', 'value'], newCardBias: ['#set-new-cards', 'value'],
+    newCommanderBias: ['#set-new-cmd', 'value'], newCardBias: ['#set-new-cards', 'value'], tutorRate: ['#set-tutors', 'value'],
 };
 
 function changedAdvanced(draft) {
@@ -573,6 +574,9 @@ function renderSettings() {
             advToggle('set-adaptive', 'Adapt offers to your picks (Recommander)', draft.adaptive === true, ro,
                 'Off by default. When on, after each pick your drafted cards are sent to Recommander, which scores the remaining pool for your deck. Cards it recommends get boosted and cards it doesn\'t list slowly fade (down to 0.5x). The effect grows over the first 15 picks and is weakened when Recommander knows few of the cards in your pool.',
                 'It tends to help players who already drafted well, which widened skill gaps, so it starts off.'),
+            option(field('Tutor rate', select('set-tutors', TUTOR_RATE, draft.tutorRate ?? 0.2, ro)),
+                'Multiplies the offer weight of every card that searches your library for a nonland card: any-card tutors (Demonic Tutor, Diabolic Intent, transmute), card-type tutors (Worldly Tutor, Chord of Calling, Green Sun’s Zenith, Fabricate, Mystical Tutor, Survival of the Fittest), narrow toolbox tutors (Stoneforge Mystic, Ranger-Captain of Eos, aura and planeswalker tutors, "search for an Elf"), graveyard tutors (Entomb, Buried Alive), and lands or spells that also find a nonland card (Urza’s Saga, Archdruid’s Charm). About 550 cards.',
+                'Not affected: land tutors (Cultivate, Three Visits, fetch lands, Crop Rotation) and cards that only find copies of themselves or a named card (Squadron Hawk). 0.2 (default) makes a tutor a fifth as likely as its EDHREC stats say; 0 never offers one; 1 leaves them alone. Normal offers only: special rounds show their lists as they are. Many of the strongest tutors are Game Changers, which are already left out unless Game Changers are on.'),
             option(field('Favor cards from new sets', select('set-new-cards', NEW_BIAS, draft.newCardBias || 'light', ro)),
                 'Cards first printed in the 3 newest releases get the same multiplier as new commanders: at Light (default) 1.5x for the newest release, 1.23x and 1.1x for the two before; Normal is 2x / 1.45x / 1.2x; Strong 3x / 1.9x / 1.4x. Reprints do not count.'),
             option(field('Commander balancing', select('set-balance', BALANCE, draft.balance || 'light', ro)),

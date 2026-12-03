@@ -285,3 +285,36 @@ def test_new_release_settings_are_validated():
     assert DEFAULT_SETTINGS['newCommanderBias'] == 'normal' and DEFAULT_SETTINGS['newCardBias'] == 'light'
     s = normalize_settings({'newCommanderBias': 'strong', 'newCardBias': 'bogus'})
     assert s['newCommanderBias'] == 'strong' and s['newCardBias'] == 'light'
+
+
+# ---------------- tutor rate ----------------
+
+def test_tutor_list_covers_nonland_tutors_only():
+    tutors = special_rounds.tutor_names()
+    assert len(tutors) > 400
+    assert {'Demonic Tutor', 'Worldly Tutor', 'Green Sun\'s Zenith', 'Stoneforge Mystic', 'Entomb',
+            'Survival of the Fittest', 'Urza\'s Saga', 'Archdruid\'s Charm'} <= tutors
+    assert not {'Cultivate', 'Evolving Wilds', 'Three Visits', 'Crop Rotation', 'Squadron Hawk', 'Path to Exile'} & tutors
+
+
+def test_tutor_rate_scales_and_can_remove_tutors():
+    import random
+    from api.draft_engine import base_weight, generate_offer
+    tutor = {'name': 'Demonic Tutor', 'type': 'Sorcery', 'cmc': 2, 'inclusionRate': 0.3}
+    other = dict(tutor, name='Sign in Blood')
+    assert base_weight(tutor, {'tutorRate': 0.2}) == 0.2 * base_weight(other, {'tutorRate': 0.2})
+    assert base_weight(tutor, {'tutorRate': 1.0}) == base_weight(other, {})
+    assert base_weight(tutor, {}) == base_weight(other, {})              # drafts from before the setting
+    pool = [tutor] + [dict(other, name=f'Card {i}') for i in range(3)]
+    for seed in range(20):
+        offer = generate_offer(pool, set(), {}, None, None, 3, random.Random(seed), rules={'tutorRate': 0})
+        assert 'Demonic Tutor' not in {c['name'] for c in offer}
+
+
+def test_tutor_rate_setting_is_validated():
+    from api.draft_engine import DEFAULT_SETTINGS, normalize_settings
+    assert DEFAULT_SETTINGS['tutorRate'] == 0.2
+    assert normalize_settings({'tutorRate': '0.35'})['tutorRate'] == 0.35
+    assert normalize_settings({'tutorRate': 7})['tutorRate'] == 1.0
+    assert normalize_settings({'tutorRate': -1})['tutorRate'] == 0.0
+    assert normalize_settings({'tutorRate': 'lots'})['tutorRate'] == 0.2

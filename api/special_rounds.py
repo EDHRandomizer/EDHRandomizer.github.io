@@ -94,6 +94,17 @@ def extra_turn_names() -> set:
     return {c['name'] for c in special_lists().get('extra_turns', [])}
 
 
+_TUTORS: Optional[set] = None
+
+
+def tutor_names() -> set:
+    """Nonland tutors (the "Tutor rate" draft setting; scripts/build_special_lists.py NAME_QUERIES)."""
+    global _TUTORS
+    if _TUTORS is None:
+        _TUTORS = {c['name'] for c in special_lists().get('tutors', [])}
+    return _TUTORS
+
+
 def special_lists() -> Dict[str, List[Dict[str, Any]]]:
     """The snapshot written by scripts/build_special_lists.py."""
     global _LISTS

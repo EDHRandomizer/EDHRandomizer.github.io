@@ -72,6 +72,17 @@ WINCON_NAMES = {   # hand-checked: poison that finishes on its own, and the scar
                  'Blightsteel Colossus',
                  'Etali, Primal Conqueror', 'Koma, Cosmos Serpent', 'Worldspine Wurm'],
 }
+# Not special rounds, names only: cards the draft treats specially in normal offers.
+# - tutors: the "Tutor rate" setting. Every tutor for a nonland card (any card, a card type, a narrow toolbox
+#   target, or into the graveyard), including lands and dual-purpose cards that also find nonlands
+#   (Urza's Saga, Archdruid's Charm). Not land tutors (Cultivate, fetch lands) and not cards that only find
+#   copies of themselves or a named card (Squadron Hawk).
+_NONLAND_TUTOR = ('(otag:tutor-any or otag:tutor-creature or otag:tutor-artifact or otag:tutor-enchantment '
+                  'or otag:tutor-instant or otag:tutor-sorcery or otag:tutor-planeswalker or otag:tutor-equipment '
+                  'or otag:tutor-aura or kw:transmute)')
+NAME_QUERIES = {
+    'tutors': f'((otag:tutor -otag:tutor-land -otag:tutor-basic) or {_NONLAND_TUTOR}) -otag:tutor-self f:commander',
+}
 EXTRA = {'gamechangers': ['Sol Ring']}     # treated as a Game Changer in this app
 EDHREC_TOP_PAGES = ['year', 'white', 'blue', 'black', 'red', 'green', 'colorless', 'multicolor']
 STAPLE_MAX_PRICE = 10.0
@@ -193,6 +204,10 @@ def main():
             sf += scryfall_by([{'name': n} for n in EXTRA[key]])
         lists[key] = records(sf, key)
         print(f'{key}: {len(lists[key])} cards')
+    for key, query in NAME_QUERIES.items():
+        if only in (None, key):
+            lists[key] = [{'name': n} for n in sorted({c['name'] for c in scryfall_search(query)})]
+            print(f'{key}: {len(lists[key])} names')
     if only in (None, 'wincons'):
         lists['wincons'] = wincons()
         print(f"wincons: {len(lists['wincons'])} cards")
