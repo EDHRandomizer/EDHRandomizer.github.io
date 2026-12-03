@@ -685,7 +685,7 @@ function renderFocus() {
             e.currentTarget.textContent = showingBack ? 'Show other face' : 'Show front';
         } }, 'Show other face') : null),
         meta(...(chips.length ? cardBadges(card, chips) : [])),
-        card.visitor ? el('p', { class: 'visitor-note focus-visitor' }, visitorNote(card)) : null,
+        card.blessed ? el('p', { class: 'blessing-note focus-blessing' }, blessingNote(card)) : null,
         action(serverSelect() ? el('p', { class: 'muted small focus-note' }, 'Selected. It\'s picked when the timer ends.')
             : el('button', { class: 'btn btn-gold btn-big btn-wide', type: 'button', onclick: lockIn }, blind ? 'Pick this card' : `Pick ${card.name.split(' // ')[0]}`)));
 }
@@ -851,14 +851,14 @@ function renderOffers(offers, round, mulliganed = false) {
             onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('.offer').classList.toggle('flipped'); },
         }, icon('refresh', 15)) : null;
         const offerBtn = el('button', {
-            class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''} ${card.visitor ? 'visitor' : ''}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
-            title: card.visitor ? visitorNote(card) : null,
+            class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''} ${card.blessed ? 'blessed' : ''}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
+            title: card.blessed ? blessingNote(card) : null,
             'aria-label': blind ? `Pick face-down card ${i + 1}: ${card.type}, mana value ${Math.floor(card.cmc || 0)}`
                 : `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? ', suggested' : ''}`,
             onclick: () => chooseOffer(i, round),
         },
         tip?.index === i ? el('span', { class: 'suggest-ribbon' }, tip.ribbon || 'Suggested') : null,
-        card.visitor ? el('span', { class: 'visitor-ribbon' }, 'Visitor', el('span', { class: 'visitor-more' }, ' · any number')) : null,
+        card.blessed ? el('span', { class: 'blessing-ribbon' }, icon('spark', 11), 'Blessing') : null,
         el('div', { class: 'offer-card' },
             el('img', { class: 'face front', src: card.image, alt: blind ? '' : card.name, draggable: 'false' }),
             card.imageBack ? el('img', { class: 'face back', src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null,
@@ -866,7 +866,7 @@ function renderOffers(offers, round, mulliganed = false) {
                 el('span', { class: 'blind-type' }, (card.typeLine || card.type || '').split('—')[0].trim()),
                 el('span', { class: 'blind-mv' }, String(Math.floor(card.cmc || 0))), el('span', { class: 'blind-mv-label' }, 'mana value')) : null),
         el('div', { class: 'offer-meta' }, ...(blind ? [] : cardBadges(card, chips))),
-        card.visitor ? el('p', { class: 'visitor-note' }, visitorNote(card)) : null,
+        card.blessed ? el('p', { class: 'blessing-note' }, blessingNote(card)) : null,
         flip);
         attachTilt(offerBtn);
         // An image that isn't ready yet (slow connection) fades in once it is, instead of painting in.
@@ -896,7 +896,12 @@ function renderOffers(offers, round, mulliganed = false) {
     }
 }
 
-const visitorNote = (card) => `A bonus 4th option. Your deck can run ${card.anyNumber ? `up to ${card.anyNumber}` : 'any number of'} copies: take it, then pick how many with + and − when you build your deck.`;
+/** Copies of a card the player has drafted so far. */
+const draftedCopies = (name) => currentPool().filter((c) => c.name === name).length;
+const blessingNote = (card) => {
+    const have = draftedCopies(card.name);
+    return `Your Blessing: a bonus option on every card pick. Each pick adds a copy (you have ${have}${card.anyNumber ? ` of up to ${card.anyNumber}` : ''}).`;
+};
 
 function renderUpcoming() {
     const s = S.server;
@@ -1019,11 +1024,23 @@ function countdownLineup() {
         el('div', { class: 'lineup-art', style: { backgroundImage: `url("${p.commander?.artCrop || ''}")` } }),
         el('div', { class: 'lineup-name' }, p.isYou ? 'You' : p.name),
         el('div', { class: 'lineup-cmd muted' }, p.commander?.name || ''),
-        p.theme ? el('div', { class: 'lineup-theme' }, icon('compass', 13), p.theme.name) : null)));
+        p.theme ? el('div', { class: 'lineup-theme' }, icon('compass', 13), p.theme.name) : null,
+        p.blessing ? el('div', { class: 'lineup-blessing', title: `${p.blessing.name}: offered on every card pick` },
+            icon('spark', 13), p.blessing.title) : null)));
+}
+
+/** Once per draft: tell a blessed player what their Blessing does. */
+function announceBlessing() {
+    const b = S.server?.you?.blessing;
+    const key = `edh_blessing_${S.draftId}`;
+    if (!b || sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    toast(`${b.title}! ${b.name} joins every card pick as a bonus option. Take as many as you like${b.limit ? ` (up to ${b.limit})` : ''}.`, 'gold', 7000);
 }
 
 function tickTimer() {
     if (S.view !== 'draft') return;
+    announceBlessing();
     const s = S.server;
     const now = serverNow();
     const startIn = s.roundStartedAt - now;
@@ -1250,33 +1267,20 @@ function initBuildState() {
     const prev = s.deck;
     const saved = s.savedBuild;
     if (prev) {
-        const copies = {};      // any-number cards are listed once per copy
-        for (const c of prev.cards) if (c.anyNumber != null) copies[c.round] = (copies[c.round] || 0) + 1;
         S.build = { cut: new Set(prev.cut.map((c) => c.round)), basics: { ...prev.basics },
-            tower: prev.cards.some((c) => c.name === 'Command Tower'), copies };
+            tower: prev.cards.some((c) => c.name === 'Command Tower') };
     } else if (saved) {
         // Restore an autosave (page reload, crash, switched device).
         const keep = new Set(saved.keepRounds);
         S.build = { cut: new Set(pool.filter((c) => !keep.has(c.round)).map((c) => c.round)), basics: { ...saved.basics },
-            tower: saved.commandTower ?? towerDefault(), copies: { ...(saved.copies || {}) } };
+            tower: saved.commandTower ?? towerDefault() };
     } else {
         const tower = towerDefault();
         const spells = pool.filter((c) => !isLand(c));
         const nonbasics = [...pool.filter(isLand), ...(tower ? [towerCard()] : [])];
         const basics = recommendBasics({ commander: s.you.commander, spells, nonbasicLands: nonbasics, deckSize: s.settings.deckSize }).basics;
-        S.build = { cut: new Set(), basics, tower, copies: {} };
+        S.build = { cut: new Set(), basics, tower };
     }
-}
-
-/** Copies of a kept card: 1, or what the player chose for an any-number card (Relentless Rats). */
-const copiesOf = (c) => (c.anyNumber != null ? Math.max(1, S.build.copies?.[c.round] || 1) : 1);
-const copyLimit = (c) => c.anyNumber || 99;
-
-/** Copies of kept any-number cards, for the save and finalize calls. */
-function keptCopies(kept) {
-    const out = {};
-    for (const c of kept) if (c.anyNumber != null && copiesOf(c) > 1) out[c.round] = copiesOf(c);
-    return out;
 }
 
 function buildNumbers() {
@@ -1285,13 +1289,11 @@ function buildNumbers() {
     const conspiracies = pool.filter(isConspiracy);                 // command zone: not part of the deck size
     const keptAll = pool.filter((c) => !S.build.cut.has(c.round));
     const kept = keptAll.filter((c) => !isConspiracy(c));
-    // Spells as the deck runs them: an any-number card counts once per copy.
-    const keptSpells = kept.filter((c) => !isLand(c)).flatMap((c) => Array(copiesOf(c)).fill(c));
+    const keptSpells = kept.filter((c) => !isLand(c));
     const tower = S.build.tower && towerCard() ? towerCard() : null;
     const keptLands = [...kept.filter(isLand), ...(tower ? [tower] : [])];   // nonbasic lands, tower included
     const basicsCount = Object.values(S.build.basics).reduce((a, b) => a + (b || 0), 0);
-    const extraCopies = kept.reduce((s, c) => s + copiesOf(c) - 1, 0);
-    const total = 1 + kept.length + extraCopies + (tower ? 1 : 0) + basicsCount;
+    const total = 1 + kept.length + (tower ? 1 : 0) + basicsCount;
     const rec = recommendedLandCount(keptSpells, s.settings.deckSize);
     return { pool, kept, keptAll, keptSpells, keptLands, basicsCount, total, diff: total - s.settings.deckSize, rec,
         landsTotal: keptLands.length + basicsCount, tower, conspiracies };
@@ -1356,12 +1358,11 @@ function changed() {
 async function saveBuild() {
     if (S.view !== 'build' || buildLocked()) return;
     const n = buildNumbers();
-    const payload = { keepRounds: n.keptAll.map((c) => c.round), basics: S.build.basics, commandTower: !!S.build.tower,
-        copies: keptCopies(n.kept) };
+    const payload = { keepRounds: n.keptAll.map((c) => c.round), basics: S.build.basics, commandTower: !!S.build.tower };
     const key = JSON.stringify(payload);
     if (key === S.lastSaved) return;
     try {
-        await draftApi.saveBuild(S.draftId, S.playerId, payload.keepRounds, payload.basics, payload.commandTower, payload.copies);
+        await draftApi.saveBuild(S.draftId, S.playerId, payload.keepRounds, payload.basics, payload.commandTower);
         S.lastSaved = key;
     } catch {
         S.saveTimer = setTimeout(saveBuild, 1500);   // retry quietly
@@ -1434,7 +1435,8 @@ function renderBuildGroups() {
         const keptN = cards.filter((c) => !S.build.cut.has(c.round)).length;
         return el('section', { class: 'pool-group' },
             el('h3', {}, type, el('span', { class: 'count' }, cards.length === keptN ? String(cards.length) : `${keptN} / ${cards.length}`)),
-            el('div', { class: 'pool-grid' }, cards.map((c) => {
+            el('div', { class: 'pool-grid' }, stackCopies(cards).map((c) => {
+                if (c.copies) return copiesTile(c);
                 const cut = S.build.cut.has(c.round);
                 const why = cut ? S.build.why.get(c.round) : live.get(c.round);
                 const note = why ? { title: cut ? 'Why it was cut' : 'Suggested cut', lines: why } : null;
@@ -1445,7 +1447,6 @@ function renderBuildGroups() {
                 }, el('img', { src: c.image, alt: c.name, loading: 'lazy', draggable: 'false' }),
                 cut ? el('span', { class: 'cut-tag' }, icon('scissors', 12), 'Cut') : null,
                 c.autoPicked ? el('span', { class: 'auto-tag corner' }, 'auto') : null,
-                c.anyNumber != null && !cut ? copyStepper(c) : null,
                 // Phones (no hover): the dot on a suggested cut shows why (a tap on the card itself restores it).
                 why && cut ? el('span', { class: 'why-dot', 'aria-hidden': 'true',
                     onclick: (e) => { e.stopPropagation(); showCardPopup(c, note); } }, '?') : null);
@@ -1455,21 +1456,49 @@ function renderBuildGroups() {
     }));
 }
 
-/** +/- for an any-number card (Relentless Rats): how many copies the deck runs. */
-function copyStepper(c) {
-    const n = copiesOf(c);
-    const set = (e, v) => {
+/** Drafted copies of a Blessing card (Relentless Rats) share one tile. */
+function stackCopies(cards) {
+    const out = [];
+    const stacks = new Map();
+    for (const c of cards) {
+        if (c.anyNumber == null) { out.push(c); continue; }
+        let st = stacks.get(c.name);
+        if (!st) { st = { ...c, copies: [] }; stacks.set(c.name, st); out.push(st); }
+        st.copies.push(c);
+    }
+    return out.map((c) => (c.copies?.length === 1 ? c.copies[0] : c));
+}
+
+/** One tile for every drafted copy of a card: - cuts a copy, + puts one back, a tap cuts or restores them all. */
+function copiesTile(stack) {
+    const rounds = stack.copies.map((c) => c.round);
+    const kept = rounds.filter((r) => !S.build.cut.has(r));
+    const allCut = !kept.length;
+    const step = (e, more) => {
         e.stopPropagation();
         if (buildLocked()) return;
-        S.build.copies[c.round] = Math.max(1, Math.min(copyLimit(c), v));
+        if (more) { const r = rounds.find((x) => S.build.cut.has(x)); if (r != null) S.build.cut.delete(r); }
+        else if (kept.length) S.build.cut.add(kept[kept.length - 1]);
         changed();
     };
-    return el('span', { class: 'copy-stepper', title: c.anyNumber ? `Up to ${c.anyNumber} copies` : 'Any number of copies' },
-        el('span', { class: 'copy-btn', role: 'button', tabindex: '0', 'aria-label': `One fewer ${c.name}`, 'aria-disabled': String(n <= 1),
-            onclick: (e) => set(e, n - 1) }, '−'),
-        el('span', { class: 'copy-count' }, `×${n}`),
-        el('span', { class: 'copy-btn', role: 'button', tabindex: '0', 'aria-label': `One more ${c.name}`, 'aria-disabled': String(n >= copyLimit(c)),
-            onclick: (e) => set(e, n + 1) }, '+'));
+    const tile = el('button', {
+        class: `pool-card ${allCut ? 'is-cut' : ''}`, type: 'button', 'aria-pressed': String(allCut),
+        'aria-label': `${stack.name}: ${kept.length} of ${rounds.length} copies in the deck. ${allCut ? 'Restore' : 'Cut'} them all`,
+        onclick: () => {
+            if (buildLocked()) return;
+            for (const r of rounds) { if (allCut) S.build.cut.delete(r); else S.build.cut.add(r); }
+            changed();
+        },
+    }, el('img', { src: stack.image, alt: stack.name, loading: 'lazy', draggable: 'false' }),
+    allCut ? el('span', { class: 'cut-tag' }, icon('scissors', 12), 'Cut') : null,
+    el('span', { class: 'copy-stepper', title: `${rounds.length} drafted` },
+        el('span', { class: 'copy-btn', role: 'button', tabindex: '0', 'aria-label': `Cut one ${stack.name}`, 'aria-disabled': String(!kept.length),
+            onclick: (e) => step(e, false) }, '−'),
+        el('span', { class: 'copy-count' }, kept.length === rounds.length ? `×${kept.length}` : `×${kept.length}/${rounds.length}`),
+        el('span', { class: 'copy-btn', role: 'button', tabindex: '0', 'aria-label': `Put back one ${stack.name}`,
+            'aria-disabled': String(kept.length >= rounds.length), onclick: (e) => step(e, true) }, '+')));
+    attachPreview(tile, stack, { tap: false });
+    return tile;
 }
 
 function renderBuildSide() {
@@ -1624,7 +1653,7 @@ async function finishDeck() {
     btn.textContent = 'Saving…';
     try {
         const keep = n.keptAll.map((c) => c.round);
-        const deck = await draftApi.finalize(S.draftId, S.playerId, keep, S.build.basics, !!S.build.tower, undefined, keptCopies(n.kept));
+        const deck = await draftApi.finalize(S.draftId, S.playerId, keep, S.build.basics, !!S.build.tower);
         S.server.deck = deck;
         S.editing = false;
         toast(deck.autoBuilt ? 'Time ran out: your deck was finished automatically.' : 'Deck saved!', deck.autoBuilt ? 'warn' : 'gold');

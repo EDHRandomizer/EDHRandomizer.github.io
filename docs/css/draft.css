@@ -1591,15 +1591,16 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 @keyframes suggest-ring { 0% { opacity: .9; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.12, 1.3); } }
 @media (prefers-reduced-motion: reduce) { #suggest-cuts.attention::after { animation: none; opacity: 0; } }
 
-/* ---------- any-number visitor (Relentless Rats): a bonus 4th option, then +/- copies in the builder ---------- */
-.offer.visitor .offer-card { box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(240,199,90,.35); border-radius: 12px; }
-.visitor-ribbon {
+/* ---------- Blessing (Relentless Rats & co.): a bonus 4th option on every card pick, stacked copies in the builder ---------- */
+.offer.blessed .offer-card { box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(240,199,90,.35); border-radius: 12px; }
+.blessing-ribbon {
     position: absolute; top: -12px; left: 50%; transform: translateX(-50%); z-index: 3; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: .25rem;
     padding: .15rem .6rem; border-radius: 999px; font-size: .68rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
     background: #1d1405; color: var(--gold-2); border: 1px solid var(--gold); box-shadow: var(--shadow);
 }
-.offer.visitor .suggest-ribbon { display: none; }
-.visitor-note { margin: .35rem 0 0; font-size: .72rem; line-height: 1.3; color: var(--muted); text-align: center; }
+.offer.blessed .suggest-ribbon { display: none; }
+.blessing-note { margin: .35rem 0 0; font-size: .72rem; line-height: 1.3; color: var(--muted); text-align: center; }
 .copy-stepper {
     position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 2;
     display: inline-flex; align-items: center; gap: .15rem; padding: .1rem; border-radius: 999px;
@@ -1613,8 +1614,11 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .copy-btn[aria-disabled="true"] { opacity: .35; pointer-events: none; }
 .copy-count { min-width: 2.2rem; text-align: center; font-weight: 800; font-size: .85rem; color: #fff; }
 @media (hover: none) { .copy-btn { width: 32px; height: 32px; } }
-.focus-visitor { margin: .25rem auto 0; max-width: 34ch; }
+.focus-blessing { margin: .25rem auto 0; max-width: 34ch; }
+.lineup-blessing { display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem; font-weight: 700; color: var(--gold-2);
+    margin-top: .2rem; padding: .1rem .5rem; border: 1px solid var(--gold); border-radius: 999px; background: #1d1405;
+    animation: fadeUp .6s .5s ease both; }
 @media (max-width: 700px) {
-    .offer .visitor-note, .visitor-more { display: none; }       /* phones: the note shows in the close-up instead */
-    .visitor-ribbon { font-size: .58rem; padding: .1rem .4rem; top: -10px; }
+    .offer .blessing-note { display: none; }       /* phones: the note shows in the close-up instead */
+    .blessing-ribbon { font-size: .58rem; padding: .1rem .4rem; top: -10px; }
 }

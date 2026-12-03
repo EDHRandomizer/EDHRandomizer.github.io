@@ -20,7 +20,7 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
     optionsPerRound: 3, solRingGameChanger: true, weightInclusion: true, weightSynergy: true, weightPrice: true,
     typeBalance: true, rampCurve: true, roundVariety: true, offColorFetchFilter: true, specialFrequency: 'normal', thinCounterspells: true,
     disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true,
-    newCommanderBias: 'normal', newCardBias: 'light', tutorRate: 0.2, anyNumberVisitors: true };
+    newCommanderBias: 'normal', newCardBias: 'light', tutorRate: 0.2, blessings: true };
 // Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
 const SPECIAL_TYPES = [['new_cards', 'New Cards'], ['refined', 'Refined Recommendations'], ['essentials', 'Essentials Round'],
     ['mana_value', 'X-Drop Round'], ['commander_staples', 'Commander Staples'], ['high_synergy', 'High Synergy'],
@@ -504,7 +504,7 @@ const ADVANCED_FIELDS = {
     roundVariety: ['#set-w-variety', 'check'], adaptive: ['#set-adaptive', 'check'], commanderFit: ['#set-cmd-fit', 'check'],
     popularityCurve: ['#set-cmd-curve', 'check'], specialRounds: ['#set-special', 'check'], specialFrequency: ['#set-special-freq', 'value'],
     specialExtraTime: ['#set-special-time', 'check'], hints: ['#set-hints', 'check'],
-    newCommanderBias: ['#set-new-cmd', 'value'], newCardBias: ['#set-new-cards', 'value'], tutorRate: ['#set-tutors', 'value'], anyNumberVisitors: ['#set-visitors', 'check'],
+    newCommanderBias: ['#set-new-cmd', 'value'], newCardBias: ['#set-new-cards', 'value'], tutorRate: ['#set-tutors', 'value'], blessings: ['#set-blessings', 'check'],
 };
 
 function changedAdvanced(draft) {
@@ -574,9 +574,9 @@ function renderSettings() {
             advToggle('set-adaptive', 'Adapt offers to your picks (Recommander)', draft.adaptive === true, ro,
                 'Off by default. When on, after each pick your drafted cards are sent to Recommander, which scores the remaining pool for your deck. Cards it recommends get boosted and cards it doesn\'t list slowly fade (down to 0.5x). The effect grows over the first 15 picks and is weakened when Recommander knows few of the cards in your pool.',
                 'It tends to help players who already drafted well, which widened skill gaps, so it starts off.'),
-            advToggle('set-visitors', 'Any-number visitors (Relentless Rats & co.)', draft.anyNumberVisitors !== false, ro,
-                'Some cards break the one-copy rule ("A deck can have any number of cards named Relentless Rats"; Seven Dwarves up to 7, Nazgûl up to 9). If one is anywhere on your commander’s EDHREC page, players really build that deck around piles of it, so it can visit: on a normal card pick (not the first two, not special or land rounds) there is a 12% chance it joins the offer as a bonus 4th option. About 9 in 10 drafts with such a commander see it at least once (2 to 3 visits on average). Around 60 commanders qualify, such as Marrow-Gnawer, Sauron, Lord of the Nazgûl, Baylen and Athreos.',
-                'Take it and, when you build your deck, use + and − on the card to run as many copies as you like (each copy counts toward the deck size). Once you have one, it stops visiting. Off: these cards are offered like any other card, one copy only.'),
+            advToggle('set-blessings', 'Blessings (Relentless Rats & co.)', draft.blessings !== false, ro,
+                'Some cards break the one-copy rule ("A deck can have any number of cards named Relentless Rats"; Seven Dwarves up to 7, Nazgûl up to 9). If one is on your commander’s EDHREC page, you may be blessed with it when the draft starts, shown to the whole table on the countdown (Blessing of the Rat, of the Hare, of the Nazgûl). The chance is 25% plus 70% of the share of that commander’s decks running the card: Lord of the Nazgûl 83%, Marrow-Gnawer 78%, Finneas 67%, Baylen 48%, The Ur-Sphinx 44%, and about 30% where the card is a rare pick. 64 commanders qualify.',
+                'Blessed: every card pick (special rounds too, not land picks) adds the card as a bonus option, until you reach its limit. Each copy is a pick, so 20 Hare Apparent take 20 picks. The first 3 picks include a card from the pile deck’s EDHREC page (rabbit payoffs, rat lords); after that, the more copies you take, the more of each offer comes from that archetype (half at 4 copies, at most all but one card). Off: these cards are offered like any other card, one copy only.'),
             option(field('Tutor rate', select('set-tutors', TUTOR_RATE, draft.tutorRate ?? 0.2, ro)),
                 'Multiplies the offer weight of every card that searches your library for a nonland card: any-card tutors (Demonic Tutor, Diabolic Intent, transmute), card-type tutors (Worldly Tutor, Chord of Calling, Green Sun’s Zenith, Fabricate, Mystical Tutor, Survival of the Fittest), narrow toolbox tutors (Stoneforge Mystic, Ranger-Captain of Eos, aura and planeswalker tutors, "search for an Elf"), graveyard tutors (Entomb, Buried Alive), and lands or spells that also find a nonland card (Urza’s Saga, Archdruid’s Charm). About 550 cards.',
                 'Not affected: land tutors (Cultivate, Three Visits, fetch lands, Crop Rotation) and cards that only find copies of themselves or a named card (Squadron Hawk). 0.2 (default) makes a tutor a fifth as likely as its EDHREC stats say; 0 never offers one; 1 leaves them alone. Normal offers only: special rounds show their lists as they are. Many of the strongest tutors are Game Changers, which are already left out unless Game Changers are on.'),
@@ -1041,7 +1041,7 @@ function mountLaunch() {
         debug.hidden = !L.debug;
         balanceNotes.push(debug);
         infos.push(loadThemes(p, themes, standing));
-        return el('figure', { class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, style: { animationDelay: `${i * 120}ms` } },
+        return el('figure', { class: `launch-player ${p.id === L.playerId ? 'you' : ''}`, 'data-pid': p.id, style: { animationDelay: `${i * 120}ms` } },
             el('div', { class: 'launch-name' }, p.id === L.playerId ? 'You' : p.name),
             el('div', { class: 'launch-card' },
                 el('img', { src: commanderImage(p.commanderData), alt: p.commanderData?.name || 'Commander' })),
@@ -1146,8 +1146,25 @@ function tickLaunch(started) {
 function updateLaunch() {
     // The server already has the draft (maybe our own start request is stuck on a dropped connection,
     // e.g. a phone that was in the background): the regular session poll is enough to go.
-    if (!L.draftReady && L.session?.draftId) L.draftReady = { draftId: L.session.draftId, phase: null };
+    if (!L.draftReady && L.session?.draftId) {
+        L.draftReady = { draftId: L.session.draftId, phase: null };
+        revealBlessings(L.session.draftId);
+    }
     if (!L.draftReady) startDraft();
+}
+
+/** The draft is built: show the table who was blessed (api/draft_engine.py roll_blessing). */
+async function revealBlessings(draftId) {
+    if (L.blessingsShown === draftId) return;
+    L.blessingsShown = draftId;
+    try {
+        const state = await draftApi.state(draftId, L.playerId);
+        for (const p of state.players || []) {
+            const cap = p.blessing && document.querySelector(`.launch-player[data-pid="${p.id}"] figcaption`);
+            if (cap) cap.prepend(el('div', { class: 'lineup-blessing', title: `${p.blessing.name}: a bonus option on every card pick` },
+                icon('spark', 13), p.blessing.title));
+        }
+    } catch { /* the draft screen shows it too */ }
 }
 
 const START_STALL_MS = 30000;      // a start request this old is presumed lost: send another one
@@ -1158,7 +1175,7 @@ async function startDraft(attempt = 0) {
     try {
         const res = await draftApi.startFromSession(L.code, L.playerId);
         L.launching = false;
-        if (res.draftId) { L.draftReady = { draftId: res.draftId, phase: res.phase }; return; }
+        if (res.draftId) { L.draftReady = { draftId: res.draftId, phase: res.phase }; revealBlessings(res.draftId); return; }
         setTimeout(() => startDraft(attempt + 1), 2000);    // another player is building it
     } catch (e) {
         L.launching = false;
