@@ -701,6 +701,52 @@ def archetypes_from_taglinks(taglinks: List[Dict[str, Any]]) -> List[Dict[str, A
     return out[:MAX_ARCHETYPES]
 
 
+# A commander page built from fewer decks than this at the chosen bracket is mostly noise (4 decks: every
+# precon card reads as a 100% include). Then the nearest brackets are pooled in, closest first, until there
+# are enough decks: mostly new commanders (Mr. Spock at Core: 4 decks; with Exhibition, Upgraded and
+# Optimized, 40). Not the all-brackets page: its unbracketed decks skew high-power (Lotus Petal in 92%).
+THIN_POOL_DECKS = 40
+
+
+def page_decks(page: Optional[Dict[str, Any]]) -> int:
+    """How many decks an EDHREC commander page is built from."""
+    if not page:
+        return 0
+    n = (page.get('card') or {}).get('num_decks')
+    if n:
+        return int(n)
+    views = [cv for cl in page.get('cardlists', []) or [] for cv in cl.get('cardviews', []) or []]
+    return max([cv.get('potential_decks') or 0 for cv in views] or [0])
+
+
+def nearest_brackets(bracket: int) -> List[int]:
+    """The other brackets, closest first (the weaker one first on a tie)."""
+    return sorted((b for b in range(1, 6) if b != bracket), key=lambda b: (abs(b - bracket), b))
+
+
+def pool_bracket_pages(pages: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Several brackets' commander pages as one page: a card's inclusion is decks playing it / all the decks
+    (a bracket that doesn't list it counts as none playing it), synergy weighted by each bracket's decks."""
+    total = sum(page_decks(p) for p in pages)
+    lists: Dict[str, Dict[str, List[float]]] = {}
+    for p in pages:
+        decks = page_decks(p)
+        for cl in p.get('cardlists', []) or []:
+            tag = lists.setdefault(cl.get('tag', ''), {})
+            for cv in cl.get('cardviews', []) or []:
+                if not cv.get('name'):
+                    continue
+                e = tag.setdefault(cv['name'], [0.0, 0.0])
+                e[0] += cv.get('num_decks') if cv.get('num_decks') is not None else (cv.get('inclusion') or 0)
+                e[1] += (cv.get('synergy') or 0) * decks
+    page = dict(pages[0])
+    page['card'] = dict(pages[0].get('card') or {}, num_decks=total)
+    page['cardlists'] = [{'tag': t, 'cardviews': [{'name': n, 'num_decks': e[0], 'potential_decks': total,
+                                                   'synergy': e[1] / total if total else 0} for n, e in cards.items()]}
+                         for t, cards in lists.items()]
+    return page
+
+
 def build_player_pool(source: CardSource, commander_slug: str, commander_name: Optional[str],
                       settings: Dict[str, Any], rng: random.Random) -> Dict[str, Any]:
     """Everything needed to draft for one player: commander, candidate spells/lands, targets."""
@@ -719,6 +765,24 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
         f_avg = ex.submit(source.average_deck, commander_slug, bracket)
         pages = [('default', f_default.result()), ('budget', f_budget.result()), ('expensive', f_exp.result())]
         avg = f_avg.result() or {}
+    pooled = False
+    if bracket != 'any' and pages[0][1] and page_decks(pages[0][1]) < THIN_POOL_DECKS:
+        # Too few decks at this bracket: pool in the nearest brackets until there are enough.
+        others = nearest_brackets(bracket)
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            near = list(ex.map(lambda b: source.edhrec_page(commander_slug, b, 'any'), others))
+        got, biggest = [pages[0][1]], (page_decks(pages[0][1]), bracket)
+        for b, page in zip(others, near):
+            if sum(page_decks(p) for p in got) >= THIN_POOL_DECKS:
+                break
+            if page_decks(page):
+                got.append(page)
+                biggest = max(biggest, (page_decks(page), b))
+        if len(got) > 1:
+            pages[0] = ('default', pool_bracket_pages(got))
+            pooled = True
+            if biggest[1] != bracket:           # card types and curve from the best-documented bracket
+                avg = source.average_deck(commander_slug, biggest[1]) or avg
     weights = avg.get('typeWeights') or dict(DEFAULT_TYPE_WEIGHTS)
 
     default_page = pages[0][1] or {}
@@ -787,7 +851,8 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     targets = compute_targets(settings['deckSize'], avg_cards if avg_cards else None,
                               average_deck_size=len(avg.get('cards', [])) or None)
     targets['bracket'] = bracket
-    targets['bracketLabel'] = BRACKET_LABELS.get(bracket)
+    targets['bracketLabel'] = None if pooled else BRACKET_LABELS.get(bracket)     # (pooled: several brackets' decks)
+    targets['pooledBrackets'] = pooled
     targets['commanderCmc'] = int(commander.get('cmc') or 0)
     targets['idealRampCmc'] = ideal_ramp_cmcs(commander.get('cmc') or 0)
     targets['recommendedLands'] = recommended_lands([], settings['deckSize'])

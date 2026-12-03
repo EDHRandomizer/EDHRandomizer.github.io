@@ -557,7 +557,7 @@ class FakeSource:
         self.lands = [f'Land {i}' for i in range(n_lands)]
 
     def edhrec_page(self, slug, bracket, budget):
-        return {'card': {'name': 'Test Commander'}, 'cardlists': [
+        return {'card': {'name': 'Test Commander', 'num_decks': 500}, 'cardlists': [
             {'tag': 'creatures', 'cardviews': [{'name': n, 'synergy': 0.1, 'num_decks': 5, 'potential_decks': 10}
                                                for n in self.spells[:120]]},
             {'tag': 'instants', 'cardviews': [{'name': n} for n in self.spells[120:]]},
@@ -1027,3 +1027,49 @@ def test_cost_reducers_are_flagged_off_the_curve():
     assert scryfall_to_card(sf).get('offCurve') is True
     assert not scryfall_to_card(dict(sf, oracle_text='Trample')).get('offCurve')
     assert scryfall_to_card(dict(sf, name='Treasure Cruise', oracle_text='Delve. Draw three cards.')).get('offCurve') is True
+
+
+class BracketSource(FakeSource):
+    """Commander pages per bracket with the given deck counts; each lists a card only it has."""
+
+    def __init__(self, decks):
+        super().__init__()
+        self.decks = decks
+        self.calls = []
+
+    def edhrec_page(self, slug, bracket, budget):
+        self.calls.append(bracket)
+        if not self.decks.get(bracket):
+            return None
+        page = super().edhrec_page(slug, bracket, budget)
+        page['card']['num_decks'] = self.decks[bracket]
+        for cv in page['cardlists'][0]['cardviews']:
+            cv.update(num_decks=self.decks[bracket] // 2, potential_decks=self.decks[bracket])
+        page['cardlists'][0]['cardviews'][0] = {'name': f'Only at {bracket}', 'num_decks': self.decks[bracket],
+                                                'potential_decks': self.decks[bracket], 'synergy': 0.5}
+        return page
+
+
+def test_thin_brackets_pool_the_nearest_brackets_until_there_are_enough_decks():
+    settings = normalize_settings({'bracket': 2})
+    # Mr. Spock: 4 decks at Core, then Exhibition 1, Upgraded 20, Optimized 15 reaches 40; cEDH is never needed.
+    src = BracketSource({1: 1, 2: 4, 3: 20, 4: 15, 5: 10, 'any': 252})
+    pool = build_player_pool(src, 'mr-spock', 'Test Commander', settings, random.Random(1))
+    by_name = {c['name']: c for c in pool['spells']}
+    assert {'Only at 1', 'Only at 2', 'Only at 3', 'Only at 4'} <= set(by_name) and 'Only at 5' not in by_name
+    assert by_name['Only at 3']['inclusionRate'] == 0.5            # 20 of the 40 pooled decks
+    assert pool['targets']['bracket'] == 2 and pool['targets']['pooledBrackets']
+    assert pool['targets']['bracketLabel'] is None
+
+    src = BracketSource({2: 400, 3: 9000})          # enough decks at the bracket: stay there
+    pool = build_player_pool(src, 'finneas', 'Test Commander', settings, random.Random(1))
+    names = {c['name'] for c in pool['spells']}
+    assert 'Only at 2' in names and 'Only at 3' not in names and set(src.calls) == {2}
+    assert not pool['targets']['pooledBrackets'] and pool['targets']['bracketLabel'] == 'Bracket 2 · Core'
+
+
+def test_nearest_brackets_prefer_the_weaker_side_on_a_tie():
+    from api.draft_engine import nearest_brackets
+    assert nearest_brackets(2) == [1, 3, 4, 5]
+    assert nearest_brackets(3) == [2, 4, 1, 5]
+    assert nearest_brackets(5) == [4, 3, 2, 1]
