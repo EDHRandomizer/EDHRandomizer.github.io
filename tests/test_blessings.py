@@ -63,7 +63,8 @@ def _engine(pool_builder=rats_pool_builder):
 
 
 def _draft(monkeypatch, settings=None, rounds=30, pool_builder=rats_pool_builder):
-    monkeypatch.setattr(draft_engine, 'BLESSING_BASE', 1.0)       # always blessed
+    monkeypatch.setattr(draft_engine, 'BLESSING_BASE', 1.0)
+    monkeypatch.setattr(draft_engine, 'BLESSING_MAX', 1.0)       # always blessed
     engine = _engine(pool_builder)
     d = engine.create_draft(players(1), dict(SMALL, spellRounds=rounds, **(settings or {})))['id']
     meta = engine._load_meta(d)
@@ -144,3 +145,47 @@ def test_auto_build_cuts_other_spells_before_blessed_copies(copies):
         picked[r] = {'name': RATS, 'type': 'Creature', 'cmc': 3, 'anyNumber': 0, 'inclusionRate': 0.0}
     keep, _, _ = draft_engine.auto_build({'deckSize': 40}, {'colorIdentity': ['B']}, picked)
     assert sum(picked[r]['name'] == RATS for r in keep) == copies
+
+
+def _real_draft(monkeypatch, pool_builder=rats_pool_builder, perks=(), blessing_builder=fake_blessing_builder):
+    """A draft played through the public API (submit_pick, finalize), always blessed."""
+    monkeypatch.setattr(draft_engine, 'BLESSING_BASE', 1.0)
+    monkeypatch.setattr(draft_engine, 'BLESSING_MAX', 1.0)
+    clock = Clock()
+    engine = DraftEngine(MemoryStore(clock=clock), source=FakeRecs(), clock=clock, pool_builder=pool_builder,
+                         blessing_builder=blessing_builder)
+    ps = players(1)
+    ps[0]['perks'] = list(perks)
+    d = engine.create_draft(ps, SMALL)['id']
+    clock.advance(SMALL['startDelaySeconds'])
+    return engine, clock, d
+
+
+def test_blessed_copies_finalize_and_export_to_tts_as_one_entry(monkeypatch):
+    engine, clock, d = _real_draft(monkeypatch)
+    for r in range(SMALL['spellRounds'] + SMALL['landRounds']):
+        offers = engine.get_state(d, 'p0')['offers']
+        engine.submit_pick(d, 'p0', r, len(offers) - 1 if offers[-1].get('blessed') else 0)
+        clock.advance(1.5)
+    pool = engine.get_state(d, 'p0', include_pool=True)['pool']
+    assert sum(c['name'] == RATS for c in pool) == SMALL['spellRounds']
+    deck = engine.finalize(d, 'p0', [c['round'] for c in pool], {'G': 40 - 1 - len(pool)})
+    assert f"{SMALL['spellRounds']} {RATS}" in deck['deckList']
+    tts = engine.tts_deck(deck['code'])
+    rats = [c for c in tts['cards'] if c['name'] == RATS]
+    assert len(rats) == 1 and rats[0]['count'] == SMALL['spellRounds'] and tts['total'] == 40
+
+
+def test_mulligan_with_only_the_blessed_card_left_is_refused(monkeypatch):
+    from tests.test_draft_engine import MULLIGAN
+
+    def tiny_pool(source, slug, name, settings, rng):
+        pool = rats_pool_builder(source, slug, name, settings, rng)
+        pool['spells'] = pool['spells'][3:6]           # Rats + the two cards offered now
+        return pool
+    engine, _, d = _real_draft(monkeypatch, tiny_pool, perks=[MULLIGAN], blessing_builder=lambda *a: [])
+    offers = engine.get_state(d, 'p0')['offers']
+    assert offers[-1].get('blessed')
+    with pytest.raises(draft_engine.DraftError):
+        engine.reroll(d, 'p0', 0, seen=0)
+    assert engine.get_state(d, 'p0')['you']['rerollsLeft'] == 2      # the mulligan wasn't spent

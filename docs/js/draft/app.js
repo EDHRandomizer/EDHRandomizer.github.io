@@ -1477,6 +1477,10 @@ function copiesTile(stack) {
     const allCut = !kept.length;
     const step = (e, more) => {
         e.stopPropagation();
+        if (e.type === 'keydown') {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+        }
         if (buildLocked()) return;
         if (more) { const r = rounds.find((x) => S.build.cut.has(x)); if (r != null) S.build.cut.delete(r); }
         else if (kept.length) S.build.cut.add(kept[kept.length - 1]);
@@ -1494,10 +1498,10 @@ function copiesTile(stack) {
     allCut ? el('span', { class: 'cut-tag' }, icon('scissors', 12), 'Cut') : null,
     el('span', { class: 'copy-stepper', title: `${rounds.length} drafted` },
         el('span', { class: 'copy-btn', role: 'button', tabindex: '0', 'aria-label': `Cut one ${stack.name}`, 'aria-disabled': String(!kept.length),
-            onclick: (e) => step(e, false) }, '−'),
+            onclick: (e) => step(e, false), onkeydown: (e) => step(e, false) }, '−'),
         el('span', { class: 'copy-count' }, kept.length === rounds.length ? `×${kept.length}` : `×${kept.length}/${rounds.length}`),
         el('span', { class: 'copy-btn', role: 'button', tabindex: '0', 'aria-label': `Put back one ${stack.name}`,
-            'aria-disabled': String(kept.length >= rounds.length), onclick: (e) => step(e, true) }, '+')));
+            'aria-disabled': String(kept.length >= rounds.length), onclick: (e) => step(e, true), onkeydown: (e) => step(e, true) }, '+')));
     attachPreview(tile, stack, { tap: false });
     return tile;
 }

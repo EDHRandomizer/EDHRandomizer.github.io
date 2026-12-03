@@ -870,6 +870,7 @@ def build_theme_pool(source: CardSource, commander_slug: str, archetype: Dict[st
 # BLESSING_FRONT_PICKS picks hold at least one such card, so the plan is visible early.
 BLESSING_BASE = 0.25           # chance = BASE + PER_INCLUSION x share of the commander's decks running the card
 BLESSING_PER_INCLUSION = 0.70
+BLESSING_MAX = 0.95            # ...never quite certain
 BLESSING_FRONT_PICKS = 3
 BLESSING_HALF = 4              # copies taken at which half the offer comes from the archetype
 BLESSING_TITLES = {
@@ -896,7 +897,7 @@ def roll_blessing(spells: List[Dict[str, Any]], rng: random.Random) -> Optional[
     if not cands:
         return None
     card = max(cands, key=lambda c: (c.get('inclusionRate') or 0, c['name']))
-    if roll >= min(0.95, BLESSING_BASE + BLESSING_PER_INCLUSION * (card.get('inclusionRate') or 0)):
+    if roll >= min(BLESSING_MAX, BLESSING_BASE + BLESSING_PER_INCLUSION * (card.get('inclusionRate') or 0)):
         return None
     return {'name': card['name'], 'title': blessing_title(card['name']), 'limit': card['anyNumber'],
             'inclusionRate': card.get('inclusionRate'), 'card': card}
@@ -1824,7 +1825,7 @@ class DraftEngine:
         current = self.ensure_offers(meta, player_id, round_idx)
         history = self.store.hgetall(key)
         fresh = self._generate(meta, player_id, round_idx, history, salt=f':mull{int(seen) + 1}')
-        if not fresh:
+        if not any(not c.get('blessed') for c in fresh):      # (the Blessing card alone is not a new offer)
             self._release_slot(draft_id, player_id, 'reroll', slot)
             self.store.delete(version_key)
             raise DraftError('No other cards left to offer', 409)
@@ -2298,7 +2299,11 @@ class DraftEngine:
                     'imageBack': _tts_large(src.get('imageBack')) or None,
                     'type': card.get('type'), 'cmc': card.get('cmc'), 'faces': tts_faces(raws.get(front(card['name'])))}
 
-        cards = [entry(c) for c in deck['cards']]
+        counts: Dict[str, int] = {}
+        for c in deck['cards']:             # Blessing cards (9 Nazgul): one entry with a count
+            counts[c['name']] = counts.get(c['name'], 0) + 1
+        firsts = {c['name']: c for c in reversed(deck['cards'])}
+        cards = [entry(firsts[name], n) for name, n in counts.items()]
         for color in ['W', 'U', 'B', 'R', 'G', 'C']:
             n = (deck.get('basics') or {}).get(color)
             if n:
