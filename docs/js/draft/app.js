@@ -193,7 +193,10 @@ function applyState(s) {
         if (S.view !== 'draft') mountDraft();
         updateDraft(prev);
     } else if (s.phase === 'building' && (!s.deck || S.editing)) {
-        if (S.view !== 'build') mountBuild();
+        if (S.view !== 'build') {
+            if (prev?.phase === 'drafting') draftCompleteFan();
+            mountBuild();
+        }
         updateBuildPlayers();
     } else {
         if (S.view === 'build' && s.deck?.autoBuilt) toast('Time\'s up! Your deck was finished from your current build.', 'warn', 5000);
@@ -201,6 +204,31 @@ function applyState(s) {
         if (S.view !== 'done') mountDone();
         else updateDonePlayers();
     }
+}
+
+/** The draft just ended: the whole pile fans out behind the commander for a moment before the builder shows. */
+function draftCompleteFan() {
+    const commander = S.server?.you?.commander;
+    const pool = currentPool().filter((c) => c.image);
+    if (!commander?.image || !pool.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const shown = pool.length > 24 ? pool.filter((_, i) => i % Math.ceil(pool.length / 24) === 0) : pool;
+    const n = shown.length;
+    const spread = Math.min(150, 14 + n * 6);
+    const overlay = el('div', { class: 'draft-fan', 'aria-hidden': 'true', onclick: () => close() },
+        el('div', { class: 'draft-fan-stage' },
+            ...shown.map((c, i) => el('img', { class: 'fan-card', src: c.image, alt: '', draggable: 'false',
+                style: { '--a': `${n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1)}deg`, '--d': `${i * Math.min(35, 700 / n)}ms` } })),
+            el('img', { class: 'fan-commander', src: commander.image, alt: '', draggable: 'false' })),
+        el('p', { class: 'draft-fan-title' }, 'Draft complete', el('span', {}, `${pool.length} cards`)));
+    let gone = false;
+    const close = () => {
+        if (gone) return;
+        gone = true;
+        overlay.classList.add('out');
+        setTimeout(() => overlay.remove(), 450);
+    };
+    document.body.append(overlay);
+    setTimeout(close, 2000);
 }
 
 /** The player's drafted cards so far, in pick order (a Double Pick's second card right after its first). */
@@ -314,11 +342,16 @@ function essentialsPanel(cards, progress) {
             const key = `ess:${row.key}`;
             const grew = lastStats[key] !== undefined && Number(lastStats[key]) < row.have;
             lastStats[key] = String(row.have);
-            return el('div', { class: `ess-row ess-${row.status} ${grew ? 'grew' : ''}`, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
+            const met = row.status === 'met' || row.status === 'plenty';
+            const reached = met && lastStats[`${key}:met`] === 'no';
+            lastStats[`${key}:met`] = met ? 'yes' : 'no';
+            if (reached && s.phase === 'drafting') setTimeout(() => toast(`${row.label} target reached!`, 'gold', 2200), 450);
+            return el('div', { class: `ess-row ess-${row.status} ${grew ? 'grew' : ''} ${reached ? 'reached' : ''}`, 'data-tip': tip, tabindex: '0', 'aria-label': `${row.label}: ${row.have} of ${row.target}. ${tip}` },
                 el('span', { class: `ess-icon ess-icon-${row.key}`, 'aria-hidden': 'true' }),
                 el('span', { class: 'ess-label' }, row.label),
                 el('span', { class: 'ess-count' }, el('strong', {}, String(row.have)), row.status === 'toomany' ? ' · too many' : ` / ${row.target}`),
-                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${pct}%` } })));
+                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${pct}%` } })),
+                reached ? el('span', { class: 'ess-stamp', 'aria-hidden': 'true' }, icon('check', 14)) : null);
         }));
 }
 
@@ -802,6 +835,23 @@ function attachTilt(node) {
     });
 }
 
+/** Last round's cards slide off to the left as the new ones are dealt in. */
+function sweepOffers(host) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    [...host.querySelectorAll('.offer')].forEach((o, i) => {
+        const r = o.getBoundingClientRect();
+        if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+        const ghost = o.cloneNode(true);
+        ghost.classList.add('sweep-ghost');
+        ghost.removeAttribute('id');
+        Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`,
+            margin: '0', animationDelay: `${i * 50}ms` });
+        ghost.querySelector('.foil')?.remove();
+        document.body.append(ghost);
+        setTimeout(() => ghost.remove(), 700 + i * 50);
+    });
+}
+
 function rarityClass(card) {
     return `rarity-${(card.rarity || 'common').toLowerCase()}`;
 }
@@ -847,6 +897,8 @@ function renderOffers(offers, round, mulliganed = false) {
     host.classList.toggle('four-up', offers.length === 4);
     host.classList.toggle('five-up', offers.length >= 5);
     host.dataset.autoNotified = '';
+    if (!mulliganed && host.dataset.round && host.dataset.round !== String(round)) sweepOffers(host);
+    host.dataset.round = String(round);
     host.replaceChildren(...offers.map((card, i) => {
         const chips = !hintsOn() ? [] : isLandRound || (landMode(s) && isLand(card)) ? landChips(card, pool) : offerChips(card, pool, s.you.targets, progress);
         const flip = card.imageBack ? el('button', {
@@ -854,7 +906,7 @@ function renderOffers(offers, round, mulliganed = false) {
             onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('.offer').classList.toggle('flipped'); },
         }, icon('refresh', 15)) : null;
         const offerBtn = el('button', {
-            class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''} ${card.blessed ? 'blessed' : ''}`, type: 'button', style: { animationDelay: `${i * 90}ms` },
+            class: `offer ${rarityClass(card)} ${tip?.index === i ? 'suggested' : ''} ${card.blessed ? 'blessed' : ''}`, type: 'button', style: { animationDelay: `${i * 110}ms`, '--i': String(i) },
             title: card.blessed ? blessingNote(card) : null,
             'aria-label': blind ? `Pick face-down card ${i + 1}: ${card.type}, mana value ${Math.floor(card.cmc || 0)}`
                 : `Pick ${card.name}${card.typeLine ? `, ${card.typeLine}` : ''} (key ${i + 1})${tip?.index === i ? ', suggested' : ''}`,
@@ -864,6 +916,7 @@ function renderOffers(offers, round, mulliganed = false) {
         card.blessed ? el('span', { class: 'blessing-ribbon' }, icon('spark', 11), 'Blessing') : null,
         el('div', { class: 'offer-card' },
             el('img', { class: 'face front', src: card.image, alt: blind ? '' : card.name, draggable: 'false' }),
+            !blind && /^(rare|mythic)$/i.test(card.rarity || '') ? el('span', { class: 'foil', 'aria-hidden': 'true', style: { '--foil-delay': `${(i * 1.7 + round * 0.6) % 4}s` } }) : null,
             card.imageBack ? el('img', { class: 'face back', src: card.imageBack, alt: `${card.name} (back)`, draggable: 'false' }) : null,
             blind ? el('div', { class: 'blind-face', 'aria-hidden': 'true' },
                 el('span', { class: 'blind-type' }, (card.typeLine || card.type || '').split('—')[0].trim()),
@@ -1143,6 +1196,10 @@ function tickTimer() {
             node.classList.toggle('warn', warn);
             node.classList.toggle('danger', danger);
         }
+        // Last five seconds with nothing picked: the bar pulses red and the cards get jittery.
+        const urgent = startIn <= 0 && left > 0 && left <= 5 && s.phase === 'drafting' && !s.picks?.[s.round] && S.pickingRound !== s.round;
+        $('#timer')?.classList.toggle('urgent', urgent);
+        $('#offers')?.classList.toggle('urgent', urgent);
         const text = startIn > 0 ? `${total}s` : `${Math.ceil(left)}s`;
         const tt = $('#timer-text');
         if (tt.textContent !== text) tt.textContent = text;
