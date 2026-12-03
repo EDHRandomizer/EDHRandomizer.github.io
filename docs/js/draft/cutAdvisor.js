@@ -6,8 +6,10 @@
 // strips all your removal just because each piece looked weak on its own). The signals:
 //   - mana cost: expensive cards cost more to keep, more so when the deck is already top-heavy
 //   - curve: a mana value with far more cards than the commander's typical curve
-//   - text tags from the server: win-more (team pumps, extra combats, "if you control ten or more"),
-//     narrow hosers, graveyard hate, fogs, plain bodies with only keywords
+//   - text tags from the server: far-ahead payoffs ("if you control ten or more"), narrow hosers,
+//     graveyard hate, fogs, plain bodies with only keywords
+//   - win conditions (alternate wins, Craterhoof-style pumps, extra combats, big drains) are never
+//     suggested while anything else can go: the draft wants decks that can end games
 //   - hard to cast: three or more pips of one color in a three-plus color deck
 //   - essentials (ramp, card advantage, removal): protected while the deck is at or below its target,
 //     barely protected once there are plenty; too many board wipes counts against the extras
@@ -26,14 +28,16 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 const shortName = (name = '') => name.split(',')[0].split(' // ')[0];
 
 const TAG_REASONS = {
-    overrun: [0.75, 'Win-more: a one-turn team pump only matters when your board is already big enough to win.'],
-    extraCombat: [0.55, 'Win-more: an extra combat needs a board that is already winning.'],
     threshold: [0.6, 'Win-more: it does little until you are already far ahead.'],
     hoser: [0.7, 'Narrow: it only works against one color, which you may never face.'],
     graveyardHate: [0.35, 'Situational: graveyard hate does nothing in games where no one uses their graveyard.'],
     fog: [0.4, 'Situational: a fog only buys a turn, it never advances your game.'],
     vanilla: [0.5, 'Plain body: just stats and keywords, nothing that affects the game.'],
 };
+
+/** Cards that end games (alternate wins, Craterhoof-style pumps, extra combats, big drains): never suggested
+ * as cuts while anything else can go. 'overrun' / 'extraCombat' are the tags of drafts started before 'wincon'. */
+export const isWinCondition = (card) => (card.cutTags || []).some((t) => t === 'wincon' || t === 'overrun' || t === 'extraCombat');
 
 /** Whether EDHREC has data for this card on the commander's page. */
 export const onCommanderPage = (card) => card.source === 'edhrec' || (card.inclusionRate || 0) > 0 || !!card.synergy;
@@ -152,6 +156,7 @@ export function judgeCard(card, ctx) {
         const [pen, text] = TAG_REASONS[tag] || [];
         if (!pen) continue;
         if (tag === 'vanilla' && (card.cmc || 0) < 2) continue;
+        if (tag === 'threshold' && isWinCondition(card)) continue;
         add(pen, text);
         value -= pen;
     }
@@ -218,12 +223,13 @@ export function planCuts({ spells, nonbasicLands = [], basicsCount = 0, deckSize
     while (excess > 0 && left.length) {
         const ctx = deckContext(left, { targets, commander });
         let worst = null;
-        for (const card of left) {
+        const pool = left.some((c) => !isWinCondition(c)) ? left.filter((c) => !isWinCondition(c)) : left;
+        for (const card of pool) {
             const j = judgeCard(card, ctx);
             if (!worst || j.value < worst.value - 1e-9) worst = { card, ...j };
         }
         const shown = judgeCard(worst.card, start).reasons;
-        const reasons = (shown.length ? shown : worst.reasons).slice(0, 3);
+        const reasons = (shown.length ? shown : worst.reasons).slice(0, 2);
         if (!reasons.length) reasons.push(weakestFit(worst.card, ctx));
         cuts.push({ round: worst.card.round, name: worst.card.name, reasons });
         left.splice(left.indexOf(worst.card), 1);

@@ -254,9 +254,13 @@ _COST_REDUCED = re.compile(r'this spell costs [^.]*less to cast|\baffinity for\b
 # Oracle-text tags the deck builder's cut advisor reads (docs/js/draft/cutAdvisor.js): cards that are only good
 # when you're already winning, or only in some games.
 _CUT_TAGS = {
-    # Win-more: a one-turn team pump (Overrun, Craterhoof) or extra combats need a board that is already winning.
-    'overrun': re.compile(r'creatures you control get \+(?:\d+|X)/\+(?:\d+|X)\b[^.]*until end of turn', re.I),
-    'extraCombat': re.compile(r'additional combat phase', re.I),
+    # Win conditions: cards that end games (alternate wins, team pumps like Craterhoof, extra combats, big drains).
+    # The advisor never suggests cutting these: the draft wants decks that can close a game.
+    'wincon': re.compile(r'you win the game|(?:target player|target opponent|each opponent|that player) loses the game'
+                         r'|creatures you control (?:get \+(?:X|[2-9]\d*)/\+(?:X|\d+)|(?:gain|have) double strike)'
+                         r'|additional combat phase|extra combat'
+                         r'|each opponent loses (?:X|half|life equal|that much|\d\d)'
+                         r'|deals? \d\d damage|deals? X damage to each opponent|damage to each opponent equal to', re.I),
     # Payoffs that do nothing until you are far ahead.
     'threshold': re.compile(r'(?:if|as long as) you (?:control (?:seven|eight|nine|ten|fifteen|twenty|\d\d) or more (?!lands)'
                             r'|have (?:thirty|forty|fifty|\d\d) or more life|have more life than|control more creatures than)', re.I),

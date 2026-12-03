@@ -210,8 +210,13 @@ def test_whtz_is_never_rolled_or_offered():
 def test_cards_carry_tags_for_the_cut_advisor():
     def tags(text, t='Creature'):
         return scryfall_to_card({'name': 'x', 'type_line': t, 'oracle_text': text}).get('cutTags', [])
-    assert tags('Creatures you control get +X/+X and gain trample until end of turn.', 'Sorcery') == ['overrun']
-    assert tags('After this main phase, there is an additional combat phase.', 'Sorcery') == ['extraCombat']
+    assert tags('Creatures you control get +X/+X and gain trample until end of turn.', 'Sorcery') == ['wincon']
+    assert tags('Creatures you control get +1/+0 until end of turn.', 'Instant') == []
+    assert tags('Creatures you control have double strike.', 'Enchantment') == ['wincon']
+    assert tags('After this main phase, there is an additional combat phase.', 'Sorcery') == ['wincon']
+    assert tags('If you control ten or more creatures, you win the game.', 'Enchantment') == ['wincon', 'threshold']
+    assert tags('Each opponent loses X life. You gain life equal to the life lost this way.', 'Sorcery') == ['wincon']
+    assert tags('Whenever a creature you control dies, each opponent loses 1 life.', 'Enchantment') == []
     assert tags('If you control ten or more creatures, draw a card.', 'Enchantment') == ['threshold']
     assert tags('As long as you control seven or more lands, draw a card.', 'Enchantment') == []
     assert tags('Destroy target blue permanent.', 'Instant') == ['hoser']

@@ -1311,7 +1311,7 @@ function mountBuild() {
                         el('div', { class: 'view-toggle build-view-toggle', role: 'group', 'aria-label': 'Sort cards by' },
                             el('button', { class: 'btn', type: 'button', 'data-view': 'curve', onclick: () => { localStorage.setItem(BUILD_VIEW_KEY, 'curve'); renderBuildGroups(); } }, 'By mana value'),
                             el('button', { class: 'btn', type: 'button', 'data-view': 'type', onclick: () => { localStorage.setItem(BUILD_VIEW_KEY, 'type'); renderBuildGroups(); } }, 'By type')),
-                        el('button', { class: 'btn', type: 'button', onclick: applySuggestedCuts, title: 'Cut the weakest fits first: expensive, win-more, narrow and hard-to-cast cards. Hover a card to see why.' }, icon('scissors', 15), 'Suggest cuts'),
+                        el('button', { class: 'btn', id: 'suggest-cuts', type: 'button', onclick: applySuggestedCuts, title: 'Cut the weakest fits: expensive, narrow and hard-to-cast cards go first, win conditions stay. Hover a card to see why.' }, icon('scissors', 15), el('span', {}, 'Suggest cuts')),
                         el('button', { class: 'btn', type: 'button', onclick: () => { S.build.cut.clear(); S.build.why.clear(); changed(); } }, 'Keep all'))),
                 el('div', { id: 'build-groups' })),
             el('aside', { class: 'build-side', id: 'build-side' }))));
@@ -1399,6 +1399,12 @@ function renderBuildGroups() {
     // Over the target size: mark what the advisor would cut. Cut cards keep the reasons they were cut for.
     const n = buildNumbers();
     const live = n.diff > 0 ? new Map(cutPlan(n).map((c) => [c.round, c.reasons])) : new Map();
+    const suggest = $('#suggest-cuts');
+    if (suggest) {
+        suggest.classList.toggle('btn-gold', n.diff > 0);
+        suggest.classList.toggle('attention', n.diff > 0);
+        suggest.lastElementChild.textContent = n.diff > 0 ? `Suggest ${plural(n.diff, 'cut')}` : 'Suggest cuts';
+    }
     $$('.build-view-toggle .btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === buildView())));
     const zone = pool.filter(isConspiracy);
     if (zone.length) groups.push(['Command zone · not counted', zone]);
@@ -1411,15 +1417,14 @@ function renderBuildGroups() {
                 const why = cut ? S.build.why.get(c.round) : live.get(c.round);
                 const note = why ? { title: cut ? 'Why it was cut' : 'Suggested cut', lines: why } : null;
                 const tile = el('button', {
-                    class: `pool-card ${cut ? 'is-cut' : ''} ${why && !cut ? 'suggest-cut' : ''}`, type: 'button', 'aria-pressed': String(cut),
+                    class: `pool-card ${cut ? 'is-cut' : ''}`, type: 'button', 'aria-pressed': String(cut),
                     'aria-label': `${cut ? 'Restore' : 'Cut'} ${c.name}${why ? `. ${note.title}: ${why.join(' ')}` : ''}`,
                     onclick: () => { if (buildLocked()) return; if (S.build.cut.has(c.round)) S.build.cut.delete(c.round); else S.build.cut.add(c.round); changed(); },
                 }, el('img', { src: c.image, alt: c.name, loading: 'lazy', draggable: 'false' }),
                 cut ? el('span', { class: 'cut-tag' }, icon('scissors', 12), 'Cut') : null,
                 c.autoPicked ? el('span', { class: 'auto-tag corner' }, 'auto') : null,
-                why && !cut ? el('span', { class: 'cut-hint' }, icon('scissors', 11), 'Suggested cut') : null,
-                // Phones: the dot shows the reasons (a tap on the card itself cuts / restores it).
-                why ? el('span', { class: 'why-dot', 'aria-hidden': 'true',
+                // Phones (no hover): the dot on a suggested cut shows why (a tap on the card itself restores it).
+                why && cut ? el('span', { class: 'why-dot', 'aria-hidden': 'true',
                     onclick: (e) => { e.stopPropagation(); showCardPopup(c, note); } }, '?') : null);
                 attachPreview(tile, c, { tap: false, note });
                 return tile;
