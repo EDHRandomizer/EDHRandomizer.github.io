@@ -951,12 +951,44 @@ function renderChoices(stage, commanders) {
         el('div', { class: 'cmd-option-meta' },
             el('span', { class: 'muted' }, c.rank ? `#${c.rank} on EDHREC` : ''))))),
         el('div', { class: 'cmd-actions' }, lockBtn));
+    fitChoices();
+    requestAnimationFrame(fitChoices);
     // Back after a reload: show the commander this player had selected.
     const prior = me()?.selectedCommanderIndex;
     if (L.selected === null && Number.isInteger(prior) && prior >= 0 && prior < commanders.length) {
         stage.querySelector(`.cmd-option[data-index="${prior}"]`)?.click();
     }
 }
+
+/**
+ * Lay the commander choices out as big as the screen allows: try 1, 2 and 3 rows and keep whichever gives
+ * the widest cards, with every row, its rank line and the Lock in button on screen. (Phones: two columns, by CSS.)
+ */
+function fitChoices() {
+    const grid = document.querySelector('.cmd-options');
+    if (!grid || innerWidth <= 640) return;
+    const n = grid.children.length;
+    const gap = 19;                    // 1.2rem
+    const meta = 34;                   // rank line under each card
+    const below = 110;                 // Lock in button + breathing room
+    const availW = grid.parentElement.clientWidth;
+    const top = grid.getBoundingClientRect().top + scrollY;
+    const availH = Math.max(320, innerHeight - top - below);
+    let best = null;
+    for (let rows = 1; rows <= Math.min(3, n); rows++) {
+        const cols = Math.ceil(n / rows);
+        if (rows > 1 && Math.ceil(n / (rows - 1)) === cols) continue;          // same layout as one row fewer
+        const byWidth = (availW - (cols - 1) * gap) / cols;
+        const byHeight = ((availH - (rows - 1) * gap) / rows - meta) * (488 / 680);
+        const w = Math.min(byWidth, byHeight, 420);
+        if (!best || w > best.w + 4) best = { rows, cols, w };
+    }
+    grid.style.setProperty('--cols', String(best.cols));
+    grid.style.setProperty('--rows', String(best.rows));
+    grid.style.setProperty('--card-w', `${Math.max(140, Math.floor(best.w))}px`);
+}
+let fitTimer = 0;
+addEventListener('resize', () => { cancelAnimationFrame(fitTimer); fitTimer = requestAnimationFrame(fitChoices); });
 
 function burst(node, count = 40) {
     if (!node || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

@@ -1109,12 +1109,12 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 /* ---------- commander choices: as big as the screen allows, never cut off ---------- */
 @media (min-width: 641px) {
     .cmd-main { max-width: 1700px; }
-    /* A fixed grid: --cols across, --rows down. Each card is as wide as the columns allow, but short
-       enough that every row (card + name line) and the button below fit on screen. */
+    /* --cols across, --rows down, each card --card-w wide: lobby.js fitChoices() picks the layout with the
+       biggest cards that still fits on screen (the formula is only the fallback before it runs). */
     .cmd-options {
         display: grid; justify-content: center; gap: 1.2rem;
-        grid-template-columns: repeat(var(--cols, 3), min(calc((100% - (var(--cols, 3) - 1) * 1.2rem) / var(--cols, 3)),
-                                                     max(calc(((100vh - 410px) / var(--rows, 1) - 2.4rem) * 488 / 680), 160px), 400px));
+        grid-template-columns: repeat(var(--cols, 3), var(--card-w, min(calc((100% - (var(--cols, 3) - 1) * 1.2rem) / var(--cols, 3)),
+                                                     max(calc(((100vh - 410px) / var(--rows, 1) - 2.4rem) * 488 / 680), 160px), 400px)));
     }
     .cmd-options .cmd-option, .cmd-options.n5 .cmd-option, .cmd-options.n6 .cmd-option,
     .cmd-options.n7 .cmd-option, .cmd-options.n8 .cmd-option { width: 100%; min-width: 0; }
