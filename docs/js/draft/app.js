@@ -1075,13 +1075,21 @@ function landingSpot(card) {
 
 const curveSpot = (card) => () => $$('#sidebar .curve-panel .curve-col')[Math.min(7, Math.floor(card.cmc || 0))] || null;
 
-/** Card view: a spell flies to its row in "Card types" (the curve bar still bumps as it lands); otherwise to the curve. */
+/**
+ * A spell flies to its row in "Card types" with a +1, in both layouts; its curve bar (card view) or deck
+ * column (deck view) still bumps as it lands. If the row is scrolled out of sight, it flies to that spot instead.
+ */
 function landingSpots(card) {
     const typeRow = () => (card?.type ? $(`#sidebar .types-panel .type-row[data-type="${CSS.escape(card.type)}"]`) : null);
-    if (draftLayout() !== 'deck' && card && !isLand(card) && $('#sidebar .types-panel')) {
-        return { fly: () => typeRow() || landingSpot(card)(), also: onCurve(card) ? [curveSpot(card)] : [] };
+    const spot = landingSpot(card);
+    if (card && !isLand(card) && $('#sidebar .types-panel')) {
+        const deckView = draftLayout() === 'deck';
+        return {
+            fly: () => { const row = typeRow(); return row && onScreen(row.getBoundingClientRect()) ? row : spot(); },
+            also: deckView ? [spot] : onCurve(card) ? [curveSpot(card)] : [],
+        };
     }
-    return { fly: landingSpot(card), also: [] };
+    return { fly: spot, also: [] };
 }
 
 const onScreen = (r) => r && r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
@@ -1105,7 +1113,11 @@ function flyToDeck(indexes) {
     indexes.forEach((i, n) => {
         const card = S.server?.offers?.[i];
         const { fly: spot, also } = landingSpots(card);
-        const land = () => { landPulse(spot()); also.forEach((f) => landPulse(f())); };
+        const land = () => {
+            const hit = spot();
+            landPulse(hit);
+            also.forEach((f) => { const node = f(); if (node !== hit) landPulse(node); });
+        };
         const img = offers[i]?.querySelector('.face.front');
         const target = spot();
         const rect = target?.getBoundingClientRect();
