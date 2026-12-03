@@ -29,6 +29,9 @@ SPEED_SECONDS = 5
 EXPENSIVE_MIN_PRICE = 10.0  # $$$ Round
 BLIND_MIN_PRICE = 15.0      # Blind Pick
 ONCE_PER_DRAFT = {'conspiracy'}
+# Land-round specials (Premium Lands) replace a land pick, never a card pick, so they don't cost a deck spell.
+# Each land pick has SPECIAL_CHANCE x this chance (normal: ~0.14, about 1.4 per 10 land picks), never twice in a row.
+LAND_SPECIAL_FACTOR = 0.25
 NETWORK_ROUNDS = {'new_cards', 'final', 'refined'}   # offers come from Recommander/Scryfall at round time
 
 ROLE_NAMES = {'ramp': 'Ramp', 'advantage': 'Card Advantage', 'removal': 'Removal'}
@@ -47,7 +50,7 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
     'high_synergy': {'rarity': 'common', 'icon': '✨', 'name': 'High Synergy',
                      'description': 'The highest-synergy cards for your commander.'},
     'premium_lands': {'rarity': 'common', 'icon': '🏰', 'name': 'Premium Lands',
-                      'description': 'The most expensive lands in your colors.', 'lands': True},
+                      'description': 'The most expensive lands in your colors.', 'lands': True, 'land_round': True},
     'mdfc_lands': {'rarity': 'common', 'icon': '🌗', 'name': 'MDFC Lands',
                    'description': 'Spells that can also be played as lands.', 'list': 'mdfc_lands'},
     'expensive': {'rarity': 'uncommon', 'icon': '💰', 'name': '$$$ Round',
@@ -101,12 +104,14 @@ def special_lists() -> Dict[str, List[Dict[str, Any]]]:
     return _LISTS
 
 
-def rollable(exclude: set) -> List[str]:
-    return [k for k, v in SPECIAL_ROUNDS.items() if not v.get('scheduled') and not v.get('disabled') and k not in exclude]
+def rollable(exclude: set, land_round: bool = False) -> List[str]:
+    """Special round types that can come up on a card pick (or, with land_round, on a land pick)."""
+    return [k for k, v in SPECIAL_ROUNDS.items() if not v.get('scheduled') and not v.get('disabled') and k not in exclude
+            and bool(v.get('land_round')) == land_round]
 
 
-def _choose_type(rng: random.Random, exclude: set) -> str:
-    keys = rollable(exclude)
+def _choose_type(rng: random.Random, exclude: set, land_round: bool = False) -> str:
+    keys = rollable(exclude, land_round)
     return rng.choices(keys, weights=[RARITY_WEIGHTS[SPECIAL_ROUNDS[k]['rarity']] for k in keys])[0]
 
 
@@ -131,7 +136,7 @@ def build_schedule(settings: Dict[str, Any], rng: random.Random,
 
     Every card pick after the first two has a SPECIAL_CHANCE of being special (AFTER_SPECIAL_CHANCE
     right after another special round); the type is drawn by rarity. Conspiracy happens at most once
-    per draft. The last card pick is the Final Round. `commander_mvs` (the table's commanders) steer
+    per draft. Land-round specials (Premium Lands) only replace land picks (LAND_SPECIAL_FACTOR). The last card pick is the Final Round. `commander_mvs` (the table's commanders) steer
     N-Drop rounds away from those mana values.
     """
     spell, land = settings['spellRounds'], settings['landRounds']
@@ -139,6 +144,7 @@ def build_schedule(settings: Dict[str, Any], rng: random.Random,
     exclude = set() if settings.get('pickSeconds') else {'speed'}   # no speed rounds in untimed drafts
     exclude |= set(settings.get('disabledSpecials') or [])
     chance = SPECIAL_FREQUENCY.get(settings.get('specialFrequency'), SPECIAL_CHANCE)
+    land_chance = chance * LAND_SPECIAL_FACTOR if enabled and rollable(exclude, land_round=True) else 0
     final = enabled and 'final' not in exclude
     if not rollable(exclude):           # every rollable type switched off
         chance = 0
@@ -156,7 +162,13 @@ def build_schedule(settings: Dict[str, Any], rng: random.Random,
             if key in ONCE_PER_DRAFT:
                 exclude.add(key)
         schedule.append(entry)
-    schedule += [{'kind': 'land'} for _ in range(land)]
+    previous_special = False
+    for _ in range(land):
+        entry = {'kind': 'land'}
+        if land_chance and not previous_special and rng.random() < land_chance:
+            entry.update(special=_choose_type(rng, exclude, land_round=True), params={})
+        previous_special = 'special' in entry
+        schedule.append(entry)
     return schedule
 
 

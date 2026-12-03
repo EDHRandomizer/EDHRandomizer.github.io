@@ -256,6 +256,30 @@ def test_premium_lands_round_offers_your_priciest_lands(eng):
     assert all(c['type'] == 'Land' for c in s['offers'])
 
 
+def test_premium_lands_only_replaces_land_picks():
+    settings = normalize_settings(dict(SPECIAL, spellRounds=40, landRounds=10))
+    rng = random.Random(3)
+    per_draft = []
+    for _ in range(3000):
+        sched = sr.build_schedule(settings, rng)
+        assert sum(e['kind'] == 'spell' for e in sched) == 40 and sum(e['kind'] == 'land' for e in sched) == 10
+        assert all(e['kind'] == 'land' for e in sched if e.get('special') == 'premium_lands')
+        assert all(e.get('special') in (None, 'premium_lands') for e in sched if e['kind'] == 'land')
+        lands = [e.get('special') == 'premium_lands' for e in sched if e['kind'] == 'land']
+        assert not any(a and b for a, b in zip(lands, lands[1:]))           # never twice in a row
+        per_draft.append(sum(lands))
+    assert 1.0 < sum(per_draft) / len(per_draft) < 1.6                      # about as often as before
+    off = normalize_settings(dict(SPECIAL, disabledSpecials=['premium_lands']))
+    assert not any(e.get('special') for e in sr.build_schedule(off, rng) if e['kind'] == 'land')
+
+
+def test_premium_lands_on_a_land_pick_offers_lands(eng):
+    engine, clock = eng
+    _, s = offers_for(engine, clock, {'kind': 'land', 'special': 'premium_lands', 'params': {}})
+    assert s['roundKind'] == 'land' and s['roundInfo']['special']['key'] == 'premium_lands'
+    assert s['offers'] and all(c['type'] == 'Land' for c in s['offers'])
+
+
 def test_special_lists_snapshot_is_complete():
     lists = sr.special_lists()
     for spec in sr.SPECIAL_ROUNDS.values():

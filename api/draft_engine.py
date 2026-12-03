@@ -1475,7 +1475,7 @@ class DraftEngine:
             return generate_offer(*a, tilt=tilt, rules=meta['settings'], **kw)
 
         entry = self._entry(meta, r)
-        if entry['kind'] == 'land':
+        if entry['kind'] == 'land' and not entry.get('special'):
             return offer_from(pool.get('lands', []), used, {}, None, recs, k, rng)
         if entry.get('special') in special_rounds.NETWORK_ROUNDS:
             offer = self._network_offer(meta, player_id, entry['special'], pool, used, k, rng)
