@@ -588,6 +588,8 @@ function renderBoard() {
         cols.get(key).push(c);
     }
     const order = [...cols.keys()].sort((a, b) => (a === 'Lands') - (b === 'Lands') || parseInt(a, 10) - parseInt(b, 10));
+    // Columns are never wider than with five of them: fewer columns stay that size, centred.
+    board.style.setProperty('--cols', String(Math.max(5, order.length)));
     morphChildren(board, (pool.length ? order.map((key) => el('section', { class: 'deck-col', 'data-key': key },
         colHead(key === 'Lands' ? 'Lands' : `${key} mana`, cols.get(key).length),
         el('div', { class: 'stack' }, cols.get(key).map((c) => {

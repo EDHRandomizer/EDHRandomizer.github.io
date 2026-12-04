@@ -1991,3 +1991,10 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .ess-row.reached .ess-bar div::after, .curve-col.landing .curve-bar::after { animation: none; opacity: 0; }
     .curve-col.landing .curve-bar::after { opacity: 1; }
 }
+
+/* deck view: a column is at most as wide as with five columns (--cols is max(5, columns), set by the script),
+   so a deck with only a few mana values keeps normal-size cards, centred with space at the sides */
+.layout-deck .deck-board {
+    grid-template-columns: repeat(auto-fit, minmax(clamp(120px, 9vw, 190px), calc((100% - (var(--cols, 5) - 1) * .7rem) / var(--cols, 5))));
+    justify-content: center;
+}
