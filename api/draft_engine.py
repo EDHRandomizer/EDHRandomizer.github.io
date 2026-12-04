@@ -340,6 +340,7 @@ def scryfall_to_card(sf: Dict[str, Any], extra: Optional[Dict[str, Any]] = None)
         'imageBack': back_images.get('normal', ''),
         'price': (sf.get('prices') or {}).get('usd'),
         'edhrecRank': sf.get('edhrec_rank'),       # how widely played across all of EDHREC (power balancing)
+        'releasedAt': sf.get('released_at', ''),   # new cards: EDHREC hasn't caught up with them yet (cut advisor)
         'scryfallUri': sf.get('scryfall_uri', ''),
         'scryfallId': sf.get('id', ''),
         'gameChanger': bool(sf.get('game_changer')),
@@ -373,7 +374,7 @@ try:
 except OSError:
     CARD_CACHE_VERSION = 'v1'
 _SF_KEEP = ('name', 'mana_cost', 'cmc', 'type_line', 'colors', 'color_identity', 'produced_mana', 'oracle_text',
-            'rarity', 'edhrec_rank', 'scryfall_uri', 'id', 'game_changer', 'layout', 'power', 'toughness', 'loyalty',
+            'rarity', 'released_at', 'edhrec_rank', 'scryfall_uri', 'id', 'game_changer', 'layout', 'power', 'toughness', 'loyalty',
             'defense')
 _SF_IMAGES = ('normal', 'large', 'art_crop')
 

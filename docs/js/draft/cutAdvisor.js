@@ -16,7 +16,11 @@
 //   - EDHREC: synergy and inclusion on the commander's page. Cards that aren't on the page (silver
 //     border, New Cards, list-round picks) are judged as an average card, never as a weak one, and
 //     a low inclusion rate alone is only ever a tiebreaker.
-//   - raw power: Game Changers and cards played everywhere (EDHREC rank) are kept
+//   - raw power: Game Changers and cards played everywhere (EDHREC rank) are kept; so are cards the market
+//     prices high (strong new cards whose EDHREC numbers haven't caught up yet)
+//   - new cards (out less than about a year): their low EDHREC inclusion is not held against them
+//   - cheap filler: 0-1 mana cards that aren't essentials and that EDHREC doesn't rate are easy cuts too, so
+//     cuts spread across the curve instead of only coming off the top
 import { COLORS, colorPips, isLand, isXSpell } from './deckMath.js';
 import { ESSENTIALS, essentialCounts, essentialsOf } from './tips.js';
 
@@ -41,6 +45,19 @@ export const isWinCondition = (card) => (card.cutTags || []).some((t) => t === '
 
 /** Whether EDHREC has data for this card on the commander's page. */
 export const onCommanderPage = (card) => card.source === 'edhrec' || (card.inclusionRate || 0) > 0 || !!card.synergy;
+
+/** Out less than about a year: EDHREC's numbers for it are still low because few decks have caught up. */
+const NEW_CARD_DAYS = 365;
+export function isNewCard(card, now = Date.now()) {
+    const t = Date.parse(card.releasedAt || '');
+    return Number.isFinite(t) && now - t < NEW_CARD_DAYS * 864e5;
+}
+
+/** Raw power from the market price: strong cards cost more (a rough signal, so it tops out early). */
+function priceBonus(card) {
+    const p = Number(card.price) || 0;
+    return p >= 15 ? 0.35 : p >= 6 ? 0.25 : p >= 2.5 ? 0.12 : 0;
+}
 
 /** How much EDHREC likes the card for this commander (higher = keep). */
 const edhrecValue = (card) => 1.6 * (card.synergy || 0) + Math.min(card.inclusionRate || 0, 0.6);
@@ -102,7 +119,10 @@ export function judgeCard(card, ctx) {
     let value = 0;
 
     // --- EDHREC: real data when the card is on the commander's page, an average card otherwise ---
-    if (onCommanderPage(card)) {
+    const fresh = isNewCard(card);
+    if (onCommanderPage(card) && fresh) {
+        value += Math.max(edhrecValue(card), ctx.neutralEdhrec);      // too new for EDHREC: never below average
+    } else if (onCommanderPage(card)) {
         const v = edhrecValue(card);
         value += v;
         const syn = card.synergy || 0;
@@ -120,14 +140,13 @@ export function judgeCard(card, ctx) {
     // --- raw power ---
     if (card.gameChanger) value += 0.5;
     const rank = card.edhrecRank || Infinity;
-    if (rank <= 150) value += 0.35;
-    else if (rank <= 600) value += 0.2;
-    else if (rank <= 2000) value += 0.08;
+    const rankBonus = rank <= 150 ? 0.35 : rank <= 600 ? 0.2 : rank <= 2000 ? 0.08 : 0;
+    value += Math.max(rankBonus, priceBonus(card));
 
     // --- mana cost and curve ---
     const cost = effectiveCost(card);
     if (cost >= 5) {
-        let pen = 0.22 * (cost - 4);
+        let pen = 0.16 * (cost - 4);
         const over = ctx.topHeavy - ctx.topExpected;
         let why = `Costs ${card.cmc}${isXSpell(card) ? ' plus X' : ''} mana: expensive cards sit in your hand and are the easiest cuts.`;
         if (cost >= 6 && over > 0.5) {
@@ -142,13 +161,21 @@ export function judgeCard(card, ctx) {
         value -= pen;
     }
     const b = bucketOf(cost);
-    if (b >= 2 && b <= 5) {
+    if (b <= 5) {
         const extra = ctx.counts[b] - ctx.expected[b];
         if (extra > 1) {
             const pen = Math.min(0.4, 0.12 * extra);
             add(pen, `Crowded mana value: ${ctx.counts[b]} ${bucketLabel(b)}, about ${Math.round(ctx.expected[b])} is typical.`);
             value -= pen;
         }
+    }
+
+    // --- cheap filler: a 0-1 mana card that isn't an essential and that EDHREC doesn't rate ---
+    const essential = essentialsOf(card).length > 0;
+    if (cost <= 1 && !essential && !isWinCondition(card) && !card.gameChanger && rankBonus === 0 && priceBonus(card) === 0
+        && (!onCommanderPage(card) || edhrecValue(card) < ctx.neutralEdhrec + 0.1)) {
+        add(0.25, `Cheap filler: a ${word(Math.floor(card.cmc || 0))}-mana card that does little once the game is going.`);
+        value -= 0.25;
     }
 
     // --- what the card does ---
