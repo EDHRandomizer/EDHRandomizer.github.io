@@ -994,7 +994,7 @@ function renderOffers(offers, round, mulliganed = false) {
     host.classList.toggle('five-up', offers.length >= 5);
     host.dataset.autoNotified = '';
     if (!mulliganed && host.dataset.round && host.dataset.round !== String(round)) sweepOffers(host);
-    if (mulliganed || host.dataset.round !== String(round)) setTimeout(() => sfx.riffle(offers.length), 120);
+    if (mulliganed || host.dataset.round !== String(round)) { setTimeout(() => sfx.riffle(offers.length), 120); holdHover(host); }
     host.dataset.round = String(round);
     host.replaceChildren(...offers.map((card, i) => {
         const chips = !hintsOn() ? [] : isLandRound || (landMode(s) && isLand(card)) ? landChips(card, pool) : offerChips(card, pool, s.you.targets, progress);
@@ -1040,6 +1040,38 @@ function renderOffers(offers, round, mulliganed = false) {
         : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>`
             : `<span class="special-banner rarity-normal">${iconSvg('cards', 22)}<strong>Normal draft round</strong></span>`);
     if (special && !mulliganed) announceSpecial(special);
+}
+
+/**
+ * After a pick the mouse is still where the last cards were, so a new card would light up under it on its own.
+ * The new cards ignore the mouse until it moves a little; a click before that still goes through.
+ */
+function holdHover(host) {
+    host._releaseHold?.();
+    if (!matchMedia('(hover: hover)').matches) return;
+    host.classList.add('hover-hold');
+    let moved = 0;
+    let last = null;
+    const move = (e) => {
+        if (e.pointerType && e.pointerType !== 'mouse') { release(); return; }
+        if (last) moved += Math.hypot(e.clientX - last[0], e.clientY - last[1]);
+        last = [e.clientX, e.clientY];
+        if (moved > 12) release();
+    };
+    const clickThrough = (e) => {
+        release();
+        const offer = document.elementFromPoint(e.clientX, e.clientY)?.closest('#offers .offer');
+        if (offer && !e.target.closest?.('.offer')) { e.stopPropagation(); offer.click(); }
+    };
+    function release() {
+        host.classList.remove('hover-hold');
+        document.removeEventListener('pointermove', move, true);
+        document.removeEventListener('click', clickThrough, true);
+        host._releaseHold = null;
+    }
+    document.addEventListener('pointermove', move, true);
+    document.addEventListener('click', clickThrough, true);
+    host._releaseHold = release;
 }
 
 /** Copies of a card the player has drafted so far. */
