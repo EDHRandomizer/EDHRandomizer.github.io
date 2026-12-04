@@ -6,7 +6,7 @@ everyone picks and locks a commander, then the Arena Draft starts (api/draft.py)
 
 Routes (JSON):
   POST /api/sessions/create            {playerName, perksCount, draftSettings}
-  POST /api/sessions/join              {sessionCode, playerName}
+  POST /api/sessions/join              {sessionCode, playerName, link?: {site: moxfield|archidekt, user}}
   POST /api/sessions/rejoin            {sessionCode, playerId}
   POST /api/sessions/update-name       {sessionCode, playerId, playerName}
   POST /api/sessions/roll-perks        {sessionCode, playerId}            host only
@@ -32,6 +32,7 @@ import csv
 import json
 import os
 import random
+import re
 import string
 import time
 import uuid
@@ -133,11 +134,24 @@ def generate_player_id() -> str:
     return ''.join(random.choices(string.ascii_lowercase + string.digits, k=16))
 
 
-def new_player(number: int, name: str) -> Dict[str, Any]:
+PROFILE_SITES = ('moxfield', 'archidekt')
+_USERNAME = re.compile(r'[A-Za-z0-9_.\-]{1,40}')
+
+
+def player_link(raw: Any) -> Optional[Dict[str, str]]:
+    """A signed-in player's Moxfield or Archidekt username, so the lobby can link their name to that profile."""
+    if not isinstance(raw, dict) or raw.get('site') not in PROFILE_SITES:
+        return None
+    user = str(raw.get('user') or '').strip()
+    return {'site': raw['site'], 'user': user} if _USERNAME.fullmatch(user) else None
+
+
+def new_player(number: int, name: str, link: Any = None) -> Dict[str, Any]:
     return {
         'id': generate_player_id(),
         'number': number,
         'name': name,
+        'link': player_link(link),
         'perks': [],
         'hasSeenPerks': False,
         'commanders': [],
@@ -291,7 +305,7 @@ def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
     code = generate_session_code()
     while get_session(code):
         code = generate_session_code()
-    host = new_player(1, name)
+    host = new_player(1, name, data.get('link'))
     session = {
         'sessionCode': code,
         'hostId': host['id'],
@@ -321,7 +335,7 @@ def op_join(data: Dict[str, Any]) -> Dict[str, Any]:
             raise SessionError(400, 'This game has already started drafting')
         number = _free_number(session)
         name = (data.get('playerName') or '').strip()[:20] or f'Player {number}'
-        player = new_player(number, name)
+        player = new_player(number, name, data.get('link'))
         session['players'].append(player)
         save_session(session)
     mark_seen(code, player['id'])

@@ -1,11 +1,11 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=ae1cc958';
-import { sessionApi } from './sessionApi.js?v=ae1cc958';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=ae1cc958';
-import { deckHistory, forgetDeck } from './history.js?v=ae1cc958';
-import { icon, perkIcon } from './icons.js?v=ae1cc958';
-import { account, accountSlot } from './account.js?v=ae1cc958';
+import { draftApi } from './api.js?v=94b8d7e9';
+import { sessionApi } from './sessionApi.js?v=94b8d7e9';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=94b8d7e9';
+import { deckHistory, forgetDeck } from './history.js?v=94b8d7e9';
+import { icon, perkIcon } from './icons.js?v=94b8d7e9';
+import { account, accountSlot } from './account.js?v=94b8d7e9';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -132,6 +132,22 @@ function steps(active) {
 
 /** Signed in, you play under your account name (set on the My decks page); otherwise the name typed here. */
 const accountName = () => (account.signedIn() && account.profile()?.name) || '';
+/** Signed in with a linked Moxfield / Archidekt username: the other players see your name as a link to it. */
+function profileLink() {
+    const p = account.signedIn() ? account.profile() : null;
+    if (!p) return undefined;
+    const site = ['moxfield', 'archidekt'].includes(p.nameFrom) && p[p.nameFrom] ? p.nameFrom : p.moxfield ? 'moxfield' : p.archidekt ? 'archidekt' : null;
+    return site ? { site, user: p[site] } : undefined;
+}
+const PROFILE_SITES = { moxfield: ['Moxfield', (u) => `https://moxfield.com/users/${encodeURIComponent(u)}`],
+    archidekt: ['Archidekt', (u) => `https://archidekt.com/u/${encodeURIComponent(u)}`] };
+/** A player's name, linked to their Moxfield / Archidekt profile when they have one. */
+function playerNameEl(p) {
+    const site = p.link && PROFILE_SITES[p.link.site];
+    if (!site) return el('span', { class: 'player-name' }, p.name);
+    return el('a', { class: 'player-name player-profile', href: site[1](p.link.user), target: '_blank', rel: 'noopener',
+        title: `${p.link.user} on ${site[0]}` }, p.name, el('span', { class: 'profile-site' }, site[0]));
+}
 const nameValue = () => (accountName() || localStorage.getItem(NAME_KEY) || '').slice(0, 20);
 function nameInput(id) {
     if (accountName()) {
@@ -218,7 +234,7 @@ async function createGame() {
     btn.disabled = true;
     btn.textContent = 'Creating…';
     try {
-        const res = await sessionApi.create(nameValue() || 'Player 1', { perksCount: 3, commanderPeriod: 'month', commanderSeconds: 90, draft: DRAFT_DEFAULTS });
+        const res = await sessionApi.create(nameValue() || 'Player 1', { perksCount: 3, commanderPeriod: 'month', commanderSeconds: 90, draft: DRAFT_DEFAULTS, link: profileLink() });
         L.code = res.sessionCode;
         L.playerId = res.playerId;
         rememberSeat(L.code, L.playerId);
@@ -241,7 +257,7 @@ async function joinGame(raw) {
     if (L.busy) return;
     L.busy = true;
     try {
-        const res = await sessionApi.join(code, nameValue());
+        const res = await sessionApi.join(code, nameValue(), profileLink());
         L.code = code;
         L.playerId = res.playerId;
         rememberSeat(code, res.playerId);
@@ -421,7 +437,7 @@ function updateLobby() {
     $('#player-count').textContent = `${players.length} / ${MAX_PLAYERS}`;
     // Polling calls this every second: only rebuild the list when it changed, and only animate new players.
     const list = $('#player-list');
-    const sig = JSON.stringify([s.hostId, isHost(), players.map((p) => [p.id, p.name, p.number, p.online])]);
+    const sig = JSON.stringify([s.hostId, isHost(), players.map((p) => [p.id, p.name, p.number, p.online, p.link?.user])]);
     const editing = document.activeElement?.classList.contains('name-edit');
     if (list.dataset.sig !== sig && !editing) {
         const seen = new Set((list.dataset.ids || '').split(',').filter(Boolean));
@@ -432,7 +448,7 @@ function updateLobby() {
         return el('li', { class: `player-row ${mine ? 'you' : ''} ${seen.has(String(p.id)) ? '' : 'enter'}` },
             el('span', { class: 'player-avatar', style: { '--hue': String((p.number || 1) * 47 % 360) } }, (p.name || '?').slice(0, 1).toUpperCase()),
             mine ? el('input', { class: 'name-edit', type: 'text', maxlength: 20, value: p.name, 'aria-label': 'Your name',
-                onchange: (e) => renameMe(e.target.value) }) : el('span', { class: 'player-name' }, p.name),
+                onchange: (e) => renameMe(e.target.value) }) : playerNameEl(p),
             p.online === false ? el('span', { class: 'tag tag-away', title: 'Hasn\'t checked in for a while' }, 'Away') : null,
             p.id === s.hostId ? el('span', { class: 'tag tag-gold' }, 'Host') : null,
             mine ? el('span', { class: 'tag' }, 'You') : null,
@@ -773,7 +789,7 @@ function updatePerks() {
     if (!host) return;
     host.replaceChildren(...(others.length ? [el('h2', {}, 'The rest of the table'),
         el('div', { class: 'table-perk-list' }, others.map((p) => el('div', { class: 'table-perk-row' },
-            el('span', { class: 'player-name' }, p.name), perkChips(p.perks))))] : []));
+            playerNameEl(p), perkChips(p.perks))))] : []));
 }
 
 async function perksSeen() {

@@ -2,16 +2,16 @@
 // COMMANDER SERVICE
 // ========================================
 
-import { CSV_FILES } from '../config.js?v=ae1cc958';
-import { loadCSV } from '../dataLoader.js?v=ae1cc958';
-import { selectRandomCommanders, selectRandomCommandersWeighted } from '../commanderFilters.js?v=ae1cc958';
-import { commanderNameToUrl } from '../api/edhrec.js?v=ae1cc958';
-import { getCardImageUrl } from '../api/scryfall.js?v=ae1cc958';
-import { displayTextResults, displayCardImagesProgressive, clearResults, updateStatus, getResultMessage } from '../ui/display.js?v=ae1cc958';
-import { validateInputs, validateColorConfiguration } from '../ui/validation.js?v=ae1cc958';
-import { getColorFilterSettings, getAdditionalFilterSettings } from '../ui/events.js?v=ae1cc958';
-import { saveLastResults } from '../storage.js?v=ae1cc958';
-import { getDistributionFunction } from '../advancedRandomizer.js?v=ae1cc958';
+import { CSV_FILES } from '../config.js?v=94b8d7e9';
+import { loadCSV } from '../dataLoader.js?v=94b8d7e9';
+import { selectRandomCommanders, selectRandomCommandersWeighted } from '../commanderFilters.js?v=94b8d7e9';
+import { commanderNameToUrl } from '../api/edhrec.js?v=94b8d7e9';
+import { getCardImageUrl } from '../api/scryfall.js?v=94b8d7e9';
+import { displayTextResults, displayCardImagesProgressive, clearResults, updateStatus, getResultMessage } from '../ui/display.js?v=94b8d7e9';
+import { validateInputs, validateColorConfiguration } from '../ui/validation.js?v=94b8d7e9';
+import { getColorFilterSettings, getAdditionalFilterSettings } from '../ui/events.js?v=94b8d7e9';
+import { saveLastResults } from '../storage.js?v=94b8d7e9';
+import { getDistributionFunction } from '../advancedRandomizer.js?v=94b8d7e9';
 
 export async function randomizeCommanders(timePeriod, minRank, maxRank, quantity, colors, colorMode, numColors, selectedColorCounts, excludePartners, minCmc, maxCmc, saltMode, distributionFunc = null, includeSets = null, excludeSets = null) {
     try {

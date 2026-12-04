@@ -626,3 +626,13 @@ def test_commander_info_returns_the_most_played_themes(api, monkeypatch):
     api.call('/api/draft/commander-info?commander=Kotis%2C%20the%20Fangkeeper')     # same commander by name: cached
     assert calls == ['kotis-the-fangkeeper']
     assert api.call('/api/draft/commander-info?commander=')[0] == 400
+
+
+def test_players_can_bring_a_profile_link_and_bad_ones_are_dropped(api):
+    host = api.call('/api/sessions/create', {'playerName': 'Host', 'link': {'site': 'moxfield', 'user': 'GoblinKing'}})[1]
+    code = host['sessionCode']
+    api.call('/api/sessions/join', {'sessionCode': code, 'playerName': 'B', 'link': {'site': 'archidekt', 'user': 'deck.master'}})
+    api.call('/api/sessions/join', {'sessionCode': code, 'playerName': 'C', 'link': {'site': 'evil.example', 'user': 'x'}})
+    api.call('/api/sessions/join', {'sessionCode': code, 'playerName': 'D', 'link': {'site': 'moxfield', 'user': '"><script>'}})
+    links = {p['name']: p.get('link') for p in api.session(code)[1]['players']}
+    assert links == {'Host': {'site': 'moxfield', 'user': 'GoblinKing'}, 'B': {'site': 'archidekt', 'user': 'deck.master'}, 'C': None, 'D': None}

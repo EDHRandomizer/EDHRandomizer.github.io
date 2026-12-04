@@ -649,6 +649,10 @@ a.other-card:hover { border-color: var(--gold); }
 .table-perk-list { display: flex; flex-direction: column; gap: .5rem; }
 .table-perk-row { display: flex; align-items: center; gap: .8rem; padding: .5rem .7rem; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
 .table-perk-row .player-name { flex: 0 0 120px; }
+a.player-profile { color: inherit; text-decoration: none; display: inline-flex; align-items: baseline; gap: .45rem; }
+a.player-profile:hover { color: var(--gold-2); }
+a.player-profile:hover .profile-site { border-color: var(--gold-2); color: var(--gold-2); }
+.profile-site { font-size: .66rem; font-weight: 600; letter-spacing: .04em; padding: .05rem .4rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); transition: color .15s, border-color .15s; }
 .table-perk-row .perk-chips { justify-content: flex-start; }
 .perk-chips { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: center; }
 .perk-chip {
