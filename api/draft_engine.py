@@ -274,6 +274,8 @@ _CUT_TAGS = {
                          r'|additional combat phase|extra combat'
                          r'|each opponent loses (?:X|half|life equal|that much|\d\d)'
                          r'|deals? \d\d damage(?! to (?:each|all|target|up to) (?:other )?(?:creatures?|non))|deals? X damage to each opponent|damage to each opponent equal to', re.I),
+    # Infect, toxic and poison: the Win Conditions round only offers poison finishers to decks that have these.
+    'poison': re.compile(r'\binfect\b|\btoxic \d|poison counters?', re.I),
     # Payoffs that do nothing until you are far ahead.
     'threshold': re.compile(r'(?:if|as long as) you (?:control (?:seven|eight|nine|ten|fifteen|twenty|\d\d) or more (?!lands)'
                             r'|have (?:thirty|forty|fifty|\d\d) or more life|have more life than|control more creatures than)', re.I),
@@ -1766,7 +1768,10 @@ class DraftEngine:
                 if entry['special'] in ('essentials', 'mana_value'):
                     offer = offer_from(cands, used, offered_types, None, recs, k, rng)
                 elif entry['special'] == 'wincons':
-                    offer = special_rounds.wincon_offer(cands, pool, used, k, rng,
+                    # Poison only for decks that already have infect / toxic / poison cards (or such a commander).
+                    infect = 'poison' in ((me.get('commander') or {}).get('cutTags') or []) or any(
+                        'poison' in (c.get('cutTags') or []) for c in self._picked_cards(meta['id'], player_id).values())
+                    offer = special_rounds.wincon_offer(cands, pool, used, k, rng, infect=infect,
                                                         include_gc=meta['settings'].get('includeGameChangers', True))
                 elif special_rounds.is_list_round(entry):
                     # Tech lists: up to 2 synergy picks for this commander, and always at least one wildcard.

@@ -17,6 +17,7 @@ draft never calls Moxfield and surprise rounds keep working if Moxfield is down.
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -44,8 +45,12 @@ SCRYFALL_QUERIES = {
     # Not a special round: the cards the "Ban extra-turn cards" draft setting keeps out of every offer.
     'extra_turns': '(o:"take an extra turn" or o:"takes an extra turn" or o:"extra turn after this one") f:commander',
 }
-# Win Conditions round: game-ending cards that aren't infinite combos, by kind. The round rolls a kind
-# first, so a big kind (damage engines) shows up no more often than a small one (mill-out).
+# Win Conditions round: game-ending cards, by kind. The round rolls a kind first, so a big kind (damage
+# engines) shows up no more often than a small one (mill-out); api/special_rounds.py WINCON_KIND_WEIGHTS makes
+# the slow kinds (pingers, mill) rarer and keeps poison to infect decks. Agreed with the playgroup:
+# - no one-shot small drains (Shimmercreep), no flat +1/+1 anthems (Glorious Anthem)
+# - every alternate win counts, long shots included (Chance Encounter); huge standalone threats count
+# - combo pieces only as the half that kills (Sanguine Bond, Walking Ballista), not enablers (Kiki-Jiki)
 WINCON_BASE = 'f:commander -is:funny -t:land -o:"extra turn"'
 WINCON_QUERIES = {
     'alt_win': '(o:"you win the game" or o:"loses the game")',
@@ -56,22 +61,65 @@ WINCON_QUERIES = {
     'big_drain': '(o:"each opponent loses x" or o:"each opponent loses half" or (o:"loses life equal to" o:"each opponent"))',
     'x_burn': '(t:instant or t:sorcery) (o:"x damage to any target" or o:"x damage to target player" '
               'or o:"x damage to each opponent" or o:"x damage divided")',
-    # Triggered hitters and aristocrat drains; activated-ability pings (Deathrite Shaman) are value cards.
-    'damage_engine': 'o:whenever (o:"damage to each opponent" or o:"each opponent loses 1 life" or o:"each opponent loses 2 life")',
+    # Triggered damage / drains, sorted by wincon_engine_kinds() into etb_punisher, death_drain or pinger.
+    'engine': 'o:whenever (o:"damage to each opponent" or o:"each opponent loses" or o:"target opponent loses" '
+              'or o:"target player loses")',
     'mill_out': '(o:"mills half" or o:"mill half" or o:"cards equal to the number of cards in their library")',
-    # Anthems that scale (Coat of Arms, Shared Animosity, Jazal Goldmane), not tribal lords.
-    'anthem': '(o:"creatures you control get +x" or o:/creatures you control get \\+[^.]*for each/ '
-              'or o:"+1/+0 for each other attacking" or o:"for each other creature on the battlefield that shares")',
+    # Pumps that scale with your board (Coat of Arms, Shared Animosity, Jazal Goldmane), not flat anthems.
+    'scaling_pump': '(o:"creatures you control get +x" or o:/creatures you control get \\+[^.]*for each/ '
+                    'or o:"+1/+0 for each other attacking" or o:"for each other creature on the battlefield that shares")',
     'big_bomb': 'kw:annihilator',
 }
-WINCON_NAMES = {   # hand-checked: poison that finishes on its own, and the scariest huge creatures
+WINCON_NAMES = {   # hand-checked: poison that finishes on its own, the scariest huge creatures, combo finishers
     'poison': ['Blightsteel Colossus', 'Phyresis Outbreak', 'Phyrexian Swarmlord', "Vraska, Betrayal's Sting",
                'Skithiryx, the Blight Dragon', 'Grafted Exoskeleton', 'Ixhel, Scion of Atraxa',
                'Tekuthal, Inquiry Dominus', 'Hand of the Praetors', 'Triumph of the Hordes'],
     'big_bomb': ['Ulamog, the Ceaseless Hunger', 'Ulamog, the Defiler', 'Kozilek, the Great Distortion',
-                 'Blightsteel Colossus',
-                 'Etali, Primal Conqueror', 'Koma, Cosmos Serpent', 'Worldspine Wurm'],
+                 'Blightsteel Colossus', 'Etali, Primal Conqueror', 'Koma, Cosmos Serpent', 'Worldspine Wurm'],
+    'combo_finisher': ['Walking Ballista', 'Sanguine Bond', 'Vito, Thorn of the Dusk Rose', 'Marauding Blight-Priest',
+                       'Aetherflux Reservoir', 'Torment of Hailfire', 'Kaervek the Merciless'],
 }
+_DRAIN = re.compile(r"(?:deals? (?:\d+|x) damage to each opponent|damage to each opponent|each opponent loses (?:\d+|x|that much)"
+                    r"|target (?:opponent|player) loses (?:\d+|x|that much))", re.I)
+
+
+_BIG_DRAIN = re.compile(r'each opponent loses (?:x|half)|loses life equal to', re.I)
+
+
+def _oracle(sf):
+    return sf.get('oracle_text') or ' '.join(f.get('oracle_text', '') for f in sf.get('card_faces') or [])
+
+
+def one_shot_spell(sf):
+    return bool(re.search(r'\b(?:Instant|Sorcery)\b', sf.get('type_line') or ''))
+
+
+def repeatable_drain(sf):
+    """A permanent's big drain counts when it can happen again: a trigger ('whenever') or an ability (':')."""
+    return any(_BIG_DRAIN.search(s) and (re.search(r'\bwhenever\b', s, re.I) or ':' in s)
+               for s in re.split(r'(?<=[.\n])\s*', _oracle(sf)))
+
+
+def wincon_engine_kinds(oracle):
+    """What a triggered damage / drain card is: 'etb_punisher' (creatures entering: Impact Tremors, Purphoros),
+    'death_drain' (dying, sacrificing or gaining life: Blood Artist, Sanguine Bond) or 'pinger' (spells cast,
+    attacks, upkeeps: Guttersnipe). A drain that only happens once (Shimmercreep entering) isn't a win condition."""
+    kinds = []
+    for sentence in re.split(r'(?<=[.\n])\s*', oracle or ''):
+        if not _DRAIN.search(sentence) or not re.search(r'\bwhenever\b', sentence, re.I):
+            continue
+        low = sentence.lower()
+        if re.search(r'\bdies\b|sacrific|gain(?:s)? life|put into (?:a|your) graveyard', low):
+            kind = 'death_drain'
+        elif re.search(r'\benters\b', low) and re.search(r'creature|token', low.split(',')[0]) and 'this creature enters' not in low:
+            kind = 'etb_punisher'
+        else:
+            kind = 'pinger'
+        if kind not in kinds:
+            kinds.append(kind)
+    return kinds
+
+
 # Not special rounds, names only: cards the draft treats specially in normal offers.
 # - tutors: the "Tutor rate" setting. Every tutor for a nonland card (any card, a card type, a narrow toolbox
 #   target, or into the graveyard), including lands and dual-purpose cards that also find nonlands
@@ -160,10 +208,20 @@ def wincons():
         for sf in sf_cards:
             if (sf.get('legalities') or {}).get('commander') != 'legal':
                 continue
+            if k == 'big_drain' and not one_shot_spell(sf) and not repeatable_drain(sf):
+                continue                        # a permanent that drains once as it enters (Shimmercreep)
+            if k == 'engine':
+                oracle = sf.get('oracle_text') or ' '.join(f.get('oracle_text', '') for f in sf.get('card_faces') or [])
+                card_kinds = wincon_engine_kinds(oracle)
+                if not card_kinds:
+                    continue                    # a one-time drain, not a win condition
+            else:
+                card_kinds = [k]
             by_name.setdefault(sf['name'], sf)
             kinds.setdefault(sf['name'], [])
-            if k not in kinds[sf['name']]:
-                kinds[sf['name']].append(k)
+            for kind in card_kinds:
+                if kind not in kinds[sf['name']]:
+                    kinds[sf['name']].append(kind)
         print(f'  {k}: {len(sf_cards)}')
     out = records(list(by_name.values()), 'wincons')
     for card in out:

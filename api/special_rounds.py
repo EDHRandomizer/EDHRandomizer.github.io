@@ -313,22 +313,36 @@ def candidates(entry: Dict[str, Any], pool: Dict[str, Any], colors: List[str], u
 
 WINCON_KIND_FULL = 6    # a kind of win condition with fewer cards than this in your colors comes up less often,
                         # so a lone card (white's one steal-everything card) doesn't repeat draft after draft
+WINCON_PAGE_PICKS = 2   # from the commander's EDHREC page; the rest of the offer is wildcards from the big list
+# Slow win conditions come up less often (scripts/build_special_lists.py sorts the list into these kinds).
+WINCON_KIND_WEIGHTS = {'pinger': 0.35, 'mill_out': 0.5}
 _POOL_WINCON_TAGS = {'wincon', 'overrun', 'extraCombat'}
 
 
+def _kind_weight(kinds: List[str]) -> float:
+    return max(WINCON_KIND_WEIGHTS.get(k, 1.0) for k in kinds) if kinds else 1.0
+
+
 def wincon_offer(cands: List[Dict[str, Any]], pool: Dict[str, Any], used: set, k: int, rng: random.Random,
-                 include_gc: bool = True) -> List[Dict[str, Any]]:
-    """Win Conditions round: one win condition from the commander's EDHREC page (leaning to synergy, then
-    popularity), the rest from the big list in the deck's colors. Each wildcard rolls a kind first (alt win,
-    mass pump, extra combat, X burn...) and then a card of that kind, so the big kinds (damage engines)
-    don't crowd out the small ones."""
+                 include_gc: bool = True, infect: bool = False) -> List[Dict[str, Any]]:
+    """Win Conditions round: two win conditions from the commander's EDHREC page (leaning to synergy, then
+    popularity) and a wildcard from the big list in the deck's colors. The wildcard rolls a kind first (alt win,
+    overrun, extra combat, X burn...) and then a card of that kind, so the big kinds don't crowd out the small
+    ones; pingers and mill-outs come up less often, and poison only for decks that already have infect cards."""
     cands = [c for c in cands if include_gc or not c.get('gameChanger')]
-    listed = {c['name'] for c in cands}
+    if not infect:
+        cands = [c for c in cands if 'poison' not in (c.get('winKinds') or [])]
+    kinds_of = {c['name']: c.get('winKinds') or [] for c in cands}
     page = [c for c in pool.get('spells', []) if c['name'] not in used and c.get('source') == 'edhrec'
-            and (set(c.get('cutTags') or []) & _POOL_WINCON_TAGS or c['name'] in listed)]
+            and (infect or 'poison' not in (c.get('cutTags') or []))
+            and (set(c.get('cutTags') or []) & _POOL_WINCON_TAGS or c['name'] in kinds_of)]
     offer: List[Dict[str, Any]] = []
-    if page and k > 1:
-        weights = [max(0.05, 1.6 * (c.get('synergy') or 0) + min(c.get('inclusionRate') or 0, 0.6)) for c in page]
+    for _ in range(min(WINCON_PAGE_PICKS, k - 1)):
+        page = [c for c in page if c['name'] not in {o['name'] for o in offer}]
+        if not page:
+            break
+        weights = [max(0.05, 1.6 * (c.get('synergy') or 0) + min(c.get('inclusionRate') or 0, 0.6))
+                   * _kind_weight(kinds_of.get(c['name'], [])) for c in page]
         offer.append(rng.choices(page, weights=weights)[0])
     taken = {c['name'] for c in offer}
     while len(offer) < k:
@@ -340,7 +354,8 @@ def wincon_offer(cands: List[Dict[str, Any]], pool: Dict[str, Any], used: set, k
         if not by_kind:
             break
         kinds = sorted(by_kind)
-        kind = rng.choices(kinds, weights=[min(len(by_kind[x]), WINCON_KIND_FULL) for x in kinds])[0]
+        weights = [min(len(by_kind[x]), WINCON_KIND_FULL) * WINCON_KIND_WEIGHTS.get(x, 1.0) for x in kinds]
+        kind = rng.choices(kinds, weights=weights)[0]
         pick = rng.choice(by_kind[kind])
         offer.append(pick)
         taken.add(pick['name'])

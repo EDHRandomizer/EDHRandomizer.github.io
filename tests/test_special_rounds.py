@@ -377,29 +377,58 @@ def test_win_conditions_list_covers_every_kind_and_skips_infinite_extra_turns():
     assert not names & sr.extra_turn_names()
     kinds = {k for c in cards for k in c['winKinds']}
     assert {'alt_win', 'mass_pump', 'extra_combat', 'double_strike', 'steal_all', 'big_drain', 'x_burn',
-            'damage_engine', 'mill_out', 'anthem', 'big_bomb', 'poison'} <= kinds
+            'etb_punisher', 'death_drain', 'pinger', 'mill_out', 'scaling_pump', 'big_bomb', 'poison', 'combo_finisher'} <= kinds
     assert 'Elvish Archdruid' not in names and 'Deathrite Shaman' not in names     # lords and value pings
+    by = {c['name']: c['winKinds'] for c in cards}
+    # What the playgroup agreed (scripts/build_special_lists.py):
+    assert 'etb_punisher' in by['Impact Tremors'] and 'death_drain' in by['Blood Artist'] and 'death_drain' in by['Sanguine Bond']
+    assert by['Guttersnipe'] == ['pinger']                                   # slow: offered less often
+    assert 'Shimmercreep' not in names and 'Glorious Anthem' not in names    # one-shot drains, flat anthems
+    assert {'Chance Encounter', "Thassa's Oracle", 'Walking Ballista', 'Ulamog, the Ceaseless Hunger'} <= names
+    assert 'Kiki-Jiki, Mirror Breaker' not in names                          # combo enablers stay out
 
 
-def test_win_conditions_offer_one_card_from_the_commanders_page():
+def test_win_conditions_offer_two_cards_from_the_commanders_page_and_a_wildcard():
     import random
-    page_card = {'name': 'Overrun', 'source': 'edhrec', 'synergy': 0.3, 'inclusionRate': 0.4, 'cutTags': ['wincon']}
-    pool = {'spells': [page_card, {'name': 'Llanowar Elves', 'source': 'edhrec', 'synergy': 0.5}]}
+    page = [{'name': n, 'source': 'edhrec', 'synergy': 0.3, 'inclusionRate': 0.4, 'cutTags': ['wincon']}
+            for n in ('Overrun', 'Triumph of the Hordes', 'Craterhoof Behemoth')]
+    pool = {'spells': page + [{'name': 'Llanowar Elves', 'source': 'edhrec', 'synergy': 0.5}]}
     cands = [_wc(f'Pump {i}', ['mass_pump']) for i in range(10)]
+    on_page = {c['name'] for c in page}
     for seed in range(20):
         offer = sr.wincon_offer(cands, pool, set(), 3, random.Random(seed))
-        assert len(offer) == 3 and sum(c['name'] == 'Overrun' for c in offer) == 1
+        assert len(offer) == 3 and sum(c['name'] in on_page for c in offer) == 2
+        assert 'Llanowar Elves' not in {c['name'] for c in offer}
+    offer = sr.wincon_offer(cands, pool, set(), 5, random.Random(3))          # extra options: more wildcards
+    assert sum(c['name'] in on_page for c in offer) == 2 and len(offer) == 5
     assert all(c['name'] != 'Overrun' for c in sr.wincon_offer(cands, pool, {'Overrun'}, 3, random.Random(1)))
+
+
+def test_pingers_and_mill_come_up_less_and_poison_only_for_infect_decks():
+    import random
+    from collections import Counter
+    cands = ([_wc(f'Ping {i}', ['pinger']) for i in range(20)] + [_wc(f'Hoof {i}', ['mass_pump']) for i in range(20)]
+             + [_wc(f'Mill {i}', ['mill_out']) for i in range(20)] + [_wc(f'Poison {i}', ['poison']) for i in range(20)])
+    rng = random.Random(4)
+    seen = Counter(k for _ in range(800) for c in sr.wincon_offer(cands, {'spells': []}, set(), 3, rng) for k in c['winKinds'])
+    assert seen['poison'] == 0
+    assert seen['pinger'] < seen['mass_pump'] * 0.5 and seen['mill_out'] < seen['mass_pump'] * 0.7
+    seen = Counter(k for _ in range(300) for c in sr.wincon_offer(cands, {'spells': []}, set(), 3, rng, infect=True)
+                   for k in c['winKinds'])
+    assert seen['poison'] > 0
+    page = {'spells': [{'name': 'Toxic Thing', 'source': 'edhrec', 'cutTags': ['wincon', 'poison'], 'synergy': 0.9}]}
+    assert all(c['name'] != 'Toxic Thing' for seed in range(20)
+               for c in sr.wincon_offer(cands, page, set(), 3, random.Random(seed)))
 
 
 def test_win_conditions_balance_kinds_so_big_kinds_dont_crowd_out_small_ones():
     import random
     from collections import Counter
-    cands = [_wc(f'Engine {i}', ['damage_engine']) for i in range(200)] + \
+    cands = [_wc(f'Engine {i}', ['etb_punisher']) for i in range(200)] + \
             [_wc(f'Alt {i}', ['alt_win']) for i in range(6)] + [_wc('Lone Steal', ['steal_all'])]
     rng = random.Random(7)
     seen = Counter(k for _ in range(600) for c in sr.wincon_offer(cands, {'spells': []}, set(), 3, rng) for k in c['winKinds'])
-    assert 0.7 < seen['alt_win'] / seen['damage_engine'] < 1.4        # equal kinds, though 200 vs 6 cards
+    assert 0.7 < seen['alt_win'] / seen['etb_punisher'] < 1.4         # equal kinds, though 200 vs 6 cards
     assert seen['steal_all'] < seen['alt_win'] / 3                    # a one-card kind comes up less often
 
 
