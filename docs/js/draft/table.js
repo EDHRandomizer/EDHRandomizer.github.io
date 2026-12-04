@@ -4,7 +4,7 @@
 import { draftApi } from './api.js';
 import { isLand, manaCurve } from './deckMath.js';
 import { icon } from './icons.js';
-import { $, attachPreview, colorPipsHtml, curveChart, el, hidePreview } from './ui.js';
+import { $, attachPreview, colHead, colorPipsHtml, curveChart, el, hidePreview } from './ui.js';
 
 const TABLE_MS = 2500;
 const DRAWER_MS = 3000;
@@ -118,7 +118,7 @@ function renderDrawer(data) {
         el('div', { class: 'drawer-stats muted small' }, `${cards.length} picks · ${spells.length} spells · ${cards.length - spells.length} lands`),
         spells.length ? curveChart(manaCurve(cards), { height: 36 }) : null,
         cards.length ? el('div', { class: 'drawer-cols' }, order.map((key) => el('section', { class: 'deck-col' },
-            el('h3', {}, key === 'Lands' ? 'Lands' : `${key} mana`, el('span', { class: 'count' }, String(cols.get(key).length))),
+            colHead(key === 'Lands' ? 'Lands' : `${key} mana`, cols.get(key).length),
             el('div', { class: 'stack' }, cols.get(key).map((c) => {
                 const item = el('div', { class: `stack-card ${c === newest ? 'newest' : ''}`, title: c.name },
                     el('img', { src: c.image, alt: c.name, loading: 'lazy' }));

@@ -34,6 +34,17 @@ export function el(tag, attrs = {}, ...children) {
 }
 
 /** Scryfall's mana symbol SVGs, e.g. {U/B} -> https://svgs.scryfall.io/card-symbols/UB.svg */
+/** A deck column's header: "2 mana" shows the {2} mana symbol and the count reads "8×", centered at the thirds. */
+export function colHead(title, count) {
+    const m = /^(\d+)(\+?) mana$/.exec(title);
+    const label = m
+        ? el('span', { class: 'col-mv', title: `${m[1]}${m[2]} mana`, 'aria-label': `${m[1]}${m[2]} mana` },
+            el('img', { class: 'mana', src: manaSymbolUrl(m[1]), alt: '', width: 22, height: 22 }), m[2] ? el('span', { class: 'col-plus' }, '+') : null)
+        : el('span', { class: 'col-name' }, title);
+    const n = String(count);
+    return el('h3', { class: 'col-head' }, label, el('span', { class: 'count' }, /^\d+$/.test(n) ? `${n}×` : n));
+}
+
 export function manaSymbolUrl(sym) {
     return `https://svgs.scryfall.io/card-symbols/${encodeURIComponent(sym.replace(/\//g, '').toUpperCase())}.svg`;
 }

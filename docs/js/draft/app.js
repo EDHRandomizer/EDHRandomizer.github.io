@@ -11,7 +11,7 @@ import { landHelps, landSources, manaBaseStatus } from './manaBase.js';
 import { icon, iconSvg, specialIcon } from './icons.js';
 import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js';
 import {
-    $, $$, SHOW_PRICES, attachPreview, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
+    $, $$, SHOW_PRICES, attachPreview, colHead, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     morphChildren, preloadImages, scaledCurve, swapScreen, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
@@ -537,7 +537,7 @@ function renderBoard() {
     }
     const order = [...cols.keys()].sort((a, b) => (a === 'Lands') - (b === 'Lands') || parseInt(a, 10) - parseInt(b, 10));
     morphChildren(board, (pool.length ? order.map((key) => el('section', { class: 'deck-col', 'data-key': key },
-        el('h3', {}, key === 'Lands' ? 'Lands' : `${key} mana`, el('span', { class: 'count' }, String(cols.get(key).length))),
+        colHead(key === 'Lands' ? 'Lands' : `${key} mana`, cols.get(key).length),
         el('div', { class: 'stack' }, cols.get(key).map((c) => {
             const item = el('div', { class: 'stack-card', 'data-key': `r${c.round}` }, el('img', { src: c.image, alt: c.name, loading: 'lazy' }));
             attachPreview(item, c);
@@ -1695,7 +1695,7 @@ function renderBuildGroups() {
     host.replaceChildren(...groups.map(([type, cards]) => {
         const keptN = cards.filter((c) => !S.build.cut.has(c.round)).length;
         return el('section', { class: 'pool-group' },
-            el('h3', {}, type, el('span', { class: 'count' }, cards.length === keptN ? String(cards.length) : `${keptN} / ${cards.length}`)),
+            colHead(type, cards.length === keptN ? String(cards.length) : `${keptN} / ${cards.length}`),
             el('div', { class: 'pool-grid' }, stackCopies(cards).map((c) => {
                 if (c.copies) return copiesTile(c);
                 const cut = S.build.cut.has(c.round);

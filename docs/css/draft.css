@@ -1865,3 +1865,13 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 @media (prefers-reduced-motion: reduce) {
     .ess-row.reached, .ess-row.reached .ess-bar div, .deck-view.revealing * { animation: none !important; }
 }
+
+/* deck column headers: the mana value as its {N} symbol at one third, "8×" at two thirds */
+.deck-col h3.col-head { position: relative; height: 1.7rem; margin-bottom: .6rem; }
+.col-head > * { position: absolute; top: 50%; transform: translate(-50%, -50%); margin: 0 !important; display: inline-flex; align-items: center; gap: 1px; white-space: nowrap; }
+.col-head > :first-child { left: 33.33%; }
+.col-head > .count { left: 66.67%; font-size: 1rem; font-weight: 700; color: var(--text); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.col-head .mana { width: 22px; height: 22px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.col-head .col-plus { font-size: .95rem; font-weight: 800; color: var(--text); }
+.layout-deck .deck-board .col-head .mana, .drawer-cols .col-head .mana { width: 18px; height: 18px; }
+.layout-deck .deck-board .col-head > .count, .drawer-cols .col-head > .count { font-size: .85rem; }

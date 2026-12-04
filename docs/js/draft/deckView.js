@@ -2,7 +2,7 @@
 import { BASIC_FOR_COLOR, averageManaValue, deckListFor, deckListText, groupByType, isLand, manaCurve } from './deckMath.js';
 import { icon } from './icons.js';
 import { sfx } from './sound.js';
-import { SHOW_PRICES, attachPreview, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js';
+import { SHOW_PRICES, attachPreview, colHead, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js';
 
 const VIEW_KEY = 'edh_deck_view';   // 'curve' (default) or 'type'
 const EXPORT_SITES = [['moxfield', 'Moxfield', 'https://moxfield.com/'], ['archidekt', 'Archidekt', 'https://archidekt.com/']];
@@ -68,7 +68,7 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null, reveal = n
             const count = list.length + (isLandCol ? basicsCount : 0);
             if (!count) return null;
             return el('section', { class: 'deck-col' },
-                el('h3', {}, isLandCol ? 'Lands' : title, el('span', { class: 'count' }, String(count))),
+                colHead(isLandCol ? 'Lands' : title, count),
                 el('div', { class: 'stack' },
                     stacked(list).map(([c, n]) => {
                         const item = el('div', { class: 'stack-card', style: animate ? { '--d': `${Math.min(dealt++ * 22, 1500)}ms` } : null },
