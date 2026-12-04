@@ -3,7 +3,7 @@
 // building -> finished deck. Solo is a game with one player: the same code path throughout.
 import { draftApi } from './api.js';
 import {
-    BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, groupByType, isConspiracy, isLand, manaCurve, onCurve,
+    BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, isMdfcLand, groupByType, isConspiracy, isLand, manaCurve, onCurve,
     recommendBasics, recommendedLandCount, typeCounts,
 } from './deckMath.js';
 import { planCuts } from './cutAdvisor.js';
@@ -1643,8 +1643,9 @@ function buildNumbers() {
     const basicsCount = Object.values(S.build.basics).reduce((a, b) => a + (b || 0), 0);
     const total = 1 + kept.length + (tower ? 1 : 0) + basicsCount;
     const rec = recommendedLandCount(keptSpells, s.settings.deckSize);
+    const mdfcLands = keptSpells.filter(isMdfcLand).length;          // spell // land cards count as lands
     return { pool, kept, keptAll, keptSpells, keptLands, basicsCount, total, diff: total - s.settings.deckSize, rec,
-        landsTotal: keptLands.length + basicsCount, tower, conspiracies };
+        landsTotal: keptLands.length + basicsCount + mdfcLands, mdfcLands, tower, conspiracies };
 }
 
 function identityColors() {
@@ -1901,7 +1902,7 @@ function renderBuildSide() {
                 el('div', { class: 'land-rec' },
                     el('div', {}, 'Recommended: ', el('strong', {}, String(n.rec.lands))),
                     el('div', { class: 'muted small' }, `Avg mana value ${n.rec.avgManaValue.toFixed(2)} · ${n.rec.rampCount} Early Ramp`)),
-                stepper(n.landsTotal, (v) => setLandTarget(v), 'Total lands', Math.max(n.keptLands.length, 0))),
+                stepper(n.landsTotal, (v) => setLandTarget(v), 'Total lands', n.keptLands.length + n.mdfcLands)),
             towerCard() ? el('label', { class: 'tower-row', title: 'Command Tower taps for any color in your commander\'s identity. It counts as one of your lands.' },
                 el('input', { type: 'checkbox', checked: !!S.build.tower, onchange: (e) => toggleTower(e.target.checked) }),
                 el('span', {}, 'Command Tower'),

@@ -1073,3 +1073,10 @@ def test_nearest_brackets_prefer_the_weaker_side_on_a_tie():
     assert nearest_brackets(2) == [1, 3, 4, 5]
     assert nearest_brackets(3) == [2, 4, 1, 5]
     assert nearest_brackets(5) == [4, 3, 2, 1]
+
+
+def test_mdfc_lands_count_toward_the_land_slots():
+    from api.draft_engine import is_mdfc_land
+    assert is_mdfc_land({'type': 'Sorcery', 'typeLine': 'Sorcery // Land'})
+    assert not is_mdfc_land({'type': 'Land', 'typeLine': 'Land'})
+    assert not is_mdfc_land({'type': 'Creature', 'typeLine': 'Creature — Human // Creature — Werewolf'})

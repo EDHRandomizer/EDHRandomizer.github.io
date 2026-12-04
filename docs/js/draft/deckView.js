@@ -1,5 +1,5 @@
 // Finished deck view: used at the end of a draft and on the public share page (deck.html).
-import { BASIC_FOR_COLOR, averageManaValue, deckListFor, deckListText, groupByType, isLand, manaCurve } from './deckMath.js';
+import { BASIC_FOR_COLOR, averageManaValue, isMdfcLand, deckListFor, deckListText, groupByType, isLand, manaCurve } from './deckMath.js';
 import { icon } from './icons.js';
 import { sfx } from './sound.js';
 import { SHOW_PRICES, attachPreview, colHead, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js';
@@ -17,7 +17,8 @@ export function renderDeckView(root, deck, { shareUrl, onEdit = null, reveal = n
     const basics = deck.basics || {};
     const basicsCount = Object.values(basics).reduce((a, b) => a + b, 0);
     const spells = cards.filter((c) => !isLand(c));
-    const landsTotal = cards.filter(isLand).length + basicsCount;
+    const mdfcLands = cards.filter(isMdfcLand).length;      // spell // land cards count as lands too
+    const landsTotal = cards.filter(isLand).length + basicsCount + mdfcLands;
     const listText = deck.deckList || deckListText(deck.commander, cards, basics);
     const price = SHOW_PRICES ? cards.reduce((s, c) => s + (Number(c.price) || 0), 0) + (Number(deck.commander.price) || 0) : 0;
 

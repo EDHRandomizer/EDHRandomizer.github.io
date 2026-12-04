@@ -6,6 +6,8 @@ export const COLOR_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Gr
 export const TYPE_ORDER = ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', 'Other'];
 
 export const isLand = (card) => card.type === 'Land';
+/** A modal double-faced spell whose back is a land (Turntimber Symbiosis): it fills a land slot too. */
+export const isMdfcLand = (card) => !isLand(card) && /\/\/[^/]*\bLand\b/.test(card?.typeLine || '');
 
 /** Mana symbols in a cost string: "{2}{W}{U/B}" -> ["2","W","U/B"]. */
 export function parseManaCost(cost) {
@@ -159,7 +161,8 @@ export function recommendBasics({ commander, spells, nonbasicLands, deckSize, ta
     const identity = (commander.colorIdentity || []).filter((c) => COLORS.includes(c));
     const rec = recommendedLandCount(spells, deckSize);
     const totalLands = targetLands ?? rec.lands;
-    const basicsTotal = Math.max(0, totalLands - nonbasicLands.length);
+    const mdfcs = spells.filter(isMdfcLand);         // spell // land cards count toward the lands
+    const basicsTotal = Math.max(0, totalLands - nonbasicLands.length - mdfcs.length);
 
     if (!identity.length) {
         return { ...rec, totalLands, basics: { C: basicsTotal }, pips: {}, sources: {} };
@@ -176,7 +179,7 @@ export function recommendBasics({ commander, spells, nonbasicLands, deckSize, ta
     for (const c of identity) pips[c] = Math.max(pips[c], 0.5);
 
     const sources = Object.fromEntries(identity.map((c) => [c, 0]));
-    for (const land of nonbasicLands) {
+    for (const land of [...nonbasicLands, ...mdfcs]) {
         for (const [c, v] of Object.entries(landSources(land, identity))) sources[c] += v;
     }
 

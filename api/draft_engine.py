@@ -1256,6 +1256,14 @@ def apportion(count: int, weights: Dict[str, float]) -> Dict[str, int]:
     return out
 
 
+def is_mdfc_land(card: Dict[str, Any]) -> bool:
+    """A modal double-faced spell whose back face is a land (Turntimber Symbiosis)."""
+    if card.get('type') == 'Land':
+        return False
+    faces = (card.get('typeLine') or '').split('//')
+    return len(faces) > 1 and any('Land' in f for f in faces[1:])
+
+
 def recommended_lands(spells: List[Dict[str, Any]], deck_size: int) -> int:
     """24 lands at 60 cards, 39 at 100 (the user's rule), linear in between and beyond: 32 at 80."""
     return int(math.floor(LANDS_AT_60 + (deck_size - 60) * (LANDS_AT_100 - LANDS_AT_60) / 40 + 0.5))
@@ -1299,7 +1307,8 @@ def auto_build(settings: Dict[str, Any], commander: Dict[str, Any], picked: Dict
         keep = sorted(picked)
         spells = [picked[r] for r in keep if picked[r]['type'] != 'Land']
         lands = [r for r in keep if picked[r]['type'] == 'Land']
-        basics = basics_split(commander, spells, max(0, recommended_lands(spells, deck_size) - len(lands) - extra))
+        mdfc_lands = [c for c in spells if is_mdfc_land(c)]      # spell // land cards fill land slots too
+        basics = basics_split(commander, spells, max(0, recommended_lands(spells, deck_size) - len(lands) - len(mdfc_lands) - extra))
     total = 1 + extra + len(keep) + sum(basics.values())
     # Too many cards: cut the weakest spells first (players expect to cut spells, not lands).
     while total > deck_size:

@@ -12,7 +12,7 @@
 //     requirements, so one odd 1-drop doesn't dominate), softened when you only have a couple
 //     of cards in that color (a splash needs fewer sources).
 
-import { COLORS, apportion, colorPips, isLand, landSources, onCurve, recommendedLandCount } from './deckMath.js';
+import { COLORS, apportion, colorPips, isLand, isMdfcLand, landSources, onCurve, recommendedLandCount } from './deckMath.js';
 
 export { landSources };
 
@@ -90,7 +90,7 @@ export function colorRequirements({ commander, spells, deckSize }) {
 export function manaBaseStatus({ commander, pool, deckSize, landPicksLeft = 0 }) {
     const identity = (commander.colorIdentity || []).filter((c) => COLORS.includes(c));
     const spells = pool.filter((c) => !isLand(c));
-    const lands = pool.filter(isLand);
+    const lands = [...pool.filter(isLand), ...spells.filter(isMdfcLand)];   // spell // land cards fill land slots too
     const req = colorRequirements({ commander, spells, deckSize });
     const totalLands = recommendedLandCount(spells, deckSize).lands;
     const basics = Math.max(0, totalLands - lands.length - landPicksLeft);
