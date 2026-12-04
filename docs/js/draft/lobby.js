@@ -168,8 +168,7 @@ function renderHome(error = '') {
                 howStep(icon('crown', 22), 'Commander', 'Pick one of a few random commanders.'),
                 howStep(icon('cards', 22), 'Draft', 'Take one of three cards every round, in sync with the table.'),
                 howStep(icon('wrench', 22), 'Build', 'Cut to size, add basics, share your deck.')),
-            pastDecks(),
-            el('p', { class: 'muted small home-foot' }, el('a', { href: 'privacy.html' }, 'Privacy policy')))));
+            pastDecks())));
     (nameValue() ? createBtn : $('#home-name')).focus();
 }
 

@@ -2061,4 +2061,7 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .saved-deck:hover .past-forget, .saved-deck .past-forget:focus-visible { opacity: 1; }
 .account-danger { display: flex; justify-content: center; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .danger-link { color: #e3a29a; }
-.home-foot { text-align: center; margin-top: 1.5rem; } .home-foot a { color: var(--muted); }
+.site-foot { display: none; text-align: center; padding: 1.5rem 1rem 2rem; font-size: .82rem; color: var(--muted); }
+.site-foot a { color: var(--muted); }
+.site-foot a:hover { color: var(--gold-2); }
+body:has(#app .flow.home) .site-foot, body:has(#app > .center-screen) .site-foot { display: block; }
