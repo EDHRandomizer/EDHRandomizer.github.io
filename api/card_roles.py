@@ -39,7 +39,9 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'card_roles.json')
 _ROLES: Optional[Dict[str, str]] = None
 
-LETTER_TO_ROLE = {'R': 'ramp', '4': 'ramp4', 'A': 'advantage', 'X': 'removal', 'W': 'wipe'}
+# 'slowramp' (S): ramp that comes online late (Treasure from combat or crimes) — still ramp, but it won't
+# get you to your commander a turn early, so it's never boosted or flagged as curving into it.
+LETTER_TO_ROLE = {'R': 'ramp', '4': 'ramp4', 'A': 'advantage', 'X': 'removal', 'W': 'wipe', 'S': 'slowramp'}
 ROLE_TO_LETTER = {v: k for k, v in LETTER_TO_ROLE.items()}
 
 # Essentials shown to players: key -> (label, generic count per 99 cards)
@@ -93,7 +95,7 @@ _LATE_TREASURE_TRIGGER = re.compile(
 def late_treasure_only(oracle: str) -> bool:
     """True if the card's only mana is Treasure that needs combat, tapping creatures or a crime (Magda, Brazen
     Outlaw; Magda, the Hoardmaster). Those take creatures in play or spare mana you don't have in the early
-    turns, so they don't ramp you into your commander."""
+    turns, so they're ramp that won't get you to your commander a turn early ('slowramp')."""
     text = re.sub(r'\([^)]*\)', '', oracle or '')
     if 'treasure' not in text.lower() or _OTHER_MANA.search(text) or _SEARCH_LAND.search(text) or _PUT_LAND.search(text):
         return False
@@ -172,8 +174,6 @@ def lasting_ramp(tags: Set[str], text: str, type_line: str) -> bool:
     if 'cost-reducer' in tags and _COST_REDUCER.search(text) and not one_shot:
         return True
     if 'ramp' not in tags or 'ritual' in tags or _OPPONENT_RAMP.search(text):
-        return False
-    if late_treasure_only(text):
         return False
     if one_shot:
         return lands_down                      # Cultivate yes; Lay of the Land, Dark Ritual no
@@ -261,6 +261,8 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: 
             roles.append('ramp')
         elif cost <= HIGH_CURVE_RAMP_MAX_CMC:
             roles.append('ramp4')          # Early Ramp only for high-curve commanders (see promote_late_ramp)
+        if late_treasure_only(front):
+            roles.append('slowramp')       # Magda: ramp, but not into your commander
 
     # Card advantage: net cards gained. Counterspells never count, even ones that draw (Arcane Denial).
     gains = set() if _COUNTERSPELL.search(text) else tags & {'draw', 'card-advantage', 'impulse-draw', 'wheel'}

@@ -44,7 +44,7 @@ EXPECTED = {
     # Early Ramp: 4-mana ramp only counts for high-curve commanders (ramp4), 5+ never
     'Smothering Tithe': ['ramp4'], 'Thran Dynamo': ['ramp4'], 'Explosive Vegetation': ['ramp4'], 'Gilded Lotus': [],
     # Treasure: recurring makers are ramp, one-time 1-2 Treasures are not
-    'Captain Lannery Storm': [],   # Treasure only when she attacks: not early ramp
+    'Captain Lannery Storm': ['ramp', 'slowramp'],   # Treasure only when she attacks: ramp, but not into the commander
     'Black Market Tycoon': ['ramp'], 'Goldspan Dragon': [],     # (5 mana: not early)
     'Brazen Freebooter': [], 'Corsair Captain': [], 'Common Crook': [],
     # --- removal (bounce counts) and wipes
@@ -203,12 +203,12 @@ def test_high_curve_commanders_count_four_mana_ramp_as_early_ramp():
     assert [c['roles'] for c in cards] == [['ramp'], ['ramp']]
 
 
-def test_treasure_that_needs_combat_tapping_or_a_crime_is_not_early_ramp():
+def test_treasure_that_needs_combat_tapping_or_a_crime_is_slow_ramp():
     hoardmaster = ('Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn.\n'
                    'Sacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste.')
     brazen = ('Other Dwarves you control get +1/+0.\nWhenever a Dwarf you control becomes tapped, create a Treasure token.\n'
               'Sacrifice five Treasures: Gain control of target artifact or creature.')
     tithe = "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token."
-    assert classify_roles({'ramp', 'treasure'}, hoardmaster, 'Legendary Creature — Human Mercenary', 'Magda, the Hoardmaster', 2) == []
-    assert classify_roles({'ramp', 'treasure'}, brazen, 'Legendary Creature — Dwarf Berserker', 'Magda, Brazen Outlaw', 2) == []
+    assert classify_roles({'ramp', 'treasure'}, hoardmaster, 'Legendary Creature — Human Mercenary', 'Magda, the Hoardmaster', 2) == ['ramp', 'slowramp']
+    assert classify_roles({'ramp', 'treasure'}, brazen, 'Legendary Creature — Dwarf Berserker', 'Magda, Brazen Outlaw', 2) == ['ramp', 'slowramp']
     assert classify_roles({'ramp'}, tithe, 'Enchantment', 'Smothering Tithe', 4) == ['ramp4']

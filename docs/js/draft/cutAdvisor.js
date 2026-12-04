@@ -19,8 +19,8 @@
 //   - raw power: Game Changers and cards played everywhere (EDHREC rank) are kept; so are cards the market
 //     prices high (strong new cards whose EDHREC numbers haven't caught up yet)
 //   - new cards (out less than about a year): their low EDHREC inclusion is not held against them
-//   - cheap filler: 0-1 mana cards that aren't essentials and that EDHREC doesn't rate are easy cuts too, so
-//     cuts spread across the curve instead of only coming off the top
+//   - bulk: cards that sell for pennies (and that EDHREC doesn't rate) are easy cuts, wherever they sit on the
+//     curve, so cuts don't only come off the top
 import { COLORS, colorPips, isLand, isXSpell } from './deckMath.js';
 import { ESSENTIALS, essentialCounts, essentialsOf } from './tips.js';
 
@@ -52,6 +52,8 @@ export function isNewCard(card, now = Date.now()) {
     const t = Date.parse(card.releasedAt || '');
     return Number.isFinite(t) && now - t < NEW_CARD_DAYS * 864e5;
 }
+
+const BULK_PRICE = 0.5;     // under this a card is bulk: almost no one wants it
 
 /** Raw power from the market price: strong cards cost more (a rough signal, so it tops out early). */
 function priceBonus(card) {
@@ -170,11 +172,12 @@ export function judgeCard(card, ctx) {
         }
     }
 
-    // --- cheap filler: a 0-1 mana card that isn't an essential and that EDHREC doesn't rate ---
+    // --- bulk: a card that sells for pennies, isn't an essential, and that EDHREC doesn't rate ---
+    const price = card.price == null || card.price === '' ? null : Number(card.price);
     const essential = essentialsOf(card).length > 0;
-    if (cost <= 1 && !essential && !isWinCondition(card) && !card.gameChanger && rankBonus === 0 && priceBonus(card) === 0
+    if (price != null && price < BULK_PRICE && !essential && !isWinCondition(card) && !card.gameChanger && rankBonus === 0
         && (!onCommanderPage(card) || edhrecValue(card) < ctx.neutralEdhrec + 0.1)) {
-        add(0.25, `Cheap filler: a ${word(Math.floor(card.cmc || 0))}-mana card that does little once the game is going.`);
+        add(0.25, `Bulk card: it sells for $${price.toFixed(2)}, a sign few players rate it.`);
         value -= 0.25;
     }
 

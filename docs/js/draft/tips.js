@@ -107,6 +107,9 @@ const SAME_COST_MIN = 3;   // only warn about the commander's own mana value onc
  *   pool, offers, targets, round, spellRounds; commanderName is optional (for nicer text).
  * Curve advice starts at 20% of the draft; essentials advice at 40% (louder after 70%).
  */
+/** Ramp at a cost that casts the commander a turn early; not ramp that only pays off later (Treasure from combat). */
+const curvesIn = (card, ideal) => ideal.has(Math.floor(card.cmc || 0)) && !(card.roles || []).includes('slowramp');
+
 export function pickTip({ pool, offers, targets, round, spellRounds, commanderName = 'your commander' }) {
     if (!offers?.length || !targets || round >= spellRounds) return null;
     const progress = round / spellRounds;
@@ -126,8 +129,8 @@ export function pickTip({ pool, offers, targets, round, spellRounds, commanderNa
             const fits = offers.map((c, i) => [c, i]).filter(([c]) => essentialsOf(c).includes(need.key));
             if (!fits.length) continue;
             // Prefer ramp that curves into the commander.
-            const [card, index] = fits.find(([c]) => need.key === 'ramp' && ideal.has(Math.floor(c.cmc || 0))) || fits[0];
-            const curveBonus = need.key === 'ramp' && ideal.has(Math.floor(card.cmc || 0))
+            const [card, index] = fits.find(([c]) => need.key === 'ramp' && curvesIn(c, ideal)) || fits[0];
+            const curveBonus = need.key === 'ramp' && curvesIn(card, ideal)
                 ? ` At ${card.cmc} mana it lets you cast ${commanderName} a turn early.` : '';
             return { kind: 'need', index, essential: need.key, ribbon: `Needs ${need.label.toLowerCase()}`,
                 text: `You have ${need.have} of ~${need.target} ${need.label.toLowerCase()}. ${card.name} would help.${curveBonus}` };
@@ -236,7 +239,7 @@ export function offerChips(card, pool, targets, progress) {
     }
     if (!isLand(card) && targets) {
         const ideal = new Set(targets.idealRampCmc || []);
-        if (essentialsOf(card).includes('ramp') && ideal.has(Math.floor(card.cmc || 0))) {
+        if (essentialsOf(card).includes('ramp') && curvesIn(card, ideal)) {
             chips.push({ key: 'curve', label: 'Curves into commander', status: 'good', tone: 'good',
                 tip: 'Early Ramp at this cost lets you cast your commander a turn early.' });
         }

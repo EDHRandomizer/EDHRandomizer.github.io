@@ -1123,7 +1123,8 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
 
     def ramp_factor(c):
         # Ramp that curves into the commander (e.g. 2-mana rocks for a 4-drop) shows up more often.
-        return 1.35 if ideal and rules.get('rampCurve', True) and 'ramp' in (c.get('roles') or []) \
+        roles = c.get('roles') or []      # 'slowramp' (Treasure from combat or crimes) won't get you there early
+        return 1.35 if ideal and rules.get('rampCurve', True) and 'ramp' in roles and 'slowramp' not in roles \
             and int(c.get('cmc') or 0) in ideal else 1.0
 
     weights = [base_weight(c, rules) * adaptive_factor(c, recs, coverage) * type_factor(c) * ramp_factor(c)

@@ -105,20 +105,23 @@ test('win conditions are never suggested while anything else can go', () => {
     assert.deepEqual(plan(only, only.length + 25 - 1).map((c) => c.name), ['Win A']);   // nothing else left: cheapest stays
 });
 
-test('a strong new expensive card is kept over cheap filler and weak fits', () => {
+test('a strong new expensive card is kept over bulk cards and weak fits', () => {
     const spells = base();
     const recent = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
     const capstone = card('Improvisation Capstone', 7, { type: 'Sorcery', releasedAt: recent, price: '12.53', edhrecRank: 2152, synergy: 0, inclusionRate: 0.01 });
-    const filler = card('Plain One-Drop', 1, { synergy: 0, inclusionRate: 0.03 });
+    const bulk = card('Bulk Three', 3, { price: '0.15', synergy: 0, inclusionRate: 0.03 });
     const weak = card('Meh Four', 4, { synergy: -0.01, inclusionRate: 0.03 });
-    spells.push(capstone, filler, weak);
+    spells.push(capstone, bulk, weak);
     const cuts = plan(spells, spells.length + 25 - 3).map((c) => c.name);
     assert.ok(!cuts.includes('Improvisation Capstone'), cuts.join(', '));
-    assert.ok(cuts.includes('Plain One-Drop') && cuts.includes('Meh Four'), cuts.join(', '));
+    assert.ok(cuts.includes('Bulk Three') && cuts.includes('Meh Four'), cuts.join(', '));
 });
 
-test('cheap filler gets its own reason; cheap essentials do not', () => {
-    const ctxCuts = plan([...base(), card('Plain One-Drop', 1, { synergy: 0, inclusionRate: 0.03 })], base().length + 1 + 25 - 2);
-    const one = ctxCuts.find((c) => c.name === 'Plain One-Drop');
-    assert.ok(one && /Cheap filler/.test(one.reasons.join(' ')), JSON.stringify(ctxCuts));
+test('bulk cards get their own reason; bulk essentials and unpriced cards do not', () => {
+    const bulk = card('Bulk Three', 3, { price: '0.15', synergy: 0, inclusionRate: 0.03 });
+    const cuts = plan([...base(), bulk], base().length + 1 + 25 - 2);
+    const hit = cuts.find((c) => c.name === 'Bulk Three');
+    assert.ok(hit && /Bulk card: it sells for \$0\.15/.test(hit.reasons.join(' ')), JSON.stringify(cuts));
+    const ctxCuts = plan([...base(), card('Bulk Ramp', 2, { price: '0.1', roles: ['ramp'] }), card('No Price', 3)], base().length + 2 + 25 - 2);
+    for (const c of ctxCuts) assert.ok(!/Bulk card/.test(c.reasons.join(' ')) || c.name === 'Bulk Three', JSON.stringify(c));
 });
