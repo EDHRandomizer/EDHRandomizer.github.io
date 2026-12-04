@@ -85,6 +85,22 @@ _COUNTERSPELL = re.compile(r'\bcounter target\b', re.I)
 _ACTIVATED = re.compile(r'^[^:"]*\{[^}]+\}[^:"]*:')
 
 
+# Treasure that only comes from attacking, tapping creatures, combat damage or committing a crime.
+_LATE_TREASURE_TRIGGER = re.compile(
+    r'commit a crime|\battacks?\b|becomes? tapped|deals? combat damage|combat damage to a player', re.I)
+
+
+def late_treasure_only(oracle: str) -> bool:
+    """True if the card's only mana is Treasure that needs combat, tapping creatures or a crime (Magda, Brazen
+    Outlaw; Magda, the Hoardmaster). Those take creatures in play or spare mana you don't have in the early
+    turns, so they don't ramp you into your commander."""
+    text = re.sub(r'\([^)]*\)', '', oracle or '')
+    if 'treasure' not in text.lower() or _OTHER_MANA.search(text) or _SEARCH_LAND.search(text) or _PUT_LAND.search(text):
+        return False
+    makers = [s for s in re.split(r'\n|(?<=\.)\s', text) if re.search(r'create[^.]*treasure', s, re.I)]
+    return bool(makers) and all(_LATE_TREASURE_TRIGGER.search(s) for s in makers)
+
+
 def one_time_treasure_only(oracle: str) -> bool:
     """True if a card's only ramp is making 1-2 Treasures once (ETB, death, a chapter, a mode).
 
@@ -156,6 +172,8 @@ def lasting_ramp(tags: Set[str], text: str, type_line: str) -> bool:
     if 'cost-reducer' in tags and _COST_REDUCER.search(text) and not one_shot:
         return True
     if 'ramp' not in tags or 'ritual' in tags or _OPPONENT_RAMP.search(text):
+        return False
+    if late_treasure_only(text):
         return False
     if one_shot:
         return lands_down                      # Cultivate yes; Lay of the Land, Dark Ritual no
