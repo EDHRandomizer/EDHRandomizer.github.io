@@ -117,3 +117,22 @@ def test_dev_login_only_with_the_flag_and_memory_store(acc, monkeypatch):
     monkeypatch.setattr(kvstore, '_STORE', MemoryStore())
     status, payload = accounts.route('POST', '/api/account/dev-login', {'name': 'X'})
     assert status == 200 and payload['token']
+
+
+def test_profile_name_and_linked_usernames(acc):
+    token = acc.sign_in_google('9')['token']
+    assert acc.me(token)['profile']['name'] == 'Steve'                    # Google first name by default
+    p = acc.update_profile(token, {'moxfield': '@DeckMaster_9', 'archidekt': 'deck.master'})['profile']
+    assert p['moxfield'] == 'DeckMaster_9' and p['archidekt'] == 'deck.master' and p['name'] == 'Steve'
+    assert acc.update_profile(token, {'nameFrom': 'moxfield'})['profile']['name'] == 'DeckMaster_9'
+    p = acc.update_profile(token, {'displayName': '  The   Goblin King ', 'nameFrom': 'displayName'})['profile']
+    assert p['name'] == 'The Goblin King'
+    assert acc.sign_in_google('9')['profile']['name'] == 'The Goblin King'  # signing in again keeps the choice
+    for bad in ({'moxfield': 'no spaces please'}, {'displayName': 'x' * 21}, {'nameFrom': 'email'}):
+        with pytest.raises(AccountError):
+            acc.update_profile(token, bad)
+    acc.update_profile(token, {'archidekt': ''})
+    with pytest.raises(AccountError):                                     # can't play as a username you removed
+        acc.update_profile(token, {'nameFrom': 'archidekt'})
+    status, payload = accounts.route('POST', '/api/account/profile', {'token': token, 'nameFrom': 'google'})
+    assert status == 200 and payload['profile']['name'] == 'Steve'

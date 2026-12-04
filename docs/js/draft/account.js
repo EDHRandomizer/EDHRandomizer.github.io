@@ -1,10 +1,10 @@
 // Optional sign-in with Google. It only keeps your finished decks and shows your draft stats: the game itself
 // never looks at it, and nothing appears at all until the server has a Google Client ID configured.
-import { API_BASE } from '../apiBase.js?v=aa1df445';
-import { requestJson } from './http.js?v=aa1df445';
-import { deckHistory } from './history.js?v=aa1df445';
-import { icon } from './icons.js?v=aa1df445';
-import { el, toast } from './ui.js?v=aa1df445';
+import { API_BASE } from '../apiBase.js?v=0de625b7';
+import { requestJson } from './http.js?v=0de625b7';
+import { deckHistory } from './history.js?v=0de625b7';
+import { icon } from './icons.js?v=0de625b7';
+import { el, toast } from './ui.js?v=0de625b7';
 
 const TOKEN_KEY = 'edh_auth';
 const PROFILE_KEY = 'edh_auth_profile';
@@ -100,6 +100,14 @@ export async function accountRequest(path, body = {}) {
     }
 }
 
+/** Change your name in games or your linked Moxfield / Archidekt usernames. */
+export async function updateProfile(changes) {
+    const res = await accountRequest('/profile', changes);
+    write(PROFILE_KEY, { ...account.profile(), ...res.profile });
+    changed();
+    return res.profile;
+}
+
 // Once per page: check the saved sign-in is still good (and pick up a new name or picture).
 let checked = false;
 function checkSession() {
@@ -185,6 +193,7 @@ async function renderSlot(slot) {
                 el('div', { class: 'account-who' }, avatar.cloneNode(true), el('div', {}, el('strong', {}, profile.name),
                     el('span', { class: 'muted small' }, profile.decks != null ? `${profile.decks} saved deck${profile.decks === 1 ? '' : 's'}` : 'Signed in'))),
                 el('a', { class: 'btn account-link', href: 'decks.html' }, icon('cards', 16), 'My decks & stats'),
+                el('a', { class: 'btn btn-quiet account-link', href: 'decks.html#profile' }, 'Name & linked accounts'),
                 el('button', { class: 'btn btn-quiet account-link', type: 'button', onclick: () => { closePanel(); signOut(); } }, 'Sign out'))) },
         avatar, el('span', { class: 'account-name' }, profile.name));
         slot.replaceChildren(btn);

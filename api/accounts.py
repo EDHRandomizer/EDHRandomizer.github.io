@@ -25,6 +25,7 @@ Only the Google account id, first name and picture are kept: no email address.
 
 import json
 import os
+import re
 import secrets
 import time
 import urllib.parse
@@ -50,6 +51,19 @@ class AccountError(Exception):
 # edhdraft.com's Google OAuth Client ID. It is public (every page using sign-in shows it); the
 # GOOGLE_CLIENT_ID environment variable overrides it, and setting that to "" switches sign-in off.
 DEFAULT_CLIENT_ID = '85650799946-24mfqoknho5hgah6fuialc1n4vls5jct.apps.googleusercontent.com'
+
+
+NAME_MAX = 20                                   # the same limit as a player's name in a game
+SITES = {'moxfield': 'Moxfield', 'archidekt': 'Archidekt'}
+NAME_SOURCES = ('google', 'displayName', 'moxfield', 'archidekt')
+USERNAME_RE = re.compile(r'[A-Za-z0-9_.\-]{1,40}')
+
+
+def shown_name(profile: Dict[str, Any]) -> str:
+    """The name you play under: your choice of a custom name, a linked username, or your Google first name."""
+    source = profile.get('nameFrom') or 'google'
+    chosen = profile.get(source) if source != 'google' else None
+    return str(chosen or profile.get('name') or 'Player')[:NAME_MAX]
 
 
 def client_id() -> str:
@@ -146,7 +160,37 @@ class Accounts:
 
     @staticmethod
     def _public(profile: Dict[str, Any]) -> Dict[str, Any]:
-        return {'name': profile.get('name'), 'picture': profile.get('picture'), 'since': profile.get('createdAt')}
+        return {'name': shown_name(profile), 'googleName': profile.get('name'), 'picture': profile.get('picture'),
+                'since': profile.get('createdAt'), 'nameFrom': profile.get('nameFrom') or 'google',
+                'displayName': profile.get('displayName') or '', 'moxfield': profile.get('moxfield') or '',
+                'archidekt': profile.get('archidekt') or ''}
+
+    def update_profile(self, token, changes: Dict[str, Any]) -> Dict[str, Any]:
+        """Your name in games, and your Moxfield / Archidekt usernames (shown as links on your decks page)."""
+        uid = self._uid(token)
+        profile = self._profile(uid)
+        if 'displayName' in changes:
+            name = ' '.join(str(changes.get('displayName') or '').split())
+            if len(name) > NAME_MAX:
+                raise AccountError(f'Names can be up to {NAME_MAX} characters')
+            profile['displayName'] = name
+        for site in SITES:
+            if site in changes:
+                user = str(changes.get(site) or '').strip().lstrip('@')
+                if user and not USERNAME_RE.fullmatch(user):
+                    raise AccountError(f"That doesn't look like a {SITES[site]} username")
+                profile[site] = user
+        if 'nameFrom' in changes:
+            source = changes.get('nameFrom')
+            if source not in NAME_SOURCES:
+                raise AccountError('Unknown name choice')
+            profile['nameFrom'] = source
+        source = profile.get('nameFrom') or 'google'
+        if source != 'google' and not profile.get(source):
+            raise AccountError({'displayName': 'Type the name you want to use', 'moxfield': 'Add your Moxfield username first',
+                                'archidekt': 'Add your Archidekt username first'}[source])
+        self.store.set(self._k_acct(uid), json.dumps(profile))
+        return {'profile': self._public(profile)}
 
     def me(self, token) -> Dict[str, Any]:
         uid = self._uid(token)
@@ -297,6 +341,8 @@ def route(method: str, path: str, body: Dict[str, Any]) -> Tuple[int, Dict[str, 
         if method == 'POST' and parts == ['claim']:
             codes = body.get('codes') or ([body['code']] if body.get('code') else [])
             return 200, acc.claim(token, codes if isinstance(codes, list) else [])
+        if method == 'POST' and parts == ['profile']:
+            return 200, acc.update_profile(token, {k: body[k] for k in ('displayName', 'nameFrom', *SITES) if k in body})
         if method == 'POST' and parts == ['decks']:
             return 200, acc.decks(token)
         if method == 'POST' and parts == ['forget']:

@@ -1,7 +1,7 @@
 // "My decks & stats": the decks saved to your (optional) account, and what they say about how you draft.
-import { account, accountConfig, accountRequest, accountSlot, signOut } from './account.js?v=aa1df445';
-import { icon } from './icons.js?v=aa1df445';
-import { colorPipsHtml, el, manaSymbolUrl, toast } from './ui.js?v=aa1df445';
+import { account, accountConfig, accountRequest, accountSlot, signOut, updateProfile } from './account.js?v=0de625b7';
+import { icon } from './icons.js?v=0de625b7';
+import { colorPipsHtml, el, manaSymbolUrl, toast } from './ui.js?v=0de625b7';
 
 const app = document.getElementById('app');
 const main = el('main', { class: 'decks-main' });
@@ -89,13 +89,14 @@ function render({ profile, decks, stats }) {
     if (!decks.length) {
         message('No saved decks yet', 'Finish a draft while signed in and it lands here, with your stats.',
             el('a', { class: 'btn btn-gold', href: './' }, 'Start a draft'));
-        main.append(dangerZone());
+        main.append(profileCard(profile), dangerZone());
+        scrollToProfile();
         return;
     }
     main.replaceChildren(
         el('section', { class: 'decks-hero' },
             el('h1', {}, `${profile.name}'s decks`),
-            el('p', { class: 'muted' }, `Drafting since ${when(stats.firstDeck)}`)),
+            el('p', { class: 'muted' }, `Drafting since ${when(stats.firstDeck)}`), siteLinks(profile)),
         el('div', { class: 'stat-tiles' },
             statTile(stats.decks, stats.decks === 1 ? 'deck' : 'decks'),
             statTile(stats.cardsDrafted, 'cards drafted'),
@@ -106,7 +107,13 @@ function render({ profile, decks, stats }) {
             topList('Cards you keep taking', stats.topCards, (n) => `https://scryfall.com/search?q=${encodeURIComponent(`!"${n}"`)}`)),
         el('section', { class: 'saved-decks' }, el('h2', {}, 'Saved decks'),
             el('div', { class: 'saved-grid' }, decks.map(deckTile))),
+        profileCard(profile),
         dangerZone());
+    scrollToProfile();
+}
+
+function scrollToProfile() {
+    if (location.hash === '#profile') requestAnimationFrame(() => document.getElementById('profile')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }
 
 const slug = (name) => name.split(' // ')[0].toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -120,5 +127,80 @@ function dangerZone() {
         } }, 'Delete account'));
 }
 
-window.addEventListener('edh-account', load);
+const PROFILE_URLS = { moxfield: (u) => `https://moxfield.com/users/${encodeURIComponent(u)}`, archidekt: (u) => `https://archidekt.com/u/${encodeURIComponent(u)}` };
+const SITE_NAMES = { moxfield: 'Moxfield', archidekt: 'Archidekt' };
+
+/** Links to your Moxfield / Archidekt profiles, under your name. */
+function siteLinks(profile) {
+    const links = Object.keys(SITE_NAMES).filter((k) => profile[k]).map((k) =>
+        el('a', { class: 'site-link', href: PROFILE_URLS[k](profile[k]), target: '_blank', rel: 'noopener' }, `${SITE_NAMES[k]} · ${profile[k]}`));
+    return links.length ? el('div', { class: 'site-links' }, links) : null;
+}
+
+/** Your name in games, and your linked usernames. */
+function profileCard(profile) {
+    const field = (key, label, placeholder, value) => el('label', { class: 'profile-field' }, el('span', {}, label),
+        el('input', { type: 'text', name: key, value, placeholder, maxlength: key === 'displayName' ? 20 : 40, autocomplete: 'off', spellcheck: 'false' }));
+    const form = el('form', { class: 'profile-form' },
+        el('div', { class: 'profile-fields' },
+            field('moxfield', 'Moxfield username', 'e.g. goblinking', profile.moxfield),
+            field('archidekt', 'Archidekt username', 'e.g. goblinking', profile.archidekt)),
+        el('fieldset', { class: 'name-choice' }, el('legend', {}, 'Your name in games'),
+            ...[['google', 'Google name'], ['displayName', 'Custom'], ['moxfield', 'Moxfield username'], ['archidekt', 'Archidekt username']].map(([value, label]) =>
+                el('label', { class: 'name-option' },
+                    el('input', { type: 'radio', name: 'nameFrom', value, checked: (profile.nameFrom || 'google') === value }),
+                    el('span', {}, label), el('strong', { class: 'name-preview', 'data-for': value }))),
+            field('displayName', 'Custom name', 'Any name, up to 20 characters', profile.displayName)),
+        el('div', { class: 'profile-actions' },
+            el('button', { class: 'btn btn-gold', type: 'submit' }, 'Save'),
+            el('span', { class: 'muted small profile-status', role: 'status' })));
+    const val = (name) => form.elements[name].value.trim().replace(/^@/, '');
+    const refresh = () => {
+        const shown = { google: profile.googleName, displayName: val('displayName'), moxfield: val('moxfield'), archidekt: val('archidekt') };
+        for (const opt of form.querySelectorAll('.name-option')) {
+            const radio = opt.querySelector('input');
+            const name = shown[radio.value];
+            opt.querySelector('.name-preview').textContent = name || (radio.value === 'displayName' ? 'type it below' : 'add it above');
+            opt.classList.toggle('empty', !name);
+            radio.disabled = !name && radio.value !== 'displayName';
+            if (radio.disabled && radio.checked) form.querySelector('input[value="google"]').checked = true;
+        }
+        form.querySelector('.profile-field:has([name=displayName])').hidden = form.elements.nameFrom.value !== 'displayName';
+    };
+    form.addEventListener('input', refresh);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const status = form.querySelector('.profile-status');
+        const btn = form.querySelector('button[type=submit]');
+        btn.disabled = true;
+        status.textContent = 'Saving…';
+        try {
+            const p = await updateProfile({ moxfield: val('moxfield'), archidekt: val('archidekt'), displayName: val('displayName'), nameFrom: form.elements.nameFrom.value });
+            status.textContent = '';
+            toast(`Saved. You'll play as ${p.name}.`, 'gold');
+        } catch (err) {
+            status.textContent = err.message;
+        } finally { btn.disabled = false; }
+    });
+    refresh();
+    return el('section', { class: 'stats-card profile-card', id: 'profile' }, el('h2', {}, 'Your profile'),
+        el('p', { class: 'muted small' }, 'Signed in, this is the name you join games with: no typing it every time.'), form);
+}
+
+let lastProfileKey = '';
+window.addEventListener('edh-account', () => {
+    // Saving your profile only renames things; signing in or out reloads the page.
+    const key = account.signedIn() ? 'in' : 'out';
+    if (key === lastProfileKey && key === 'in') {
+        const p = account.profile();
+        document.querySelector('.decks-hero h1')?.replaceChildren(`${p.name}'s decks`);
+        document.querySelector('.site-links')?.remove();
+        const links = siteLinks(p);
+        if (links) document.querySelector('.decks-hero')?.append(links);
+        return;
+    }
+    lastProfileKey = key;
+    load();
+});
+lastProfileKey = account.signedIn() ? 'in' : 'out';
 load();

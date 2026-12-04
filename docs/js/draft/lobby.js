@@ -1,11 +1,11 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=aa1df445';
-import { sessionApi } from './sessionApi.js?v=aa1df445';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=aa1df445';
-import { deckHistory, forgetDeck } from './history.js?v=aa1df445';
-import { icon, perkIcon } from './icons.js?v=aa1df445';
-import { account, accountSlot } from './account.js?v=aa1df445';
+import { draftApi } from './api.js?v=0de625b7';
+import { sessionApi } from './sessionApi.js?v=0de625b7';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=0de625b7';
+import { deckHistory, forgetDeck } from './history.js?v=0de625b7';
+import { icon, perkIcon } from './icons.js?v=0de625b7';
+import { account, accountSlot } from './account.js?v=0de625b7';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -85,6 +85,11 @@ export function gameLink(code) {
 // ---------- entry ----------
 export function startLobby(app, { code, onDraft }) {
     L.app = app;
+    // Signing in or out, or changing your name, updates the name on the home and join screens.
+    window.addEventListener('edh-account', () => {
+        if (L.view === 'home' && !document.querySelector('.home-main input:focus')) renderHome();
+        else if (L.view === 'join' && !document.querySelector('#join-name:focus')) renderJoin(L.code);
+    });
     L.onDraft = onDraft;
     if (code) enterGame(code.toUpperCase());
     else renderHome();
@@ -125,8 +130,15 @@ function steps(active) {
             el('span', { class: 'step-num' }, i < active ? icon('check', 13) : String(i + 1)), n)));
 }
 
-const nameValue = () => (localStorage.getItem(NAME_KEY) || '').slice(0, 20);
+/** Signed in, you play under your account name (set on the My decks page); otherwise the name typed here. */
+const accountName = () => (account.signedIn() && account.profile()?.name) || '';
+const nameValue = () => (accountName() || localStorage.getItem(NAME_KEY) || '').slice(0, 20);
 function nameInput(id) {
+    if (accountName()) {
+        return el('div', { class: 'playing-as', id },
+            el('span', { class: 'muted' }, 'Playing as'), el('strong', {}, accountName()),
+            el('a', { class: 'small', href: 'decks.html#profile' }, 'Change'));
+    }
     return el('input', { id, type: 'text', maxlength: 20, placeholder: 'Your name', value: nameValue(), autocomplete: 'nickname',
         oninput: (e) => localStorage.setItem(NAME_KEY, e.target.value.trim()) });
 }
@@ -170,7 +182,7 @@ function renderHome(error = '') {
                 howStep(icon('cards', 22), 'Draft', 'Take one of three cards every round, in sync with the table.'),
                 howStep(icon('wrench', 22), 'Build', 'Cut to size, add basics, share your deck.')),
             pastDecks())));
-    (nameValue() ? createBtn : $('#home-name')).focus();
+    (nameValue() ? createBtn : $('#home-name'))?.focus();
 }
 
 /** A small strip of the decks you've finished in this browser. */
