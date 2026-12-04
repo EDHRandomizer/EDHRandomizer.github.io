@@ -12,7 +12,7 @@
 //     requirements, so one odd 1-drop doesn't dominate), softened when you only have a couple
 //     of cards in that color (a splash needs fewer sources).
 
-import { COLORS, apportion, colorPips, isLand, isMdfcLand, landSources, onCurve, recommendedLandCount } from './deckMath.js?v=73fd917d';
+import { COLORS, apportion, colorPips, isLand, isMdfcLand, landSources, onCurve, recommendedLandCount } from './deckMath.js?v=ae1cc958';
 
 export { landSources };
 
