@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex">
     <title>Commander Draft</title>
     <script>
-        // The lobby moved into draft.html: one page for solo and multiplayer games.
+        // The lobby moved into the home page: one page for solo and multiplayer games.
         // Old links (?session=CODE) keep working.
         (function () {
             var q = new URLSearchParams(location.search);
@@ -15,11 +15,11 @@
             if (code) out.set('game', code.toUpperCase());
             if (q.get('api')) out.set('api', q.get('api'));
             var qs = out.toString();
-            location.replace('draft.html' + (qs ? '?' + qs : ''));
+            location.replace('./' + (qs ? '?' + qs : ''));
         })();
     </script>
 </head>
 <body>
-    <p><a href="draft.html">Continue to Commander Draft</a></p>
+    <p><a href="./">Continue to Commander Draft</a></p>
 </body>
 </html>

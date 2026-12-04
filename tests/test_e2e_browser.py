@@ -1,6 +1,6 @@
 """
 End-to-end browser tests (Playwright + Chromium) against the in-process dev server with
-fake card data. Real browsers play the whole game on draft.html: create a game, join from
+fake card data. Real browsers play the whole game on the home page: create a game, join from
 the link, perks, commander choice, archetype prep, synced picks with drafting perks,
 spectating, deck building and finished decks.
 
@@ -39,7 +39,7 @@ def new_page(browser, errors=None):
     return page
 
 
-def player_page(browser, base, code, player_id, path='draft.html?game='):
+def player_page(browser, base, code, player_id, path='?game='):
     """A browser that already 'remembers' its seat in the game (as after joining)."""
     ctx = browser.new_context(viewport={'width': 1400, 'height': 900})
     seed = json.dumps({'playerId': player_id, 'timestamp': 4102444800000})
@@ -93,7 +93,7 @@ def test_two_players_from_the_home_page_to_finished_decks(api, browser, monkeypa
     monkeypatch.setattr(sessions_api, 'LAUNCH_COUNTDOWN_SECONDS', 4)
     errors = []
     host = new_page(browser, errors)
-    host.goto(f'{api.base}/draft.html')
+    host.goto(f'{api.base}/')
     host.fill('#home-name', 'Host')
     host.click('#create-game')
     host.wait_for_selector('.lobby-players .player-row')
@@ -183,7 +183,7 @@ def test_two_players_from_the_home_page_to_finished_decks(api, browser, monkeypa
         assert 1 + len(deck['cards']) + sum(deck['basics'].values()) == size
     host.wait_for_selector('#others a.other-card', timeout=12000)
     # Past decks show up on the home page.
-    host.goto(f'{api.base}/draft.html')
+    host.goto(f'{api.base}/')
     host.wait_for_selector('.past-deck', timeout=8000)
     assert host.evaluate('window.__draft === undefined || true') and host.locator('.past-deck').count() == 1
     assert not errors, errors

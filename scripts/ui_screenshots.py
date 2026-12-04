@@ -59,7 +59,7 @@ def main():
         page.on('pageerror', lambda e: errors.append(str(e)))
         shot = lambda name: page.screenshot(path=str(out / f'{name}.png'))   # noqa: E731
 
-        page.goto(f'{base}/draft.html')
+        page.goto(f'{base}/')
         page.wait_for_timeout(1200)
         shot('01-home')
 
@@ -68,7 +68,7 @@ def main():
         for name in ('Alex', 'Jordan'):
             api('/api/sessions/join', {'sessionCode': code, 'playerName': name})
         ctx.add_init_script(f"localStorage.setItem('edh_session_{code}', {json.dumps(json.dumps({'playerId': pid, 'timestamp': 4102444800000}))})")
-        page.goto(f'{base}/draft.html?game={code}')
+        page.goto(f'{base}/?game={code}')
         page.wait_for_selector('.lobby, .flow', timeout=20000)
         page.wait_for_timeout(800)
         shot('02-lobby')
@@ -95,7 +95,7 @@ def main():
         page.wait_for_timeout(500)
         shot('04-commander')
         page.click('#lock-commander')
-        page.wait_for_url('**/draft.html?draft=*', timeout=120000)
+        page.wait_for_url('**/?draft=*', timeout=120000)
         draft_id = page.url.split('draft=')[1].split('&')[0]
 
         # Force a schedule that shows every kind of round.

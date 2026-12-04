@@ -32,8 +32,8 @@ export async function updateEmbedMetadata(commanders, timePeriod) {
     updateMetaTag('twitter:description', description);
     
     // Keep the custom randomizer icon as the image
-    updateMetaTag('og:image', 'https://edhrandomizerr.github.io/images/randomizer-icon.png');
-    updateMetaTag('twitter:image', 'https://edhrandomizerr.github.io/images/randomizer-icon.png');
+    updateMetaTag('og:image', 'https://edhrandomizer.github.io/images/randomizer-icon.png');
+    updateMetaTag('twitter:image', 'https://edhrandomizer.github.io/images/randomizer-icon.png');
     
     // Update page title
     document.title = title;
@@ -69,9 +69,9 @@ export function resetEmbedMetadata() {
     // Reset to default values
     updateMetaTag('og:title', 'Commander Randomizer · Commander Draft');
     updateMetaTag('og:description', 'Discover random commanders from EDHREC\'s top lists! 🎲 Generate commanders filtered by color, CMC, rank, and more.');
-    updateMetaTag('og:image', 'https://edhrandomizerr.github.io/images/randomizer-icon.png');
+    updateMetaTag('og:image', 'https://edhrandomizer.github.io/images/randomizer-icon.png');
     updateMetaTag('twitter:title', 'Commander Randomizer · Commander Draft');
     updateMetaTag('twitter:description', 'Discover random commanders from EDHREC\'s top lists! 🎲');
-    updateMetaTag('twitter:image', 'https://edhrandomizerr.github.io/images/randomizer-icon.png');
+    updateMetaTag('twitter:image', 'https://edhrandomizer.github.io/images/randomizer-icon.png');
     document.title = 'Commander Randomizer · Commander Draft';
 }

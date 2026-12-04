@@ -75,7 +75,7 @@ function setGameUrl(code) {
 }
 
 export function gameLink(code) {
-    const url = new URL('draft.html', location.href);
+    const url = new URL('./', location.href);
     url.search = `?game=${code}`;
     const api = new URLSearchParams(location.search).get('api');
     if (api) url.searchParams.set('api', api);
@@ -114,7 +114,7 @@ function loading(text) {
 
 function brandBar(...right) {
     return el('header', { class: 'topbar flow-topbar' },
-        el('a', { class: 'brand', href: 'draft.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
+        el('a', { class: 'brand', href: './' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
         el('div', { class: 'topbar-spacer' }), ...right, accountSlot());
 }
 
@@ -146,7 +146,7 @@ function renderHome(error = '') {
     codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(codeInput.value); });
 
     swapScreen(L.app, el('div', { class: 'flow home' },
-        brandBar(),
+        brandBar(el('a', { class: 'btn btn-quiet', href: 'randomizer.html', title: 'Roll random commanders from EDHREC' }, icon('dice', 16), 'Commander Randomizer')),
         el('main', { class: 'home-main' },
             el('section', { class: 'home-hero' },
                 el('h1', {}, 'Draft a Commander deck, one pick at a time'),
@@ -256,7 +256,7 @@ function renderJoin(code, error = '') {
             el('h1', {}, 'Join this game'),
             error ? el('div', { class: 'notice error', role: 'alert' }, error) : null,
             el('div', { class: 'join-form' }, input, btn),
-            el('a', { class: 'muted small', href: 'draft.html' }, 'Start your own game instead'))));
+            el('a', { class: 'muted small', href: './' }, 'Start your own game instead'))));
     input.focus();
 }
 
@@ -267,7 +267,7 @@ function renderMissing(code) {
         el('main', { class: 'center-screen' },
             el('h1', {}, 'Game not found'),
             el('p', { class: 'muted' }, `There's no game with code ${code}. It may have expired.`),
-            el('a', { class: 'btn btn-gold', href: 'draft.html' }, 'Start a new game'))));
+            el('a', { class: 'btn btn-gold', href: './' }, 'Start a new game'))));
 }
 
 // ======================================================================
@@ -370,7 +370,7 @@ function renderKicked() {
             el('p', { class: 'muted' }, 'The host removed you. You can rejoin if it was a mistake.'),
             el('div', { class: 'row-gap' },
                 el('button', { class: 'btn btn-gold', type: 'button', onclick: () => enterGame(L.code, L.playerId) }, 'Rejoin'),
-                el('a', { class: 'btn', href: 'draft.html' }, 'Leave')))));
+                el('a', { class: 'btn', href: './' }, 'Leave')))));
 }
 
 // ======================================================================

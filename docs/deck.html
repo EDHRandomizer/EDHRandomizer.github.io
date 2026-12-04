@@ -16,9 +16,9 @@
 <body>
     <div id="app" class="done-layout">
         <header class="topbar">
-            <a class="brand" href="draft.html"><img src="images/randomizer-icon.png" alt="">Commander Draft</a>
+            <a class="brand" href="./"><img src="images/randomizer-icon.png" alt="">Commander Draft</a>
             <div class="round-info"><span class="phase-chip ready">Shared deck</span></div>
-            <a class="btn btn-gold" href="draft.html">Draft your own</a>
+            <a class="btn btn-gold" href="./">Draft your own</a>
         </header>
         <div id="deck-view"><div class="center-screen"><div class="spinner"></div><p>Loading deck…</p></div></div>
     </div>
@@ -37,7 +37,7 @@
         } catch (e) {
             root.replaceChildren(el('div', { class: 'center-screen' },
                 el('h1', {}, 'Deck not found'), el('p', { class: 'muted' }, e.message),
-                el('a', { class: 'btn btn-gold', href: 'draft.html' }, 'Start a draft')));
+                el('a', { class: 'btn btn-gold', href: './' }, 'Start a draft')));
         }
     </script>
 </body>
