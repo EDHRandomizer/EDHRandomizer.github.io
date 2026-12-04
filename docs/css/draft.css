@@ -329,7 +329,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .deck-hero-meta .ci { display: flex; gap: 3px; }
 .deck-stats { display: flex; flex-wrap: wrap; gap: 1.6rem; margin: 1.1rem 0; }
 .deck-stats .stat { text-align: left; }
-.deck-hero .curve { max-width: 380px; height: 76px; }
+.deck-hero .curve { max-width: 380px; height: auto !important; margin-top: 1rem; }   /* the counts sit above the bars: let it grow so they never reach the summary stamp */
 .deck-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.3rem; }
 .deck-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 1.25rem; margin-top: 2rem; align-items: start; }
 .deck-col h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: .6rem; }
