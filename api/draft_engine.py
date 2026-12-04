@@ -285,7 +285,6 @@ _CUT_TAGS = {
     'graveyardHate': re.compile(r"exile (?:target card from a graveyard|all cards from (?:all graveyards|target player's graveyard"
                                 r"|each opponent's graveyard)|each opponent's graveyard|target player's graveyard|all graveyards)"
                                 r"|would be put into (?:an opponent's|a) graveyard from anywhere", re.I),
-    'fog': re.compile(r'prevent all combat damage that would be dealt (?:this turn|by)', re.I),
 }
 _KEYWORD_ONLY = re.compile(r'(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace'
                            r'|reach|trample|vigilance|flash|defender|shroud|changeling|fear|intimidate|skulk|shadow|prowess'

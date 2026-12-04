@@ -7,7 +7,7 @@
 //   - mana cost: expensive cards cost more to keep, more so when the deck is already top-heavy
 //   - curve: a mana value with far more cards than the commander's typical curve
 //   - text tags from the server: far-ahead payoffs ("if you control ten or more"), narrow hosers,
-//     graveyard hate, fogs, plain bodies with only keywords
+//     graveyard hate, plain bodies with only keywords
 //   - win conditions (alternate wins, Craterhoof-style pumps, extra combats, big drains) are never
 //     suggested while anything else can go: the draft wants decks that can end games
 //   - hard to cast: three or more pips of one color in a three-plus color deck
@@ -21,8 +21,8 @@
 //   - new cards (out less than about a year): their low EDHREC inclusion is not held against them
 //   - bulk: cards that sell for pennies (and that EDHREC doesn't rate) are easy cuts, wherever they sit on the
 //     curve, so cuts don't only come off the top
-import { COLORS, colorPips, isLand, isXSpell } from './deckMath.js?v=5e18f87b';
-import { ESSENTIALS, essentialCounts, essentialsOf } from './tips.js?v=5e18f87b';
+import { COLORS, colorPips, isLand, isXSpell } from './deckMath.js?v=e6470818';
+import { ESSENTIALS, essentialCounts, essentialsOf } from './tips.js?v=e6470818';
 
 // Typical non-land curve per 99 cards (buckets 0..7+): used when the commander has no targets.
 const GENERIC_CURVE = [1, 8, 16, 15, 10, 6, 3.5, 2.5];
@@ -35,7 +35,6 @@ const TAG_REASONS = {
     threshold: [0.6, 'Win-more: it does little until you are already far ahead.'],
     hoser: [0.7, 'Narrow: it only works against one color, which you may never face.'],
     graveyardHate: [0.35, 'Situational: graveyard hate does nothing in games where no one uses their graveyard.'],
-    fog: [0.4, 'Situational: a fog only buys a turn, it never advances your game.'],
     vanilla: [0.5, 'Plain body: just stats and keywords, nothing that affects the game.'],
 };
 

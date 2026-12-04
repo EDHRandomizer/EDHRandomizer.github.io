@@ -2,12 +2,12 @@
 // EVENT LISTENERS
 // ========================================
 
-import { saveSettings } from '../storage.js?v=5e18f87b';
-import { validateColorConfiguration, hideValidationWarning } from './validation.js?v=5e18f87b';
-import { copyShareURL } from '../urlParams.js?v=5e18f87b';
-import { csvInfo } from '../dataLoader.js?v=5e18f87b';
-import { DEFAULT_SETTINGS } from '../config.js?v=5e18f87b';
-import { updateStatus, sortCommanders } from './display.js?v=5e18f87b';
+import { saveSettings } from '../storage.js?v=e6470818';
+import { validateColorConfiguration, hideValidationWarning } from './validation.js?v=e6470818';
+import { copyShareURL } from '../urlParams.js?v=e6470818';
+import { csvInfo } from '../dataLoader.js?v=e6470818';
+import { DEFAULT_SETTINGS } from '../config.js?v=e6470818';
+import { updateStatus, sortCommanders } from './display.js?v=e6470818';
 
 export function setupEventListeners(handleRandomizeCallback, resetToDefaultSettingsCallback) {
     // Time period change
@@ -110,7 +110,7 @@ export function setupEventListeners(handleRandomizeCallback, resetToDefaultSetti
     document.querySelectorAll('.preset-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
             const equation = btn.getAttribute('data-equation');
-            const { setEquation } = await import('../advancedRandomizer.js?v=5e18f87b');
+            const { setEquation } = await import('../advancedRandomizer.js?v=e6470818');
             setEquation(equation);
             // Auto-resize after setting equation
             autoResizeTextarea(distributionEquationInput);
@@ -197,7 +197,7 @@ export function setupEventListeners(handleRandomizeCallback, resetToDefaultSetti
     const shareResultsBtn = document.getElementById('share-results-btn');
     if (shareResultsBtn) {
         shareResultsBtn.addEventListener('click', async () => {
-            const { copyShareResultsURL } = await import('../urlParams.js?v=5e18f87b');
+            const { copyShareResultsURL } = await import('../urlParams.js?v=e6470818');
             await copyShareResultsURL();
         });
     }
@@ -206,7 +206,7 @@ export function setupEventListeners(handleRandomizeCallback, resetToDefaultSetti
     const exitResultsBtn = document.getElementById('exit-results-btn');
     if (exitResultsBtn) {
         exitResultsBtn.addEventListener('click', () => {
-            import('../storage.js?v=5e18f87b').then(({ exitResultsViewMode }) => {
+            import('../storage.js?v=e6470818').then(({ exitResultsViewMode }) => {
                 exitResultsViewMode();
             });
         });
