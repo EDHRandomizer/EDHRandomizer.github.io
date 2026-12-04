@@ -131,7 +131,7 @@ def test_two_players_from_the_home_page_to_finished_decks(api, browser, monkeypa
 
     # Seamless hand-off: both pages switch to the draft in place with one shared draft id.
     for page in (host, guest):
-        page.wait_for_url(re.compile(r'draft\.html\?draft='), timeout=20000)
+        page.wait_for_url(re.compile(r'/\?draft='), timeout=20000)
     draft_ids = {re.search(r'draft=(\w+)', p.url).group(1) for p in (host, guest)}
     assert len(draft_ids) == 1
     assert all(f'game={code}' in p.url for p in (host, guest))
@@ -239,7 +239,7 @@ def test_archetype_prep_mulligan_and_double_pick_in_the_browser(api, browser):
 def test_reloading_mid_draft_restores_everything(api, browser):
     code, ids = lobby_ready(api, 1)
     page = player_page(browser, api.base, code, ids[0])
-    page.wait_for_url(re.compile(r'draft\.html\?draft='), timeout=15000)
+    page.wait_for_url(re.compile(r'/\?draft='), timeout=15000)
     for rnd in range(3):
         pick_when_ready(page, rnd, str(1 + rnd % 3))
     page.wait_for_function('window.__draft.server.round === 3', timeout=8000)
@@ -258,7 +258,7 @@ def test_old_lobby_links_redirect_into_the_running_draft(api, browser):
     status, res = api.call('/api/draft/start', {'sessionCode': code, 'playerId': ids[0]})
     assert status == 200
     page = player_page(browser, api.base, code, ids[1], path='random_commander_game.html?session=')
-    page.wait_for_url(re.compile(rf'draft\.html\?draft={res["draftId"]}'), timeout=15000)
+    page.wait_for_url(re.compile(rf'/\?draft={res["draftId"]}'), timeout=15000)
     page.wait_for_function('window.__draft?.server?.you?.id !== undefined', timeout=10000)
     assert page.evaluate('window.__draft.server.you.id') == ids[1]
     page.context.close()
@@ -275,7 +275,7 @@ def test_solo_player_idle_on_the_perks_screen_still_gets_drafting_when_the_timer
     s = sessions_api.get_session(code)
     s['commanderDeadline'] = s['commanderDeadline'] - 10_000        # time ran out
     sessions_api.save_session(s)
-    page.wait_for_url(re.compile(r'draft\.html\?draft='), timeout=20000)
+    page.wait_for_url(re.compile(r'/\?draft='), timeout=20000)
     # 'prep' when the random perks include Archetype Focus (choose an archetype first); either way it's not frozen.
     page.wait_for_function('["prep", "drafting"].includes(window.__draft?.server?.phase)', timeout=15000)
     page.context.close()
