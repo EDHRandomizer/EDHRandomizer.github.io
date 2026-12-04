@@ -646,6 +646,19 @@ a.other-card:hover { border-color: var(--gold); }
 .perk-name { font-size: 1.08rem; }
 .perk-desc { color: #b9bcc2; font-size: .88rem; line-height: 1.4; }
 #perks-continue { display: flex; margin: 0 auto; }
+.perks-countdown { display: flex; align-items: center; justify-content: center; gap: 1rem; margin: .4rem auto 1rem; }
+.perks-countdown[hidden] { display: none; }
+.pc-num { font: 700 clamp(3rem, 7vw, 4.6rem)/1 'JetBrains Mono', monospace; color: var(--gold-2); min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 24px rgba(201,164,92,.35); transition: color .3s; }
+.pc-num.tick { animation: pcTick .35s ease-out; }
+@keyframes pcTick { from { transform: scale(1.12); } to { transform: scale(1); } }
+.pc-side { display: grid; gap: .45rem; width: min(260px, 45vw); text-align: left; }
+.pc-label { font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.pc-bar { height: 8px; border-radius: 4px; background: var(--bg-2); overflow: hidden; }
+.pc-fill { height: 100%; width: 100%; transform-origin: 0 50%; background: linear-gradient(90deg, var(--gold), var(--gold-2)); border-radius: inherit; }
+.perks-countdown.warn .pc-num { color: #f0b35a; }
+.perks-countdown.danger .pc-num { color: #e8665a; text-shadow: 0 0 24px rgba(232,102,90,.45); }
+.perks-countdown.danger .pc-fill { background: #e8665a; }
 .ready-row { display: flex; flex-direction: column; align-items: center; gap: .9rem; margin: 2rem auto 0; animation: fadeUp .5s ease both; }
 #perks-continue:disabled { opacity: 1; background: rgba(120,190,130,.14); color: #9fd8a8; border-color: rgba(120,190,130,.45); box-shadow: none; gap: .4rem; }
 .ready-board { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }

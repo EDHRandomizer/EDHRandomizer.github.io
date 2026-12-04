@@ -2,8 +2,8 @@
 // ADVANCED COLOR MODE FUNCTIONS
 // ========================================
 
-import { validateColorConfiguration } from './validation.js?v=715f4278';
-import { saveSettings } from '../storage.js?v=715f4278';
+import { validateColorConfiguration } from './validation.js?v=259ca8b5';
+import { saveSettings } from '../storage.js?v=259ca8b5';
 
 export function toggleAdvancedMode() {
     const button = document.getElementById('advanced-toggle');

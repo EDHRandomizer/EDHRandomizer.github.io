@@ -1,12 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=715f4278';
-import { sessionApi } from './sessionApi.js?v=715f4278';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=715f4278';
-import { deckHistory, forgetDeck } from './history.js?v=715f4278';
-import { icon, perkIcon } from './icons.js?v=715f4278';
-import { account, accountSlot } from './account.js?v=715f4278';
-import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=715f4278';
+import { draftApi } from './api.js?v=259ca8b5';
+import { sessionApi } from './sessionApi.js?v=259ca8b5';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=259ca8b5';
+import { deckHistory, forgetDeck } from './history.js?v=259ca8b5';
+import { icon, perkIcon } from './icons.js?v=259ca8b5';
+import { account, accountSlot } from './account.js?v=259ca8b5';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=259ca8b5';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -88,8 +88,23 @@ export function gameLink(code) {
 }
 
 // ---------- entry ----------
+/** A page left open across a deploy would keep running old code against the new server. Outside the
+ * draft itself (where your state lives on the server anyway), reload as soon as a new version is live. */
+const RELOAD_VIEWS = new Set(['home', 'join', 'lobby', 'perks', 'commander', 'missing', 'kicked']);
+async function checkSiteVersion() {
+    const built = window.__siteVersion;
+    if (!built || !RELOAD_VIEWS.has(L.view) || document.hidden) return;
+    try {
+        const live = (await (await fetch(`version.txt?t=${Date.now()}`, { cache: 'no-store' })).text()).trim();
+        const typing = document.activeElement?.matches?.('input, textarea, select');
+        if (live && live !== built && !typing) location.reload();
+    } catch { /* offline: try again later */ }
+}
+
 export function startLobby(app, { code, onDraft }) {
     L.app = app;
+    setInterval(checkSiteVersion, 15000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSiteVersion(); });
     // Presets and last settings from your account arrived: show them in the settings you're hosting.
     window.addEventListener('edh-prefs', () => { if (L.view === 'lobby' && isHost() && !document.querySelector('#settings-grid :focus')) renderSettings(); });
     // Signing in or out, or changing your name, updates the name on the home and join screens.
@@ -843,7 +858,10 @@ function mountPerks() {
         el('main', { class: 'perks-main' },
             el('header', { class: 'flow-head' },
                 el('h1', {}, perks.length === 1 ? 'Your perk' : 'Your perks'),
-                el('div', { class: 'cmd-timer', id: 'perks-timer', hidden: true, role: 'timer' }),
+                el('div', { class: 'perks-countdown', id: 'perks-countdown', hidden: true, role: 'timer', 'aria-label': 'Time to read your perks' },
+                    el('div', { class: 'pc-num', id: 'perks-timer' }),
+                    el('div', { class: 'pc-side' }, el('span', { class: 'pc-label' }, 'seconds to read'),
+                        el('div', { class: 'pc-bar' }, el('div', { class: 'pc-fill', id: 'pc-fill' })))),
                 el('p', { class: 'muted' }, 'Commander perks change which commanders you\'re offered. Draft perks kick in once the picks start. Ready up when you\'ve read them: commander selection starts once everyone is ready.')),
             perks.length ? el('div', { class: 'perk-hand' }, perks.map((p, i) => perkCard(p, i))) : el('p', { class: 'muted center' }, 'No perks for you this game.'),
             el('div', { class: 'ready-row', style: { animationDelay: `${perks.length * 140 + 200}ms` } },
@@ -853,20 +871,35 @@ function mountPerks() {
     tickPerksTimer();
 }
 
-/** The backup timer: when it runs out, everyone goes to commander selection, ready or not. */
+/** The backup timer: when it runs out, everyone goes to commander selection, ready or not. A big number
+ * (redrawn only when the second changes) and a bar that drains on the compositor. */
 function tickPerksTimer() {
-    const node = $('#perks-timer');
-    if (!node || L.view !== 'perks') return;
+    const box = $('#perks-countdown');
+    if (!box || L.view !== 'perks') return;
     const deadline = L.session?.perksDeadline;
-    node.hidden = !deadline;
+    box.hidden = !deadline;
     if (deadline) {
         const left = Math.max(0, deadline - serverNowMs() / 1000);
-        node.textContent = left > 0 ? `${Math.ceil(left)}s to read` : 'Moving on…';
-        node.classList.toggle('warn', left <= 10);
-        node.classList.toggle('danger', left <= 3);
+        const secs = Math.ceil(left);
+        const num = $('#perks-timer');
+        if (num.textContent !== String(secs)) {
+            num.textContent = String(secs);
+            num.classList.remove('tick');
+            void num.offsetWidth;                 // restart the tick animation
+            num.classList.add('tick');
+        }
+        box.classList.toggle('warn', left <= 10);
+        box.classList.toggle('danger', left <= 5);
+        const fill = $('#pc-fill');
+        if (fill && fill.dataset.deadline !== String(deadline)) {
+            fill.dataset.deadline = String(deadline);
+            const total = Math.max(left, Number(L.session?.settings?.perksSeconds) || left || 1);
+            fill.getAnimations().forEach((a) => a.cancel());
+            fill.animate([{ transform: `scaleX(${left / total})` }, { transform: 'scaleX(0)' }], { duration: left * 1000, easing: 'linear', fill: 'forwards' });
+        }
         if (left <= 0 && !L.perksExpiredPoll) { L.perksExpiredPoll = true; setTimeout(() => { L.perksExpiredPoll = false; poll(); }, 600); }
     }
-    setTimeout(() => requestAnimationFrame(tickPerksTimer), 250);
+    setTimeout(tickPerksTimer, 200);
 }
 
 function updatePerks() {
@@ -1063,6 +1096,11 @@ async function generate(colors) {
         await preloadImages((mine?.commanders || []).flatMap((c) => [commanderImage(c), c.image_back]), 1500);
         apply(res);
     } catch (e) {
+        if (e.status === 409) {                 // the table is still reading perks: go back and wait with them
+            stage.dataset.mode = '';
+            poll();
+            return;
+        }
         L.genError = true;
         stage.dataset.mode = 'error';
         stage.replaceChildren(el('div', { class: 'rolling' },
