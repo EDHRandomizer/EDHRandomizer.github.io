@@ -1,10 +1,10 @@
 // Optional sign-in with Google. It only keeps your finished decks and shows your draft stats: the game itself
 // never looks at it, and nothing appears at all until the server has a Google Client ID configured.
-import { API_BASE } from '../apiBase.js?v=0de625b7';
-import { requestJson } from './http.js?v=0de625b7';
-import { deckHistory } from './history.js?v=0de625b7';
-import { icon } from './icons.js?v=0de625b7';
-import { el, toast } from './ui.js?v=0de625b7';
+import { API_BASE } from '../apiBase.js?v=73fd917d';
+import { requestJson } from './http.js?v=73fd917d';
+import { deckHistory } from './history.js?v=73fd917d';
+import { icon } from './icons.js?v=73fd917d';
+import { el, toast } from './ui.js?v=73fd917d';
 
 const TOKEN_KEY = 'edh_auth';
 const PROFILE_KEY = 'edh_auth_profile';

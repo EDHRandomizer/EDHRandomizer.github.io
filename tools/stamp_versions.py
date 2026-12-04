@@ -62,7 +62,7 @@ def main(check=False):
         if not check:
             vfile.write_text(v + '\n')
     for p in stale:
-        print(p.relative_to(DOCS.parent))
+        print(p.relative_to(DOCS.parent).as_posix())
     print(f'version {v}', file=sys.stderr)
     return 1 if check and stale else 0
 

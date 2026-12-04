@@ -1,6 +1,6 @@
 // Client for the game lobby (api/sessions.py). A game is a lobby of 1-8 players.
-import { API_BASE } from '../apiBase.js?v=aa1df445';
-import { requestJson } from './http.js?v=aa1df445';
+import { API_BASE } from '../apiBase.js?v=73fd917d';
+import { requestJson } from './http.js?v=73fd917d';
 
 const BASE = `${API_BASE}/sessions`;
 const post = (path, body, timeout) => requestJson(`${BASE}${path}`, { method: 'POST', body, timeout });

@@ -21,8 +21,8 @@
 //   - new cards (out less than about a year): their low EDHREC inclusion is not held against them
 //   - bulk: cards that sell for pennies (and that EDHREC doesn't rate) are easy cuts, wherever they sit on the
 //     curve, so cuts don't only come off the top
-import { COLORS, colorPips, isLand, isXSpell } from './deckMath.js?v=aa1df445';
-import { ESSENTIALS, essentialCounts, essentialsOf } from './tips.js?v=aa1df445';
+import { COLORS, colorPips, isLand, isXSpell } from './deckMath.js?v=73fd917d';
+import { ESSENTIALS, essentialCounts, essentialsOf } from './tips.js?v=73fd917d';
 
 // Typical non-land curve per 99 cards (buckets 0..7+): used when the commander has no targets.
 const GENERIC_CURVE = [1, 8, 16, 15, 10, 6, 3.5, 2.5];
