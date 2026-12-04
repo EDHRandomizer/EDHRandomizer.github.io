@@ -1,5 +1,5 @@
 // Shared DOM helpers for the draft pages.
-import { parseManaCost } from './deckMath.js';
+import { parseManaCost } from './deckMath.js?v=aa1df445';
 
 // Prices are hidden everywhere for now (kept for possible special "$$$" rounds later).
 export const SHOW_PRICES = false;

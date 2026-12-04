@@ -1,10 +1,10 @@
 // Spectating: what the rest of the table is drafting, live but out of the way.
 // The player chips in the top bar show each opponent's latest pick; clicking a chip opens
 // a drawer with everything that player has drafted so far, sorted by mana value.
-import { draftApi } from './api.js';
-import { isLand, manaCurve } from './deckMath.js';
-import { icon } from './icons.js';
-import { $, attachPreview, colHead, colorPipsHtml, curveChart, el, hidePreview } from './ui.js';
+import { draftApi } from './api.js?v=aa1df445';
+import { isLand, manaCurve } from './deckMath.js?v=aa1df445';
+import { icon } from './icons.js?v=aa1df445';
+import { $, attachPreview, colHead, colorPipsHtml, curveChart, el, hidePreview } from './ui.js?v=aa1df445';
 
 const TABLE_MS = 2500;
 const DRAWER_MS = 3000;

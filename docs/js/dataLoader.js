@@ -2,7 +2,7 @@
 // CSV DATA LOADING & PARSING
 // ========================================
 
-import { CSV_FILES } from './config.js';
+import { CSV_FILES } from './config.js?v=aa1df445';
 
 // Global state
 export let commandersCache = {};

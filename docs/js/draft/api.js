@@ -1,5 +1,5 @@
-import { API_BASE } from '../apiBase.js';
-import { requestJson } from './http.js';
+import { API_BASE } from '../apiBase.js?v=aa1df445';
+import { requestJson } from './http.js?v=aa1df445';
 
 const BASE = `${API_BASE}/draft`;
 const request = (path, opts) => requestJson(`${BASE}${path}`, opts);
