@@ -1,12 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=259ca8b5';
-import { sessionApi } from './sessionApi.js?v=259ca8b5';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=259ca8b5';
-import { deckHistory, forgetDeck } from './history.js?v=259ca8b5';
-import { icon, perkIcon } from './icons.js?v=259ca8b5';
-import { account, accountSlot } from './account.js?v=259ca8b5';
-import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=259ca8b5';
+import { draftApi } from './api.js?v=d08d3bdf';
+import { sessionApi } from './sessionApi.js?v=d08d3bdf';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=d08d3bdf';
+import { deckHistory, forgetDeck } from './history.js?v=d08d3bdf';
+import { icon, perkIcon } from './icons.js?v=d08d3bdf';
+import { account, accountSlot } from './account.js?v=d08d3bdf';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=d08d3bdf';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -445,12 +445,12 @@ function mountLobby() {
                         el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'Game link', onfocus: (e) => e.target.select() }),
                         el('button', { class: 'btn', type: 'button', onclick: async () => { if (await copyText(link)) toast('Link copied'); } }, 'Copy')),
                     el('p', { class: 'muted small' }, 'Playing alone? Just press Start.')),
-                el('div', { id: 'health-note' })),
+                el('div', { id: 'health-note' }),
+                el('div', { class: 'lobby-start', id: 'lobby-start' })),
             el('section', { class: 'panel-card lobby-settings' },
                 el('div', { class: 'panel-head' }, el('h2', {}, 'Game settings'), el('span', { class: 'muted small', id: 'settings-owner' })),
                 el('div', { class: 'settings-grid', id: 'settings-grid' }),
-                el('p', { class: 'muted small settings-summary', id: 'settings-summary' }),
-                el('div', { class: 'lobby-start', id: 'lobby-start' })))));
+                el('p', { class: 'muted small settings-summary', id: 'settings-summary' })))));
     renderSettings();
     checkHealth();
     syncPrefs();

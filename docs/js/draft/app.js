@@ -1,25 +1,25 @@
 // Arena draft page controller. Before the draft, lobby.js runs the game (home -> lobby -> perks ->
 // commander); then this file runs the synced draft: [archetype prep] -> rounds -> timed deck
 // building -> finished deck. Solo is a game with one player: the same code path throughout.
-import { draftApi } from './api.js?v=259ca8b5';
+import { draftApi } from './api.js?v=d08d3bdf';
 import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, isMdfcLand, groupByType, isConspiracy, isLand, manaCurve, onCurve,
     recommendBasics, recommendedLandCount, typeCounts,
-} from './deckMath.js?v=259ca8b5';
-import { planCuts } from './cutAdvisor.js?v=259ca8b5';
-import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=259ca8b5';
-import { icon, iconSvg, specialIcon } from './icons.js?v=259ca8b5';
-import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=259ca8b5';
+} from './deckMath.js?v=d08d3bdf';
+import { planCuts } from './cutAdvisor.js?v=d08d3bdf';
+import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=d08d3bdf';
+import { icon, iconSvg, specialIcon } from './icons.js?v=d08d3bdf';
+import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=d08d3bdf';
 import {
     $, $$, SHOW_PRICES, attachPreview, colHead, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     morphChildren, preloadImages, scaledCurve, swapScreen, toast,
-} from './ui.js?v=259ca8b5';
-import { renderDeckView } from './deckView.js?v=259ca8b5';
-import { gameLink, perkChips, startLobby } from './lobby.js?v=259ca8b5';
-import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=259ca8b5';
-import { rememberDeck } from './history.js?v=259ca8b5';
-import { accountSlot, saveDeckToAccount } from './account.js?v=259ca8b5';
-import { setSound, sfx, soundOn } from './sound.js?v=259ca8b5';
+} from './ui.js?v=d08d3bdf';
+import { renderDeckView } from './deckView.js?v=d08d3bdf';
+import { gameLink, perkChips, startLobby } from './lobby.js?v=d08d3bdf';
+import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=d08d3bdf';
+import { rememberDeck } from './history.js?v=d08d3bdf';
+import { accountSlot, saveDeckToAccount } from './account.js?v=d08d3bdf';
+import { setSound, sfx, soundOn } from './sound.js?v=d08d3bdf';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
