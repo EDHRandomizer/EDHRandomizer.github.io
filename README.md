@@ -96,7 +96,7 @@ appears until the server has a Client ID. To switch it on:
    APIs & Services → OAuth consent screen: choose External, fill in the app name and support email,
    and publish it (the only scopes used are the defaults: openid, profile).
 2. APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
-   Under Authorized JavaScript origins add `https://edhrandomizer.github.io` and `http://localhost:8000`
+   Under Authorized JavaScript origins add `https://edhdraft.com` and `http://localhost:8000`
    (no redirect URIs needed). Copy the Client ID (it's public, not a secret).
 3. In Vercel, the API project → Settings → Environment Variables: add `GOOGLE_CLIENT_ID` with that
    Client ID for Production and Preview, then redeploy.
