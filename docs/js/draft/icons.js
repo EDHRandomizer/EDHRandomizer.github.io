@@ -1,4 +1,4 @@
-// Arena Draft icon set: small line icons drawn on a 24px grid, colored by currentColor.
+// Commander Draft icon set: small line icons drawn on a 24px grid, colored by currentColor.
 // Used everywhere the site used to show emoji (perks, special rounds, buttons, labels).
 
 const PATHS = {

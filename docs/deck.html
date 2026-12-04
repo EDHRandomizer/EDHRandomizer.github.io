@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Drafted deck · EDH Randomizer</title>
-    <meta property="og:title" content="EDH Arena Draft deck">
+    <title>Drafted deck · Commander Draft</title>
+    <meta property="og:title" content="Commander Draft deck">
     <meta property="og:description" content="A Commander deck drafted one pick at a time.">
     <link rel="icon" type="image/png" href="images/randomizer-icon.png">
     <link rel="preconnect" href="https://cards.scryfall.io">
@@ -16,7 +16,7 @@
 <body>
     <div id="app" class="done-layout">
         <header class="topbar">
-            <a class="brand" href="draft.html"><img src="images/randomizer-icon.png" alt="">Arena Draft</a>
+            <a class="brand" href="draft.html"><img src="images/randomizer-icon.png" alt="">Commander Draft</a>
             <div class="round-info"><span class="phase-chip ready">Shared deck</span></div>
             <a class="btn btn-gold" href="draft.html">Draft your own</a>
         </header>
@@ -32,7 +32,7 @@
         try {
             if (!code) throw new Error('No deck code in the link.');
             const deck = await draftApi.deck(code);
-            document.title = `${deck.commander.name} · Arena Draft deck`;
+            document.title = `${deck.commander.name} · Commander Draft deck`;
             renderDeckView(root, deck, { shareUrl: location.href });
         } catch (e) {
             root.replaceChildren(el('div', { class: 'center-screen' },

@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "description": "Perks for the EDH Randomizer game: commander-selection perks and Arena Draft perks.",
+  "description": "Perks for Commander Draft: commander-selection perks and draft perks.",
   "rarityWeights": {
     "common": 44,
     "uncommon": 29,

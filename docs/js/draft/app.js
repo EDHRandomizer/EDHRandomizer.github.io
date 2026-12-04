@@ -625,7 +625,7 @@ function mountDraft() {
     setBackdrop(s.you?.commander);
     swapScreen(app, el('div', { class: `draft-layout ${draftLayout() === 'deck' ? 'layout-deck' : ''}` },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('a', { class: 'brand', href: 'draft.html', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
             el('div', { class: 'round-info', id: 'round-info' }),
             el('div', { class: 'timer-text', id: 'timer-text', hidden: !(s.settings.pickSeconds || s.settings.landSeconds), role: 'timer', 'aria-live': 'off' }),
             el('button', { class: 'btn layout-toggle', id: 'layout-toggle', type: 'button', 'aria-pressed': String(draftLayout() === 'deck'),
@@ -1481,7 +1481,7 @@ function tickTimer() {
         if (tt.textContent !== text) tt.textContent = text;
         const info = s.roundInfo || {};
         const label = info.kind === 'bonus' ? 'Bonus pick' : info.kind === 'land' ? `Land ${info.landNumber}/${s.settings.landRounds}` : `Pick ${info.pickNumber}/${s.settings.spellRounds}`;
-        const title = `${s.picks?.[s.round] ? 'Picked' : text} · ${label} · Arena Draft`;
+        const title = `${s.picks?.[s.round] ? 'Picked' : text} · ${label} · Commander Draft`;
         if (document.title !== title) document.title = title;
     }
     requestAnimationFrame(tickTimer);
@@ -1494,10 +1494,10 @@ function mountPrep() {
     S.view = 'prep';
     hidePreview();
     setBackdrop(S.server?.you?.commander);
-    document.title = 'Choose an archetype · Arena Draft';
+    document.title = 'Choose an archetype · Commander Draft';
     swapScreen(app, el('div', { class: 'prep-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('a', { class: 'brand', href: 'draft.html', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Before the draft')),
             el('div', { class: 'timer-text', id: 'prep-timer-text', role: 'timer' }),
             el('div', { class: 'players-strip', id: 'players-strip' })),
@@ -1705,14 +1705,14 @@ function mountBuild() {
     S.view = 'build';
     setBackdrop(S.server?.you?.commander);
     closeDrawer();
-    document.title = 'Deck building · Arena Draft';
+    document.title = 'Deck building · Commander Draft';
     hidePreview();
     if (!S.build) initBuildState();
     S.build.why ??= new Map();       // round -> why the advisor cut it
     const s = S.server;
     swapScreen(app, el('div', { class: 'build-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('a', { class: 'brand', href: 'draft.html', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Deck building'),
                 el('span', { class: 'muted' }, ` Aim for ${s.settings.deckSize} cards`)),
             el('div', { class: 'timer-text', id: 'build-timer-text', hidden: !s.buildDeadline, role: 'timer' }),
@@ -1777,7 +1777,7 @@ function tickBuildTimer() {
             node.classList.toggle('warn', left <= 15);
             node.classList.toggle('danger', left <= 5);
         }
-        document.title = `${text} · Deck building · Arena Draft`;
+        document.title = `${text} · Deck building · Commander Draft`;
         if (left <= 0 && !$('.build-layout').classList.contains('locked')) {
             $('.build-layout').classList.add('locked');
             clearTimeout(S.saveTimer);
@@ -2076,13 +2076,13 @@ function mountDone() {
     const s = S.server;
     const deck = s.deck;
     if (!deck) { mountBuild(); return; }
-    document.title = `${s.you.commander.name} · Arena Draft`;
+    document.title = `${s.you.commander.name} · Commander Draft`;
     const shareUrl = new URL('deck.html', location.href);
     shareUrl.search = `?code=${deck.code}`;
     const canEdit = s.phase === 'building' && !deck.autoBuilt && !buildLocked();
     swapScreen(app, el('div', { class: 'done-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+            el('a', { class: 'brand', href: 'draft.html', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'Deck complete')),
             el('div', { class: 'players-strip', id: 'players-strip' }),
             accountSlot(),

@@ -114,7 +114,7 @@ function loading(text) {
 
 function brandBar(...right) {
     return el('header', { class: 'topbar flow-topbar' },
-        el('a', { class: 'brand', href: 'draft.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+        el('a', { class: 'brand', href: 'draft.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
         el('div', { class: 'topbar-spacer' }), ...right, accountSlot());
 }
 
@@ -137,7 +137,7 @@ function nameInput(id) {
 function renderHome(error = '') {
     stopPoll();
     L.view = 'home';
-    document.title = 'Arena Draft · EDH Randomizer';
+    document.title = 'Commander Draft';
     const last = localStorage.getItem(LAST_GAME_KEY);
     const codeInput = el('input', { id: 'join-code', type: 'text', maxlength: 5, placeholder: 'ABCDE', autocomplete: 'off',
         'aria-label': 'Game code', class: 'code-input', oninput: (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); } });
@@ -377,7 +377,7 @@ function renderKicked() {
 // LOBBY
 // ======================================================================
 function mountLobby() {
-    document.title = `Lobby ${L.code} · Arena Draft`;
+    document.title = `Lobby ${L.code} · Commander Draft`;
     const link = gameLink(L.code);
     swapScreen(L.app, el('div', { class: 'flow lobby' },
         brandBar(el('div', { class: 'code-badge', title: 'Game code' }, L.code)),
@@ -736,7 +736,7 @@ export function perkChips(perks) {
 }
 
 function mountPerks() {
-    document.title = 'Your perks · Arena Draft';
+    document.title = 'Your perks · Commander Draft';
     const mine = me();
     const perks = mine.perks || [];
     swapScreen(L.app, el('div', { class: 'flow perks' },
@@ -797,7 +797,7 @@ const commanderImage = (c) => c?.image_url || (c?.name ? `https://api.scryfall.c
 const commanderArt = (c) => c?.art_crop || (c?.name ? `https://api.scryfall.com/cards/named?format=image&version=art_crop&exact=${encodeURIComponent(c.name)}` : '');
 
 function mountCommander() {
-    document.title = 'Choose your commander · Arena Draft';
+    document.title = 'Choose your commander · Commander Draft';
     L.selected = null;
     swapScreen(L.app, el('div', { class: 'flow commander' },
         brandBar(el('div', { class: 'code-badge' }, L.code)),
@@ -1061,7 +1061,7 @@ async function forceAdvance() {
 // LAUNCH (everyone locked in -> build the draft -> hand off)
 // ======================================================================
 function mountLaunch() {
-    document.title = 'Starting the draft · Arena Draft';
+    document.title = 'Starting the draft · Commander Draft';
     L.draftReady = null;
     const solo = activePlayers().length <= 1;
     swapScreen(L.app, el('div', { class: 'flow launch' },

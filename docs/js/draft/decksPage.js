@@ -11,7 +11,7 @@ const when = (s) => new Date(s * 1000).toLocaleDateString(undefined, { month: 's
 
 app.replaceChildren(
     el('header', { class: 'topbar' },
-        el('a', { class: 'brand', href: 'draft.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
+        el('a', { class: 'brand', href: 'draft.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
         el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'My decks')),
         el('div', { class: 'topbar-spacer' }),
         accountSlot(),
@@ -26,7 +26,7 @@ async function load() {
     const cfg = await accountConfig();
     if (!cfg.enabled) {
         message('Accounts aren\'t switched on', 'Your finished decks are still listed on the draft home page, saved in this browser.',
-            el('a', { class: 'btn', href: 'draft.html' }, 'Back to Arena Draft'));
+            el('a', { class: 'btn', href: 'draft.html' }, 'Back to Commander Draft'));
         return;
     }
     if (!account.signedIn()) {
@@ -85,7 +85,7 @@ function deckTile(d, i) {
 }
 
 function render({ profile, decks, stats }) {
-    document.title = `${profile.name}'s decks · Arena Draft`;
+    document.title = `${profile.name}'s decks · Commander Draft`;
     if (!decks.length) {
         message('No saved decks yet', 'Finish a draft while signed in and it lands here, with your stats.',
             el('a', { class: 'btn btn-gold', href: 'draft.html' }, 'Start a draft'));
