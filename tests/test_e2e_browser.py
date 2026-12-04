@@ -10,6 +10,7 @@ spectating, deck building and finished decks.
 
 import json
 import re
+import time
 
 import pytest
 
@@ -271,7 +272,11 @@ def test_solo_player_idle_on_the_perks_screen_still_gets_drafting_when_the_timer
     code, pid = created['sessionCode'], created['playerId']
     api.call('/api/sessions/start', {'sessionCode': code, 'playerId': pid})
     page = player_page(browser, api.base, code, pid)
-    page.wait_for_selector('#perks-continue', timeout=15000)      # the player never clicks it
+    page.wait_for_selector('#perks-continue', timeout=15000)      # the player never clicks Ready
+    s = sessions_api.get_session(code)
+    s['perksDeadline'] = time.time() - 1                            # reading time ran out
+    sessions_api.save_session(s)
+    page.wait_for_selector('.cmd-main', timeout=15000)              # on to commanders, still idle
     s = sessions_api.get_session(code)
     s['commanderDeadline'] = s['commanderDeadline'] - 10_000        # time ran out
     sessions_api.save_session(s)

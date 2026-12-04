@@ -2175,6 +2175,8 @@ class DraftEngine:
                 'theme': p.get('theme'),
                 'blessing': {k: (p.get('blessing') or {}).get(k) for k in ('name', 'title', 'limit')} if p.get('blessing') else None,
                 'choosingArchetype': bool(prepping and p.get('archetypes')),
+                # what they're choosing between, so the players waiting on them have something to look at
+                'archetypeOptions': [{'name': a.get('name'), 'count': a.get('count')} for a in p.get('archetypes') or []] if prepping else None,
                 'prepStatus': (prep_states.get(p['id']) or {}).get('status') if prepping else None,
             } for i, p in enumerate(meta['players'])],
         }

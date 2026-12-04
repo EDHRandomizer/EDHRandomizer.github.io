@@ -682,6 +682,8 @@ def test_archetype_prep_holds_everyone_until_chosen(perk_setup):
     s1 = engine.get_state(d, 'p1')
     assert s1['phase'] == 'prep' and 'offers' not in s1 and s1['prepDeadline'] == clock() + PREP_SECONDS
     assert [p['choosingArchetype'] for p in s1['players']] == [True, False]
+    assert s1['players'][0]['archetypeOptions'] == [{'name': 'Tokens', 'count': 900}, {'name': 'Burn', 'count': 300}]   # p1 sees what p0 weighs
+    assert s1['players'][1]['archetypeOptions'] == []
     s0 = engine.get_state(d, 'p0')
     assert [a['slug'] for a in s0['you']['archetypes']] == ['tokens', 'burn']
     with pytest.raises(DraftError):

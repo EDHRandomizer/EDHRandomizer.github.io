@@ -10,7 +10,7 @@ Routes (JSON):
   POST /api/sessions/rejoin            {sessionCode, playerId}
   POST /api/sessions/update-name       {sessionCode, playerId, playerName}
   POST /api/sessions/roll-perks        {sessionCode, playerId}            host only
-  POST /api/sessions/mark-perks-seen   {sessionCode, playerId}
+  POST /api/sessions/mark-perks-seen   {sessionCode, playerId}            "ready": read my perks
   POST /api/sessions/update-settings   {sessionCode, playerId, perksCount, draft}   host only, in the lobby
   POST /api/sessions/generate-commanders {sessionCode, playerId, colors}   server rolls this player's choices once
   POST /api/sessions/select-commander  {sessionCode, playerId, index}   (remembered; auto-lock uses it)
@@ -244,6 +244,7 @@ def _player(session: Dict[str, Any], player_id: str) -> Dict[str, Any]:
 # ==========================================
 
 DEFAULT_COMMANDER_SECONDS = 90     # commander selection timer (0 = none)
+DEFAULT_PERKS_SECONDS = 20          # time to read your perks before everyone moves on (0 = wait for everyone to ready up)
 LAUNCH_COUNTDOWN_SECONDS = 20       # everyone locked in: time to read the table's commanders (pools build meanwhile)
 AUTO_LOCK_GRACE = 3.0               # seconds after the deadline before the server locks in for stragglers
 
@@ -257,6 +258,33 @@ def _commander_seconds(value) -> int:
         return max(0, min(600, int(value)))
     except (TypeError, ValueError):
         return DEFAULT_COMMANDER_SECONDS
+
+
+def _perks_seconds(value) -> int:
+    try:
+        return max(0, min(300, int(value)))
+    except (TypeError, ValueError):
+        return DEFAULT_PERKS_SECONDS
+
+
+def _perks_ready(player: Dict[str, Any]) -> bool:
+    return bool(player.get('hasSeenPerks')) or not player.get('perks')
+
+
+def _maybe_finish_perks(session: Dict[str, Any], force: bool = False) -> bool:
+    """Perks phase: once everyone has readied up (or the reading timer ran out, or the host moves on),
+    everyone goes to commander selection together and its timer starts."""
+    if session.get('state') != 'perks':
+        return False
+    deadline = session.get('perksDeadline')
+    if not (force or all(_perks_ready(p) for p in active_players(session)) or (deadline and time.time() >= deadline)):
+        return False
+    for p in session['players']:
+        p['hasSeenPerks'] = True
+    session['state'] = 'selecting'
+    session['perksDeadline'] = None
+    _start_commander_timer(session)
+    return True
 
 
 def _start_commander_timer(session: Dict[str, Any]) -> None:
@@ -309,11 +337,12 @@ def op_create(data: Dict[str, Any]) -> Dict[str, Any]:
     session = {
         'sessionCode': code,
         'hostId': host['id'],
-        'state': 'waiting',          # waiting -> selecting -> complete (all locked) -> drafting
+        'state': 'waiting',          # waiting -> perks (ready up) -> selecting -> complete (all locked) -> drafting
         'settings': {
             'perksCount': perks_count,
             'commanderPeriod': _period(data.get('commanderPeriod')),
             'commanderSeconds': _commander_seconds(data.get('commanderSeconds', DEFAULT_COMMANDER_SECONDS)),
+            'perksSeconds': _perks_seconds(data.get('perksSeconds', DEFAULT_PERKS_SECONDS)),
             'draft': normalized_draft_settings(data.get('draftSettings')),
         },
         'players': [host],
@@ -331,11 +360,13 @@ def op_join(data: Dict[str, Any]) -> Dict[str, Any]:
         session = _load(code)
         if len(active_players(session)) >= MAX_PLAYERS:
             raise SessionError(400, 'Session is full')
-        if session['state'] not in ('waiting', 'rolling', 'selecting'):
+        if session['state'] not in ('waiting', 'rolling', 'perks', 'selecting'):
             raise SessionError(400, 'This game has already started drafting')
         number = _free_number(session)
         name = (data.get('playerName') or '').strip()[:20] or f'Player {number}'
         player = new_player(number, name, data.get('link'))
+        if session['state'] in ('perks', 'selecting'):
+            player['hasSeenPerks'] = True        # perks were dealt before they came: nothing to read
         session['players'].append(player)
         save_session(session)
     mark_seen(code, player['id'])
@@ -399,6 +430,8 @@ def op_update_settings(data: Dict[str, Any]) -> Dict[str, Any]:
             settings['commanderPeriod'] = _period(data['commanderPeriod'])
         if 'commanderSeconds' in data:
             settings['commanderSeconds'] = _commander_seconds(data['commanderSeconds'])
+        if 'perksSeconds' in data:
+            settings['perksSeconds'] = _perks_seconds(data['perksSeconds'])
         if isinstance(data.get('draft'), dict):
             merged = dict(settings.get('draft') or {})
             merged.update(data['draft'])
@@ -429,7 +462,13 @@ def op_roll_perks(data: Dict[str, Any]) -> Dict[str, Any]:
             raise SessionError(status, message)
         for p in updated['players']:
             p['perks'] = dedupe_perks(p.get('perks') or [])
-        _start_commander_timer(updated)
+            p['hasSeenPerks'] = False
+        # Everyone reads their perks and readies up; the commander timer starts when they're done.
+        updated['state'] = 'perks'
+        secs = _perks_seconds((updated.get('settings') or {}).get('perksSeconds', DEFAULT_PERKS_SECONDS))
+        updated['perksDeadline'] = time.time() + secs if secs else None
+        updated['commanderDeadline'] = None
+        _maybe_finish_perks(updated)              # nobody has any perks to read
         save_session(updated)
     return updated
 
@@ -519,8 +558,9 @@ def op_mark_perks_seen(data: Dict[str, Any]) -> Dict[str, Any]:
         player = _player(session, data.get('playerId'))
         if not player.get('hasSeenPerks'):
             player['hasSeenPerks'] = True
+            _maybe_finish_perks(session)          # the last one to ready up starts commander selection
             save_session(session)
-    return {'success': True}
+    return {'success': True, 'sessionData': with_presence(session)}
 
 
 def op_update_commanders(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -596,6 +636,10 @@ def op_force_advance(data: Dict[str, Any]) -> Dict[str, Any]:
         session = _load(code)
         if session['hostId'] != data.get('playerId'):
             raise SessionError(403, 'Only the host can force advance')
+        if session.get('state') == 'perks':
+            _maybe_finish_perks(session, force=True)
+            save_session(session)
+            return session
         _auto_lock(session)
         save_session(session)
     return session
@@ -612,6 +656,7 @@ def op_kick(data: Dict[str, Any]) -> Dict[str, Any]:
         target = _player(session, data.get('kickPlayerId'))
         target['isKicked'] = True
         target['kickedAt'] = time.time()
+        _maybe_finish_perks(session)
         if session['state'] in ('waiting', 'rolling', 'selecting') and all_locked(session):
             _mark_ready(session)            # the kicked player was the only one not locked in
         save_session(session)
@@ -651,6 +696,13 @@ def op_claim_host(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def op_get(code: str) -> Dict[str, Any]:
     session = _load(code.upper())
+    perks_deadline = session.get('perksDeadline')
+    if session.get('state') == 'perks' and perks_deadline and time.time() >= perks_deadline:
+        # Perk reading time is up: everyone moves on to commander selection together.
+        with session_mutex(code.upper()):
+            session = _load(code.upper())
+            if _maybe_finish_perks(session):
+                save_session(session)
     deadline = session.get('commanderDeadline')
     if session.get('state') == 'selecting' and deadline and time.time() > deadline + AUTO_LOCK_GRACE:
         # Commander timer ran out: lock in for whoever hasn't chosen (the only write a read can trigger).

@@ -1,25 +1,25 @@
 // Arena draft page controller. Before the draft, lobby.js runs the game (home -> lobby -> perks ->
 // commander); then this file runs the synced draft: [archetype prep] -> rounds -> timed deck
 // building -> finished deck. Solo is a game with one player: the same code path throughout.
-import { draftApi } from './api.js?v=39903666';
+import { draftApi } from './api.js?v=715f4278';
 import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, isMdfcLand, groupByType, isConspiracy, isLand, manaCurve, onCurve,
     recommendBasics, recommendedLandCount, typeCounts,
-} from './deckMath.js?v=39903666';
-import { planCuts } from './cutAdvisor.js?v=39903666';
-import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=39903666';
-import { icon, iconSvg, specialIcon } from './icons.js?v=39903666';
-import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=39903666';
+} from './deckMath.js?v=715f4278';
+import { planCuts } from './cutAdvisor.js?v=715f4278';
+import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=715f4278';
+import { icon, iconSvg, specialIcon } from './icons.js?v=715f4278';
+import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=715f4278';
 import {
     $, $$, SHOW_PRICES, attachPreview, colHead, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     morphChildren, preloadImages, scaledCurve, swapScreen, toast,
-} from './ui.js?v=39903666';
-import { renderDeckView } from './deckView.js?v=39903666';
-import { gameLink, perkChips, startLobby } from './lobby.js?v=39903666';
-import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=39903666';
-import { rememberDeck } from './history.js?v=39903666';
-import { accountSlot, saveDeckToAccount } from './account.js?v=39903666';
-import { setSound, sfx, soundOn } from './sound.js?v=39903666';
+} from './ui.js?v=715f4278';
+import { renderDeckView } from './deckView.js?v=715f4278';
+import { gameLink, perkChips, startLobby } from './lobby.js?v=715f4278';
+import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=715f4278';
+import { rememberDeck } from './history.js?v=715f4278';
+import { accountSlot, saveDeckToAccount } from './account.js?v=715f4278';
+import { setSound, sfx, soundOn } from './sound.js?v=715f4278';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -1553,7 +1553,22 @@ function updatePrep() {
         el('h1', {}, waitingOn.length ? 'Waiting for the table' : 'Starting the draft…'),
         mine ? el('p', {}, mine) : null,
         waitingOn.length ? el('p', { class: 'muted' }, `${waitingOn.map((p) => p.name).join(', ')} ${waitingOn.length === 1 ? 'is' : 'are'} choosing an archetype (Archetype Focus perk). Everyone starts together.`) : null,
+        waitingOn.length ? el('div', { class: 'arch-watch' }, waitingOn.map(archetypeWatch)) : null,
         countdownLineup()));
+}
+
+/** While you wait: the commander another player is building and the archetypes they're choosing between. */
+function archetypeWatch(p) {
+    const options = p.archetypeOptions || [];
+    const top = Math.max(1, ...options.map((a) => a.count || 1));
+    return el('section', { class: 'arch-watch-card' },
+        el('div', { class: 'arch-watch-head' },
+            p.commander?.artCrop ? el('span', { class: 'arch-watch-art', style: { backgroundImage: `url("${p.commander.artCrop}")` } }) : null,
+            el('div', {}, el('strong', {}, p.name), el('span', { class: 'muted small' }, p.commander?.name || ''))),
+        el('ol', { class: 'arch-watch-list' }, options.map((a, i) => el('li', { style: { animationDelay: `${i * 80}ms` } },
+            el('span', { class: 'arch-name' }, a.name),
+            el('span', { class: 'arch-count muted' }, `${(a.count || 0).toLocaleString()} decks`),
+            el('span', { class: 'arch-bar', 'aria-hidden': 'true' }, el('span', { style: { width: `${Math.max(6, ((a.count || 0) / top) * 100)}%` } }))))));
 }
 
 async function choosePrep(slug) {

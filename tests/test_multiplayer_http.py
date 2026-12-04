@@ -142,7 +142,7 @@ def test_roll_perks_is_idempotent(api):
     code, ids = lobby(api, 2)
     s1 = api.call('/api/sessions/roll-perks', {'sessionCode': code, 'playerId': ids[0]})[1]
     s2 = api.call('/api/sessions/roll-perks', {'sessionCode': code, 'playerId': ids[0]})[1]
-    assert s1['state'] == 'selecting' and s1['players'] == s2['players']
+    assert s1['state'] == 'perks' and s1['players'] == s2['players']
     assert all(len(p['perks']) == 3 for p in s1['players'])
     assert all(k['perkPhase'] in ('commander_selection', 'drafting') for p in s1['players'] for k in p['perks'])
 
@@ -327,11 +327,18 @@ def colors_for(perks):
     return []
 
 
+def ready_up(api, code):
+    """Everyone reads their perks and readies up: commander selection starts."""
+    _, session = api.session(code)
+    for p in session['players']:
+        if not p['hasSeenPerks']:
+            assert api.call('/api/sessions/mark-perks-seen', {'sessionCode': code, 'playerId': p['id']})[0] == 200
+
+
 def choose_commander(api, code, pid):
+    ready_up(api, code)
     _, session = api.session(code)
     me = next(p for p in session['players'] if p['id'] == pid)
-    if me['perks'] and not me['hasSeenPerks']:
-        assert api.call('/api/sessions/mark-perks-seen', {'sessionCode': code, 'playerId': pid})[0] == 200
     status, session = api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': pid, 'colors': colors_for(me['perks'])})
     assert status == 200, session
     mine = next(p for p in session['players'] if p['id'] == pid)
@@ -367,7 +374,7 @@ def test_full_game_with_random_perks_reaches_finished_decks(api):
     assert session['settings']['draft']['deckSize'] == FAST['deckSize']      # partial update keeps the rest
     assert api.call('/api/sessions/start', {'sessionCode': code, 'playerId': ids[1]})[0] == 403
     status, session = api.call('/api/sessions/start', {'sessionCode': code, 'playerId': host})
-    assert status == 200 and session['state'] == 'selecting'
+    assert status == 200 and session['state'] == 'perks'
     for p in session['players']:
         types = [k['type'] for k in p['perks']]
         assert len(types) == len(set(types)) and all('icon' in k and 'effects' in k for k in p['perks'])
@@ -423,6 +430,7 @@ def test_commander_roll_validates_color_perks_and_lock_index(api):
     session['players'][0]['perks'] = [{'id': 'color_include_1', 'name': 'Include 1 Color', 'rarity': 'common',
                                        'perkPhase': 'commander_selection', 'effects': {'colorFilterMode': 'include', 'colorFilterCount': 1}}]
     session['players'][0]['hasSeenPerks'] = True
+    session['state'] = 'selecting'                                  # readied up
     sessions_api.save_session(session)
     status, res = api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': pid, 'colors': ['G', 'U']})
     assert status == 400 and 'exactly 1' in res['message']
@@ -542,6 +550,8 @@ def test_commander_period_and_timer_settings(api):
                                                            'commanderPeriod': 'week', 'commanderSeconds': 60})
     assert status == 200 and s['settings']['commanderPeriod'] == 'week' and s['settings']['commanderSeconds'] == 60
     _, s = api.call('/api/sessions/start', {'sessionCode': code, 'playerId': host})
+    assert s['commanderDeadline'] is None                           # not until everyone has read their perks
+    s = api.call('/api/sessions/mark-perks-seen', {'sessionCode': code, 'playerId': host})[1]['sessionData']
     assert s['commanderDeadline'] and 55 < s['commanderDeadline'] - __import__('time').time() <= 60
 
 
@@ -636,3 +646,46 @@ def test_players_can_bring_a_profile_link_and_bad_ones_are_dropped(api):
     api.call('/api/sessions/join', {'sessionCode': code, 'playerName': 'D', 'link': {'site': 'moxfield', 'user': '"><script>'}})
     links = {p['name']: p.get('link') for p in api.session(code)[1]['players']}
     assert links == {'Host': {'site': 'moxfield', 'user': 'GoblinKing'}, 'B': {'site': 'archidekt', 'user': 'deck.master'}, 'C': None, 'D': None}
+
+
+# ---------------------------------------------------------------- ready up after the perks are dealt
+
+
+def test_commander_selection_waits_until_everyone_readies_up(api):
+    code, ids = lobby(api, 3)
+    s = api.call('/api/sessions/start', {'sessionCode': code, 'playerId': ids[0]})[1]
+    assert s['state'] == 'perks' and s['commanderDeadline'] is None and s['perksDeadline'] > time.time() + 15
+    assert api.call('/api/sessions/generate-commanders', {'sessionCode': code, 'playerId': ids[0], 'colors': []})[0] == 409
+    api.call('/api/sessions/mark-perks-seen', {'sessionCode': code, 'playerId': ids[0]})
+    res = api.call('/api/sessions/mark-perks-seen', {'sessionCode': code, 'playerId': ids[1]})[1]
+    assert res['sessionData']['state'] == 'perks'                        # others see who's ready
+    assert [p['hasSeenPerks'] for p in res['sessionData']['players']] == [True, True, False]
+    res = api.call('/api/sessions/mark-perks-seen', {'sessionCode': code, 'playerId': ids[2]})[1]
+    s = res['sessionData']
+    assert s['state'] == 'selecting' and s['commanderDeadline'] > time.time() + 60 and not s.get('perksDeadline')
+
+
+def test_the_reading_timer_moves_everyone_on(api):
+    from api import sessions as sessions_api
+    code, ids = lobby(api, 2)
+    api.call('/api/sessions/update-settings', {'sessionCode': code, 'playerId': ids[0], 'perksSeconds': 45})
+    s = api.call('/api/sessions/start', {'sessionCode': code, 'playerId': ids[0]})[1]
+    assert 40 < s['perksDeadline'] - time.time() <= 45
+    stored = sessions_api.get_session(code)
+    stored['perksDeadline'] = time.time() - 1                            # nobody readied up in time
+    sessions_api.save_session(stored)
+    _, s = api.session(code)
+    assert s['state'] == 'selecting' and all(p['hasSeenPerks'] for p in s['players']) and s['commanderDeadline']
+
+
+def test_kicking_the_last_reader_or_the_host_moving_on_ends_the_perks_phase(api):
+    code, ids = lobby(api, 3)
+    api.call('/api/sessions/start', {'sessionCode': code, 'playerId': ids[0]})
+    for pid in ids[:2]:
+        api.call('/api/sessions/mark-perks-seen', {'sessionCode': code, 'playerId': pid})
+    s = api.call('/api/sessions/kick', {'sessionCode': code, 'playerId': ids[0], 'kickPlayerId': ids[2]})[1]['sessionData']
+    assert s['state'] == 'selecting'
+    code, ids = lobby(api, 2)
+    api.call('/api/sessions/start', {'sessionCode': code, 'playerId': ids[0]})
+    s = api.call('/api/sessions/force-advance', {'sessionCode': code, 'playerId': ids[0]})[1]
+    assert s['state'] == 'selecting'

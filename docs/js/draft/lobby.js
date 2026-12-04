@@ -1,12 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=39903666';
-import { sessionApi } from './sessionApi.js?v=39903666';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=39903666';
-import { deckHistory, forgetDeck } from './history.js?v=39903666';
-import { icon, perkIcon } from './icons.js?v=39903666';
-import { account, accountSlot } from './account.js?v=39903666';
-import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=39903666';
+import { draftApi } from './api.js?v=715f4278';
+import { sessionApi } from './sessionApi.js?v=715f4278';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=715f4278';
+import { deckHistory, forgetDeck } from './history.js?v=715f4278';
+import { icon, perkIcon } from './icons.js?v=715f4278';
+import { account, accountSlot } from './account.js?v=715f4278';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=715f4278';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -37,7 +37,7 @@ const BALANCE = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']];
 const BALANCE_STRENGTH = { off: 0, light: 0.5, full: 1 };      // mirrors api/commander_power.py
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
 const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;    // 40 at 60 cards
-const BASIC_DEFAULTS = { perksCount: 3, commanderPeriod: 'month', commanderSeconds: 90 };
+const BASIC_DEFAULTS = { perksCount: 3, commanderPeriod: 'month', commanderSeconds: 90, perksSeconds: 20 };
 const DEFAULT_OFF = new Set(DRAFT_DEFAULTS.disabledSpecials);       // ScangTech and JpTech are one playgroup's lists
 /** A full settings object: saved or preset settings over the defaults (so new options get their default). */
 const withDefaults = (st) => ({ ...BASIC_DEFAULTS, ...(st || {}), draft: { ...DRAFT_DEFAULTS, ...(st?.draft || {}) } });
@@ -356,7 +356,8 @@ function apply(session) {
     // Everyone locked in (the commander timer may have locked in for you while you were still
     // looking at your perks): go straight to the launch, which starts the draft.
     else if (state === 'complete' || state === 'drafting') show('launch', mountLaunch, updateLaunch);
-    else if ((mine.perks || []).length && !mine.hasSeenPerks && !mine.commanderLocked) show('perks', mountPerks, updatePerks);
+    // Perks are dealt: everyone reads theirs and readies up; commander selection starts for all at once.
+    else if (state === 'perks') show('perks', mountPerks, updatePerks);
     else show('commander', mountCommander, updateCommander);
     renderHostAway();
 }
@@ -516,7 +517,7 @@ async function startGame() {
 function currentSettings() {
     const st = L.session.settings || {};
     return { perksCount: st.perksCount ?? 3, commanderPeriod: st.commanderPeriod || 'month',
-        commanderSeconds: st.commanderSeconds ?? 90, draft: { ...DRAFT_DEFAULTS, ...(st.draft || {}) } };
+        commanderSeconds: st.commanderSeconds ?? 90, perksSeconds: st.perksSeconds ?? 20, draft: { ...DRAFT_DEFAULTS, ...(st.draft || {}) } };
 }
 
 function field(label, control, hint) {
@@ -570,7 +571,7 @@ function renderSettings() {
     const grid = $('#settings-grid');
     if (!grid) return;
     const host = isHost();
-    const { perksCount, draft, commanderPeriod, commanderSeconds } = currentSettings();
+    const { perksCount, draft, commanderPeriod, commanderSeconds, perksSeconds } = currentSettings();
     const ro = !host;
     const off = new Set(draft.disabledSpecials || []);
     $('#settings-owner').textContent = host ? 'You\'re the host' : 'Set by the host';
@@ -672,6 +673,8 @@ function renderSettings() {
         host ? presetsBar() : null,
         field('Perks per player', select('set-perks', [[0, 'No perks'], ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n} perk${n > 1 ? 's' : ''}`])], perksCount, ro)),
         field('Commanders from', select('set-period', PERIODS, commanderPeriod, ro), 'Which EDHREC popularity ranking random commanders come from'),
+        field('Perk reading time', select('set-perks-time', [[10, '10 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [60, '1 minute'], [0, 'Until everyone is ready']], perksSeconds, ro),
+            'Then everyone moves on to commanders, ready or not'),
         field('Commander timer', select('set-cmd-time', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], commanderSeconds, ro)),
         field('Deck size', select('set-deck', [[60, '60 cards'], [80, '80 cards'], [100, '100 cards']], draft.deckSize, ro)),
         field('Power level', select('set-bracket', BRACKETS, draft.bracket, ro), 'Which EDHREC decks the cards come from'),
@@ -707,7 +710,8 @@ function readSettings() {
     for (const [key, [sel, kind]] of Object.entries(ADVANCED_FIELDS)) {
         draft[key] = kind === 'check' ? $(sel).checked : kind === 'num' ? num(sel, DRAFT_DEFAULTS[key]) : $(sel).value;
     }
-    return { perksCount: num('#set-perks', 3), commanderPeriod: $('#set-period').value, commanderSeconds: num('#set-cmd-time', 90), draft };
+    return { perksCount: num('#set-perks', 3), commanderPeriod: $('#set-period').value, commanderSeconds: num('#set-cmd-time', 90),
+        perksSeconds: num('#set-perks-time', 20), draft };
 }
 
 function onSettingChange(e) {
@@ -839,16 +843,60 @@ function mountPerks() {
         el('main', { class: 'perks-main' },
             el('header', { class: 'flow-head' },
                 el('h1', {}, perks.length === 1 ? 'Your perk' : 'Your perks'),
-                el('div', { class: 'cmd-timer', id: 'cmd-timer', hidden: true, role: 'timer' }),
-                el('p', { class: 'muted' }, 'Commander perks change which commanders you\'re offered. Draft perks kick in once the picks start.')),
-            el('div', { class: 'perk-hand' }, perks.map((p, i) => perkCard(p, i))),
-            el('button', { class: 'btn btn-gold btn-big', id: 'perks-continue', type: 'button', onclick: perksSeen,
-                style: { animationDelay: `${perks.length * 140 + 200}ms` } }, 'Choose my commander →'),
+                el('div', { class: 'cmd-timer', id: 'perks-timer', hidden: true, role: 'timer' }),
+                el('p', { class: 'muted' }, 'Commander perks change which commanders you\'re offered. Draft perks kick in once the picks start. Ready up when you\'ve read them: commander selection starts once everyone is ready.')),
+            perks.length ? el('div', { class: 'perk-hand' }, perks.map((p, i) => perkCard(p, i))) : el('p', { class: 'muted center' }, 'No perks for you this game.'),
+            el('div', { class: 'ready-row', style: { animationDelay: `${perks.length * 140 + 200}ms` } },
+                el('button', { class: 'btn btn-gold btn-big', id: 'perks-continue', type: 'button', onclick: perksSeen }, 'Ready'),
+                el('div', { class: 'ready-board', id: 'ready-board', 'aria-live': 'polite' })),
             el('section', { class: 'table-perks', id: 'table-perks' }))));
+    tickPerksTimer();
+}
+
+/** The backup timer: when it runs out, everyone goes to commander selection, ready or not. */
+function tickPerksTimer() {
+    const node = $('#perks-timer');
+    if (!node || L.view !== 'perks') return;
+    const deadline = L.session?.perksDeadline;
+    node.hidden = !deadline;
+    if (deadline) {
+        const left = Math.max(0, deadline - serverNowMs() / 1000);
+        node.textContent = left > 0 ? `${Math.ceil(left)}s to read` : 'Moving on…';
+        node.classList.toggle('warn', left <= 10);
+        node.classList.toggle('danger', left <= 3);
+        if (left <= 0 && !L.perksExpiredPoll) { L.perksExpiredPoll = true; setTimeout(() => { L.perksExpiredPoll = false; poll(); }, 600); }
+    }
+    setTimeout(() => requestAnimationFrame(tickPerksTimer), 250);
 }
 
 function updatePerks() {
-    startCommanderTimer();
+    const mine = me();
+    const players = activePlayers();
+    const waiting = players.filter((p) => !(p.hasSeenPerks || !(p.perks || []).length));
+    const btn = $('#perks-continue');
+    if (btn && mine.hasSeenPerks) {
+        btn.disabled = true;
+        btn.replaceChildren(icon('check', 18), waiting.length ? ` Ready · waiting for ${waiting.length}` : ' Ready');
+    }
+    const board = $('#ready-board');
+    if (board) {
+        const sig = players.map((p) => `${p.id}:${p.name}:${p.hasSeenPerks || !(p.perks || []).length}`).join('|');
+        if (board.dataset.sig !== sig) {
+            board.dataset.sig = sig;
+            board.replaceChildren(...players.map((p) => {
+                const ready = p.hasSeenPerks || !(p.perks || []).length;
+                return el('span', { class: `ready-chip ${ready ? 'is-ready' : ''}`, title: ready ? `${p.name} is ready` : `${p.name} is reading their perks` },
+                    ready ? icon('check', 13) : el('span', { class: 'ready-dot', 'aria-hidden': 'true' }),
+                    p.id === L.playerId ? `${p.name} (you)` : p.name);
+            }));
+        }
+    }
+    if (isHost() && waiting.length && mine.hasSeenPerks && !$('#perks-skip') && board) {
+        board.after(el('button', { class: 'btn btn-quiet small', id: 'perks-skip', type: 'button',
+            onclick: async (e) => { e.target.disabled = true; try { apply(await sessionApi.forceAdvance(L.code, L.playerId)); } catch (err) { toast(err.message, 'error'); } } },
+        'Start commander selection now'));
+    }
+    if (!waiting.length) $('#perks-skip')?.remove();
     const others = activePlayers().filter((p) => p.id !== L.playerId && (p.perks || []).length);
     const host = $('#table-perks');
     if (!host) return;
@@ -861,9 +909,9 @@ async function perksSeen() {
     const btn = $('#perks-continue');
     btn.disabled = true;
     try {
-        await sessionApi.markPerksSeen(L.code, L.playerId);
+        const res = await sessionApi.markPerksSeen(L.code, L.playerId);
         me().hasSeenPerks = true;
-        apply(L.session);
+        apply(res?.sessionData || L.session);
     } catch (e) {
         toast(e.message, 'error');
         btn.disabled = false;
