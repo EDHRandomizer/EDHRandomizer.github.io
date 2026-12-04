@@ -1,7 +1,7 @@
 // "My decks & stats": the decks saved to your (optional) account, and what they say about how you draft.
-import { account, accountConfig, accountRequest, accountSlot, signOut, updateProfile } from './account.js?v=9eff7eb8';
-import { icon } from './icons.js?v=9eff7eb8';
-import { colorPipsHtml, el, manaSymbolUrl, toast } from './ui.js?v=9eff7eb8';
+import { account, accountConfig, accountRequest, accountSlot, signOut, updateProfile } from './account.js?v=5e18f87b';
+import { icon } from './icons.js?v=5e18f87b';
+import { colorPipsHtml, el, manaSymbolUrl, toast } from './ui.js?v=5e18f87b';
 
 const app = document.getElementById('app');
 const main = el('main', { class: 'decks-main' });

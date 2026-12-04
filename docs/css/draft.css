@@ -320,7 +320,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 /* ---------- done / deck view ---------- */
 .done-layout { min-height: 100vh; }
 .done-layout > .topbar { position: sticky; top: 0; z-index: 10; }
-#deck-view, .others { max-width: 1280px; margin: 0 auto; padding: 1.5rem 1.25rem; }
+#deck-view, .others { max-width: 1640px; margin: 0 auto; padding: 1.5rem 1.25rem; }
 .deck-hero { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 2rem; align-items: start; }
 .deck-cmd-img { width: 100%; border-radius: var(--card-radius); box-shadow: var(--shadow), 0 0 0 2px rgba(201,164,92,.5); }
 .eyebrow { color: var(--gold-2); font-size: .78rem; text-transform: uppercase; letter-spacing: .14em; font-weight: 700; }
@@ -331,7 +331,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .deck-stats .stat { text-align: left; }
 .deck-hero .curve { max-width: 380px; height: auto !important; margin-top: 1rem; }   /* the counts sit above the bars: let it grow so they never reach the summary stamp */
 .deck-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.3rem; }
-.deck-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 1.25rem; margin-top: 2rem; align-items: start; }
+.deck-columns { display: flex; flex-wrap: wrap; gap: 1.1rem; margin-top: 2rem; align-items: flex-start; }
+.deck-columns > .deck-col { flex: 1 1 128px; max-width: 200px; min-width: 0; }   /* every column on one row when they fit */
 .deck-col h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: .6rem; }
 .stack { display: flex; flex-direction: column; }
 .stack-card { position: relative; border-radius: var(--card-radius); transition: transform .15s; }
