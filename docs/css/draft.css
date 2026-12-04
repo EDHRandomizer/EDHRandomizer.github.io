@@ -1231,9 +1231,14 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
    rare/mythic stamp their name down with a thud through the stage, and mythic gets a glint. */
 .banner-grow {
     --rar: var(--r-common); position: absolute; z-index: 41; pointer-events: none; display: flex; align-items: center;
-    justify-content: flex-start; border-radius: 6px; background: var(--panel); overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--rar) 45%, var(--line-2)); border-left: 4px solid var(--rar);
+    justify-content: flex-start; border-radius: 6px; overflow: hidden;
 }
+/* the panel and its top edge are layers of their own, so the settle is transforms only */
+.banner-grow .bg { position: absolute; inset: 0; z-index: -1; border-radius: 6px; background: var(--panel); transform-origin: 50% 100%;
+    border: 1px solid color-mix(in srgb, var(--rar) 45%, var(--line-2)); border-top: 0; border-left: 4px solid var(--rar); }
+.banner-grow .edge { position: absolute; top: 0; left: 0; right: 0; height: 1px; z-index: -1; background: color-mix(in srgb, var(--rar) 45%, var(--line-2)); }
+.banner-grow { isolation: isolate; }
+.banner-grow .gc { position: relative; }
 .banner-grow.rarity-uncommon { --rar: var(--r-uncommon); }
 .banner-grow.rarity-rare { --rar: var(--r-rare); }
 .banner-grow.rarity-mythic { --rar: var(--r-mythic); }
@@ -1245,7 +1250,8 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     background: linear-gradient(100deg, transparent, rgba(255,240,200,.5) 45%, rgba(255,255,255,.75) 50%, rgba(255,240,200,.5) 55%, transparent);
     transform: skewX(-20deg); animation: bannerGlint .8s ease-in-out .48s both;
 }
-@keyframes bannerGlint { from { left: -40%; } to { left: 120%; } }
+/* from left -40% to 120% of the banner: 160% of the banner is 533% of the glint's own 30% width */
+@keyframes bannerGlint { from { transform: translateX(0) skewX(-20deg); } to { transform: translateX(533%) skewX(-20deg); } }
 .stage.thud { animation: stageThud .26s linear .26s; }
 .stage.thud.thud-mythic { animation-name: stageThudBig; animation-duration: .34s; }
 @keyframes stageThud { 0%, 100% { transform: none; } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(3px, -1px); } 75% { transform: translate(-1px, 1px); } }
@@ -1922,3 +1928,66 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .layout-deck .special-banner { flex-wrap: nowrap; padding: .3rem .8rem; gap: .5rem; white-space: nowrap; }
 .layout-deck .special-banner strong { font-size: 1rem; }
 .layout-deck .special-banner .special-desc { font-size: .82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ======================================================================
+   Smoothness pass 2: one-shot flashes only change transform/opacity, so they stay on the GPU at any refresh
+   rate. Each glow or tint is drawn once on an overlay that fades in and out, instead of animating a
+   box-shadow, filter or background (which repaint every frame on the page's main thread).
+   ====================================================================== */
+@keyframes glowIn { 0% { opacity: 0; } 22% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes glowHold { 0%, 30% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes glowAlt { from { opacity: 0; } to { opacity: 1; } }
+
+/* last five seconds: the timer's red glow pulses as an overlay */
+.timer.urgent { animation: none; }
+.timer.urgent::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: 0 0 14px 2px rgba(215,80,70,.75);
+    animation: glowAlt .5s ease-in-out infinite alternate; }
+
+/* a new card in the pick list, and a deck column or list taking a card: a gold tint fades out */
+.side-row { position: relative; }
+.side-row.flash { animation: none; }
+.side-row.flash::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: rgba(201,164,92,.16); animation: glowFade 1.4s ease-out both; }
+@keyframes glowFade { from { opacity: 1; } to { opacity: 0; } }
+.absorb { animation: none; position: relative; }
+.absorb::before { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 0;
+    background: rgba(201,164,92,.08); box-shadow: 0 0 0 6px rgba(201,164,92,.35); animation: absorbPulse .45s ease-out both; }
+@keyframes absorbPulse { 0% { opacity: 0; transform: scale(.98); } 30% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.01); } }
+
+/* essentials, card types and mana rows: the gold flash when a card lands or a target is reached */
+.ess-row.reached, .type-row.landing, .mana-row.landing { animation: none; }
+.ess-row.reached { animation: essSettle 2.8s ease-in-out both; }
+.ess-row.reached::before, .type-row.landing::before, .mana-row.landing::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: rgba(226,179,65,.16); box-shadow: 0 0 0 1px rgba(226,179,65,.6); animation: glowIn .7s ease-out both; }
+.ess-row.reached::before { animation-duration: 1.4s; }
+
+/* bars: the brightness flash and glow are a light overlay on the bar */
+:where(.ess-bar div) { position: relative; }
+.type-row.landing .ess-bar div, .mana-row.landing .mana-bar div { animation: none; }
+.type-row.landing .ess-bar div::before, .mana-row.landing .mana-bar div::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: rgba(255,240,200,.55); box-shadow: 0 0 10px rgba(240,199,90,.8); animation: glowIn .7s ease-out both; }
+.ess-row.reached .ess-bar div { animation: barReachMove 1.6s ease-out both; }
+@keyframes barReachMove { 0% { scale: .8 1; } 30%, 100% { scale: 1; } }
+.ess-row.reached .ess-bar div::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: var(--gold-2); box-shadow: 0 0 12px rgba(226,179,65,.9); animation: glowHold 1.6s ease-out both; }
+.curve-col.landing .curve-bar { animation: barLandMove .7s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes barLandMove { 0%, 100% { scale: 1; } 35% { scale: 1 1.18; } }
+.curve-col.landing .curve-bar::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: rgba(255,240,200,.5); box-shadow: 0 0 14px rgba(240,199,90,.75); animation: glowIn .7s ease-out both; }
+
+/* bar lengths are a scale of a full-length bar (--f, 0..1), and the curve's target marker slides: both glide
+   with a transform transition instead of animating width, height or bottom */
+.ess-bar div { width: 100% !important; transform: scaleX(var(--f, 0)); transform-origin: 0 50%; transition: transform .6s cubic-bezier(.2,.9,.3,1.2); }
+.curve-bar { position: absolute; left: 0; right: 0; bottom: 0; min-height: 0; transform: scaleY(var(--f, 0)); transform-origin: 50% 100%;
+    transition: transform .45s cubic-bezier(.2,.9,.3,1.15); }
+.curve-target { bottom: 0; transition: transform .45s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+    .ess-bar div, .curve-bar, .curve-target { transition: none; }
+    .timer.urgent::after, .side-row.flash::before, .absorb::before, .ess-row.reached::before, .type-row.landing::before,
+    .mana-row.landing::before, .type-row.landing .ess-bar div::before, .mana-row.landing .mana-bar div::before,
+    .ess-row.reached .ess-bar div::after, .curve-col.landing .curve-bar::after { animation: none; opacity: 0; }
+    .curve-col.landing .curve-bar::after { opacity: 1; }
+}

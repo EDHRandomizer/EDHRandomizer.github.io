@@ -197,8 +197,9 @@ export function curveChart(curve, { height = 56, label = true, target = null } =
         curve.map((n, i) => el('div', { class: 'curve-col', title: target ? `Mana value ${lastLabel(i)}: ${n} (typical ~${Math.round(target[i])})` : null },
             el('div', { class: 'curve-count' }, n ? String(n) : ''),
             el('div', { class: 'curve-track', style: { height: `${height}px` } },
-                target ? el('div', { class: 'curve-target', style: { bottom: `${Math.round((target[i] / max) * height)}px` } }) : null,
-                el('div', { class: 'curve-bar', style: { height: `${Math.round((n / max) * height)}px` } })),
+                // Bars scale and the marker slides (transforms, so they glide on the GPU when the counts change).
+                target ? el('div', { class: 'curve-target', style: { transform: `translateY(-${Math.round((target[i] / max) * height)}px)` } }) : null,
+                el('div', { class: 'curve-bar', style: { height: `${height}px`, '--f': String(Math.max(2, Math.round((n / max) * height)) / height) } })),
             label ? el('div', { class: 'curve-label' }, lastLabel(i)) : null)));
 }
 

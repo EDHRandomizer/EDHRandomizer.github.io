@@ -352,7 +352,7 @@ function essentialsPanel(cards, progress) {
                 el('span', { class: `ess-icon ess-icon-${row.key}`, 'aria-hidden': 'true' }),
                 el('span', { class: 'ess-label' }, row.label),
                 el('span', { class: 'ess-count' }, el('strong', {}, String(row.have)), row.status === 'toomany' ? ' · too many' : ` / ${row.target}`),
-                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${pct}%` } })),
+                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { '--f': String(pct / 100) } })),
                 reached ? el('span', { class: 'ess-stamp', 'aria-hidden': 'true' }, icon('check', 14)) : null);
         }));
 }
@@ -421,7 +421,7 @@ function manaPanel(pool) {
                 more > 0 ? el('span', { class: 'ess-count' }, el('strong', {}, fmtSources(got)), ` / ${target}`)
                     : el('span', { class: 'ess-count mana-ok' }, icon('check', 15)),
                 el('div', { class: 'ess-bar mana-bar', 'aria-hidden': 'true' },
-                    el('div', { class: 'mana-bar-lands', style: { width: `${pct}%` } })));
+                    el('div', { class: 'mana-bar-lands', style: { '--f': String(pct / 100) } })));
         }));
 }
 
@@ -894,10 +894,14 @@ function announceSpecial(sp) {
     const content = el('span', { class: 'gc' },
         el('span', { class: 'ic', html: specialIcon(sp, Math.round(big * 0.9)) }),
         el('strong', { style: { fontSize: `${big}px` } }, sp.name));
+    // The panel is its own layer (with its top edge apart, so it doesn't thin out as the panel squashes), so the
+    // settle below is all transforms: the GPU runs it without relaying out the page every frame.
+    const bg = el('span', { class: 'bg' });
+    const edge = el('span', { class: 'edge' });
     const ghost = el('div', { class: `banner-grow rarity-${sp.rarity}${mythic ? ' glint' : ''}`, 'aria-hidden': 'true',
         style: { left: `${left}px`, top: `${top - room}px`, width: `${b.width}px`, height: `${boxHeight}px`,
             paddingLeft: getComputedStyle(banner).paddingLeft } },     // the name starts where the banner's does
-    content);
+    bg, edge, content);
     stage.append(ghost);
     banner.style.opacity = '0';
     if (stamp) {
@@ -924,8 +928,12 @@ function announceSpecial(sp) {
     }
     const hold = mythic ? 1300 : stamp ? 1100 : 950;
     const settle = { duration: 450, delay: hold, easing: 'cubic-bezier(.5, 0, .2, 1)', fill: 'forwards' };
-    ghost.animate([{ top: `${top - room}px`, height: `${boxHeight}px` }, { top: `${top}px`, height: `${bottomLimit - b.top}px` }], settle);
-    content.querySelector('strong').animate([{ fontSize: `${big}px` }, { fontSize: `${titleSize}px` }], settle);
+    // Settle: the panel squashes down to the banner (its bottom stays put), the top edge rides down with it, and
+    // the name scales to the banner's size while staying centred in the shrinking panel.
+    const finalH = bottomLimit - b.top;
+    bg.animate([{ transform: 'none' }, { transform: `scaleY(${finalH / Math.max(1, boxHeight)})` }], settle);
+    edge.animate([{ transform: 'none' }, { transform: `translateY(${room}px)` }], settle);
+    content.animate([{ transform: 'none' }, { transform: `translateY(${room / 2}px) scale(${titleSize / big})` }], settle);
     const fadeAt = hold + 430;
     const out = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: fadeAt, fill: 'forwards' });
     banner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: fadeAt, fill: 'forwards' })
@@ -1565,7 +1573,7 @@ function typesPanel(pool) {
             return el('div', { class: `type-row type-${t.status}`, 'data-tip': tip, tabindex: '0', 'data-key': `type:${t.type}`, 'data-type': t.type },
                 el('span', { class: 'type-name' }, t.type),
                 el('span', { class: 'type-count' }, el('strong', {}, String(t.have)), ` / ~${Math.round(t.target)}`),
-                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { width: `${Math.min(100, t.target ? (t.have / t.target) * 100 : 0)}%` } })));
+                el('div', { class: 'ess-bar', 'aria-hidden': 'true' }, el('div', { style: { '--f': String(Math.min(100, t.target ? (t.have / t.target) * 100 : 0) / 100) } })));
         }));
 }
 
