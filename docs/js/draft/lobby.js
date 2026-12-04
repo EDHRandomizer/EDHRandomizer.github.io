@@ -1,11 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=1061b3ad';
-import { sessionApi } from './sessionApi.js?v=1061b3ad';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=1061b3ad';
-import { deckHistory, forgetDeck } from './history.js?v=1061b3ad';
-import { icon, perkIcon } from './icons.js?v=1061b3ad';
-import { account, accountSlot } from './account.js?v=1061b3ad';
+import { draftApi } from './api.js?v=39903666';
+import { sessionApi } from './sessionApi.js?v=39903666';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=39903666';
+import { deckHistory, forgetDeck } from './history.js?v=39903666';
+import { icon, perkIcon } from './icons.js?v=39903666';
+import { account, accountSlot } from './account.js?v=39903666';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=39903666';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -20,7 +21,7 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
     // Advanced (mirrors api/draft_engine.py DEFAULT_SETTINGS: every default is how the draft has always played)
     optionsPerRound: 3, solRingGameChanger: true, weightInclusion: true, weightSynergy: true, weightPrice: true,
     typeBalance: true, rampCurve: true, roundVariety: true, offColorFetchFilter: true, specialFrequency: 'normal', thinCounterspells: true,
-    disabledSpecials: [], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true,
+    disabledSpecials: ['jptech', 'scangtech'], specialExtraTime: true, commanderFit: true, popularityCurve: true, hints: true,
     newCommanderBias: 'normal', newCardBias: 'light', tutorRate: 0.2, blessings: true };
 // Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
 const SPECIAL_TYPES = [['new_cards', 'New Cards', 'common'], ['essentials', 'Essentials Round', 'common'],
@@ -36,6 +37,10 @@ const BALANCE = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']];
 const BALANCE_STRENGTH = { off: 0, light: 0.5, full: 1 };      // mirrors api/commander_power.py
 const BRACKETS = [['any', 'Any bracket'], [1, '1 · Exhibition'], [2, '2 · Core'], [3, '3 · Upgraded'], [4, '4 · Optimized'], [5, '5 · cEDH']];
 const recommendedSpells = (deckSize) => Math.round((deckSize - 1) * 0.6) + 5;    // 40 at 60 cards
+const BASIC_DEFAULTS = { perksCount: 3, commanderPeriod: 'month', commanderSeconds: 90 };
+const DEFAULT_OFF = new Set(DRAFT_DEFAULTS.disabledSpecials);       // ScangTech and JpTech are one playgroup's lists
+/** A full settings object: saved or preset settings over the defaults (so new options get their default). */
+const withDefaults = (st) => ({ ...BASIC_DEFAULTS, ...(st || {}), draft: { ...DRAFT_DEFAULTS, ...(st?.draft || {}) } });
 const PERIODS = [['week', 'This week'], ['month', 'This month'], ['2year', 'Last 2 years']];
 
 const L = {
@@ -85,6 +90,8 @@ export function gameLink(code) {
 // ---------- entry ----------
 export function startLobby(app, { code, onDraft }) {
     L.app = app;
+    // Presets and last settings from your account arrived: show them in the settings you're hosting.
+    window.addEventListener('edh-prefs', () => { if (L.view === 'lobby' && isHost() && !document.querySelector('#settings-grid :focus')) renderSettings(); });
     // Signing in or out, or changing your name, updates the name on the home and join screens.
     window.addEventListener('edh-account', () => {
         if (L.view === 'home' && !document.querySelector('.home-main input:focus')) renderHome();
@@ -234,7 +241,8 @@ async function createGame() {
     btn.disabled = true;
     btn.textContent = 'Creating…';
     try {
-        const res = await sessionApi.create(nameValue() || 'Player 1', { perksCount: 3, commanderPeriod: 'month', commanderSeconds: 90, draft: DRAFT_DEFAULTS, link: profileLink() });
+        const start = withDefaults(lastSettings());          // new games start from the settings you used last
+        const res = await sessionApi.create(nameValue() || 'Player 1', { ...start, link: profileLink() });
         L.code = res.sessionCode;
         L.playerId = res.playerId;
         rememberSeat(L.code, L.playerId);
@@ -429,6 +437,7 @@ function mountLobby() {
                 el('div', { class: 'lobby-start', id: 'lobby-start' })))));
     renderSettings();
     checkHealth();
+    syncPrefs();
 }
 
 function updateLobby() {
@@ -552,7 +561,9 @@ const ADVANCED_FIELDS = {
 function changedAdvanced(draft) {
     // Card picks follow the deck size, so they only count as changed when they differ from that.
     const base = { ...DRAFT_DEFAULTS, spellRounds: recommendedSpells(draft.deckSize) };
-    return Object.keys(ADVANCED_FIELDS).filter((k) => String(draft[k]) !== String(base[k])).length + (draft.disabledSpecials || []).length;
+    const off = new Set(draft.disabledSpecials || []);
+    const specials = SPECIAL_TYPES.filter(([k]) => off.has(k) !== DEFAULT_OFF.has(k)).length;
+    return Object.keys(ADVANCED_FIELDS).filter((k) => String(draft[k]) !== String(base[k])).length + specials;
 }
 
 function renderSettings() {
@@ -658,6 +669,7 @@ function renderSettings() {
                 'The tags on offered cards (Ramp, Fills a gap, Too many…) and the side panels that track your essentials, mana curve and card types against your commander\'s average deck. Off: just the cards and your pool, for a purist draft.')));
 
     grid.replaceChildren(
+        host ? presetsBar() : null,
         field('Perks per player', select('set-perks', [[0, 'No perks'], ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n} perk${n > 1 ? 's' : ''}`])], perksCount, ro)),
         field('Commanders from', select('set-period', PERIODS, commanderPeriod, ro), 'Which EDHREC popularity ranking random commanders come from'),
         field('Commander timer', select('set-cmd-time', [[60, '1 minute'], [90, '1.5 minutes'], [120, '2 minutes'], [180, '3 minutes'], [0, 'No timer']], commanderSeconds, ro)),
@@ -679,7 +691,7 @@ function resetAdvanced() {
         const value = key === 'spellRounds' ? recommendedSpells(deck) : DRAFT_DEFAULTS[key];
         if (kind === 'check') node.checked = !!value; else node.value = String(value);
     }
-    document.querySelectorAll('[data-special]').forEach((box) => { box.checked = true; });
+    document.querySelectorAll('[data-special]').forEach((box) => { box.checked = !DEFAULT_OFF.has(box.dataset.special); });
     L.spellsTouched = false;
     onSettingChange({ target: {} });
 }
@@ -715,9 +727,62 @@ async function flushSettings() {
         const session = await sessionApi.updateSettings(L.code, L.playerId, patch);
         L.session = session;
         updateSummary(currentSettings().draft);
+        rememberSettings(currentSettings());                 // your next game starts from these
     } catch (e) {
         toast(e.message, 'error');
     }
+}
+
+// ---------- presets: named settings you can load in any game you host ----------
+async function applySettings(settings, message) {
+    const full = withDefaults(settings);
+    try {
+        L.session = await sessionApi.updateSettings(L.code, L.playerId, full);
+        L.spellsTouched = full.draft.spellRounds !== recommendedSpells(full.draft.deckSize);
+        renderSettings();
+        if (message) toast(message, 'gold');
+        return true;
+    } catch (e) { toast(e.message, 'error'); return false; }
+}
+
+function presetsBar() {
+    const list = presets();
+    const pick = el('select', { id: 'preset-pick', 'aria-label': 'Settings preset' },
+        el('option', { value: '' }, list.length ? 'Load a preset…' : 'No presets yet'),
+        list.map((p) => el('option', { value: p.name }, p.name)));
+    pick.disabled = !list.length;
+    const del = el('button', { class: 'btn btn-quiet small', type: 'button', disabled: true, title: 'Delete this preset',
+        onclick: () => {
+            const name = pick.value;
+            if (!name || !confirm(`Delete the preset "${name}"?`)) return;
+            deletePreset(name);
+            renderSettings();
+            toast(`Deleted "${name}"`);
+        } }, icon('close', 14));
+    pick.addEventListener('change', async () => {
+        const preset = presets().find((p) => p.name === pick.value);
+        del.disabled = !preset;
+        if (preset && await applySettings(preset.settings, `Loaded "${preset.name}"`)) {
+            rememberSettings(currentSettings());
+            $('#preset-pick').value = preset.name;
+            $('#preset-pick').nextElementSibling.disabled = false;
+        }
+    });
+    return el('div', { class: 'presets-bar' },
+        pick, del,
+        el('button', { class: 'btn btn-quiet small', type: 'button', onclick: () => {
+            const name = prompt('Name this preset (saving with an existing name replaces it):', pick.value || '');
+            if (!name?.trim()) return;
+            savePreset(name, currentSettings());
+            renderSettings();
+            $('#preset-pick').value = name.trim().slice(0, 40);
+            toast(`Saved preset "${name.trim()}"`, 'gold');
+        } }, icon('check', 14), 'Save as preset'),
+        el('button', { class: 'btn btn-quiet small', type: 'button', title: 'Every setting back to the default; new games start from the defaults again',
+            onclick: async () => {
+                if (!confirm('Reset every setting to the defaults? New games will start from the defaults too.')) return;
+                if (await applySettings(null, 'Settings reset to defaults')) forgetLastSettings();
+            } }, 'Reset to defaults'));
 }
 
 function updateSummary(d) {

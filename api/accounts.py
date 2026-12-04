@@ -53,6 +53,7 @@ class AccountError(Exception):
 DEFAULT_CLIENT_ID = '85650799946-24mfqoknho5hgah6fuialc1n4vls5jct.apps.googleusercontent.com'
 
 
+PREFS_MAX = 40000                                # settings + presets, as JSON
 NAME_MAX = 20                                   # the same limit as a player's name in a game
 SITES = {'moxfield': 'Moxfield', 'archidekt': 'Archidekt'}
 NAME_SOURCES = ('google', 'displayName', 'moxfield', 'archidekt')
@@ -119,6 +120,21 @@ class Accounts:
     def _k_deck(uid, code): return f'acct:{uid}:deck:{code}'
     @staticmethod
     def _k_auth(token): return f'auth:{token}'
+
+    @staticmethod
+    def _k_prefs(uid): return f'acct:{uid}:prefs'
+
+    def prefs(self, token, new: Any = None) -> Dict[str, Any]:
+        """Your game settings: the last ones you used and your named presets (the browser decides their shape)."""
+        uid = self._uid(token)
+        if new is not None:
+            raw = json.dumps(new, separators=(',', ':'))
+            if not isinstance(new, dict) or len(raw) > PREFS_MAX:
+                raise AccountError('Those settings are too large to save')
+            self.store.set(self._k_prefs(uid), raw)
+            return {'prefs': new}
+        raw = self.store.get(self._k_prefs(uid))
+        return {'prefs': json.loads(raw) if raw else None}
 
     # --- sign-in
     def sign_in_google(self, credential: str) -> Dict[str, Any]:
@@ -244,6 +260,7 @@ class Accounts:
         for code in self.store.hgetall(self._k_decks(uid)):
             self.store.delete(self._k_deck(uid, code))
         self.store.delete(self._k_decks(uid))
+        self.store.delete(self._k_prefs(uid))
         self.store.delete(self._k_acct(uid))
         self.store.delete(self._k_auth(str(token)))
         return {'ok': True}
@@ -343,6 +360,8 @@ def route(method: str, path: str, body: Dict[str, Any]) -> Tuple[int, Dict[str, 
             return 200, acc.claim(token, codes if isinstance(codes, list) else [])
         if method == 'POST' and parts == ['profile']:
             return 200, acc.update_profile(token, {k: body[k] for k in ('displayName', 'nameFrom', *SITES) if k in body})
+        if method == 'POST' and parts == ['prefs']:
+            return 200, acc.prefs(token, body.get('prefs'))
         if method == 'POST' and parts == ['decks']:
             return 200, acc.decks(token)
         if method == 'POST' and parts == ['forget']:

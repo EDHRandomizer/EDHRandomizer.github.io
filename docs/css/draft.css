@@ -555,6 +555,8 @@ a.other-card:hover { border-color: var(--gold); }
 .home-logo { display: block; width: 96px; height: 96px; margin: 0 auto .5rem; border-radius: 22px; filter: drop-shadow(0 8px 24px rgba(0,0,0,.45)); }
 .home-hero h1 { font-size: clamp(2rem, 5vw, 3.2rem); }
 .home-hero p { max-width: 640px; margin: .6rem auto 0; font-size: 1.05rem; color: #b9bcc2; }
+.presets-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-bottom: .8rem; border-bottom: 1px solid var(--line); }
+.presets-bar select { flex: 1 1 160px; min-width: 0; }
 .home-name { display: flex; align-items: center; gap: .8rem; justify-content: center; }
 .home-name label { font-weight: 650; color: var(--muted); }
 .home-name input { max-width: 260px; }

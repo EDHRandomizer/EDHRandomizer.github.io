@@ -99,7 +99,7 @@ DEFAULT_SETTINGS = {
     'roundVariety': True,          # one offer prefers different card types
     'offColorFetchFilter': True,   # no fetch lands that only find basics outside your colors
     'specialFrequency': 'normal',  # low / normal / high
-    'disabledSpecials': [],        # special round types that never come up
+    'disabledSpecials': ['jptech', 'scangtech'],   # special round types that never come up (the playgroup tech lists start off)
     'specialExtraTime': True,      # unusual special rounds get double time
     'thinCounterspells': True,     # counterspell-heavy pools are thinned to the average blue commander's rate
     'commanderFit': True,          # commanders that can only be built as counterspells / combo... come up less

@@ -136,3 +136,16 @@ def test_profile_name_and_linked_usernames(acc):
         acc.update_profile(token, {'nameFrom': 'archidekt'})
     status, payload = accounts.route('POST', '/api/account/profile', {'token': token, 'nameFrom': 'google'})
     assert status == 200 and payload['profile']['name'] == 'Steve'
+
+
+def test_prefs_are_saved_per_account_and_deleted_with_it(acc):
+    a = acc.sign_in_google('1')['token']
+    b = acc.sign_in_google('2')['token']
+    assert acc.prefs(a)['prefs'] is None
+    acc.prefs(a, {'last': {'perksCount': 2}, 'presets': [{'name': 'Chaos', 'settings': {'perksCount': 6}}]})
+    assert acc.prefs(a)['prefs']['presets'][0]['name'] == 'Chaos' and acc.prefs(b)['prefs'] is None
+    with pytest.raises(AccountError):
+        acc.prefs(a, {'junk': 'x' * 50000})
+    assert accounts.route('POST', '/api/account/prefs', {'token': a})[1]['prefs']['last'] == {'perksCount': 2}
+    acc.delete_account(a)
+    assert acc.store.get('acct:g1:prefs') is None

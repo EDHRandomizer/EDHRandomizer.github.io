@@ -24,7 +24,7 @@ def test_defaults_match_the_old_behavior():
                 'noExtraTurns', 'specialRounds', 'thinCounterspells'):
         assert s[key] is True, key
     assert s['adaptive'] is False and s['includeGameChangers'] is False
-    assert s['specialFrequency'] == 'normal' and s['disabledSpecials'] == []
+    assert s['specialFrequency'] == 'normal' and s['disabledSpecials'] == ['jptech', 'scangtech']
     assert s['optionsPerRound'] == 3
 
 

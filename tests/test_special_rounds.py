@@ -72,7 +72,7 @@ def test_special_rounds_count_as_picks_end_with_the_final_round_and_conspiracy_h
 
 
 def test_rarity_sets_how_often_each_special_round_appears():
-    settings = normalize_settings(dict(SPECIAL, spellRounds=40, landRounds=0))
+    settings = normalize_settings(dict(SPECIAL, spellRounds=40, landRounds=0, disabledSpecials=[]))
     counts = Counter(e['special'] for seed in range(400) for e in sr.build_schedule(settings, random.Random(seed)) if e.get('special'))
     assert counts['essentials'] > counts['expensive'] > counts['conspiracy'] > counts['banned']   # common > uncommon > rare > mythic
     assert 'budget' not in counts and 'speed' not in counts                   # Speed Round is disabled
