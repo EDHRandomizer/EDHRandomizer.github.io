@@ -95,6 +95,7 @@ def main():
     args = parser.parse_args()
     if args.dev_login:
         os.environ['EDH_DEV_LOGIN'] = '1'
+        os.environ['GOOGLE_CLIENT_ID'] = ''          # the fake sign-in shows only when Google's is off
     if args.fast:
         draft_engine.DEFAULT_SETTINGS.update(pickSeconds=8, startDelaySeconds=2)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), DevHandler)

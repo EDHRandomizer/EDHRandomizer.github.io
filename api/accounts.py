@@ -47,8 +47,13 @@ class AccountError(Exception):
         self.status = status
 
 
+# edhdraft.com's Google OAuth Client ID. It is public (every page using sign-in shows it); the
+# GOOGLE_CLIENT_ID environment variable overrides it, and setting that to "" switches sign-in off.
+DEFAULT_CLIENT_ID = '85650799946-24mfqoknho5hgah6fuialc1n4vls5jct.apps.googleusercontent.com'
+
+
 def client_id() -> str:
-    return (os.environ.get('GOOGLE_CLIENT_ID') or '').strip()
+    return os.environ.get('GOOGLE_CLIENT_ID', DEFAULT_CLIENT_ID).strip()
 
 
 def dev_login_enabled() -> bool:

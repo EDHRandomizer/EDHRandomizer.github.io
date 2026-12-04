@@ -11,7 +11,7 @@ const when = (s) => new Date(s * 1000).toLocaleDateString(undefined, { month: 's
 
 app.replaceChildren(
     el('header', { class: 'topbar' },
-        el('a', { class: 'brand', href: './' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
+        el('a', { class: 'brand', href: './' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'EDH Draft'),
         el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'My decks')),
         el('div', { class: 'topbar-spacer' }),
         accountSlot(),

@@ -53,7 +53,7 @@ def test_claims_are_checked():
 
 
 def test_sign_in_is_off_without_a_client_id(acc, monkeypatch):
-    monkeypatch.delenv('GOOGLE_CLIENT_ID')
+    monkeypatch.setenv('GOOGLE_CLIENT_ID', '')
     with pytest.raises(AccountError) as e:
         acc.sign_in_google('123')
     assert e.value.status == 404

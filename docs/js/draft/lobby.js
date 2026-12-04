@@ -114,7 +114,7 @@ function loading(text) {
 
 function brandBar(...right) {
     return el('header', { class: 'topbar flow-topbar' },
-        el('a', { class: 'brand', href: './' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
+        el('a', { class: 'brand', href: './' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'EDH Draft'),
         el('div', { class: 'topbar-spacer' }), ...right, accountSlot());
 }
 
@@ -146,10 +146,11 @@ function renderHome(error = '') {
     codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(codeInput.value); });
 
     swapScreen(L.app, el('div', { class: 'flow home' },
-        brandBar(el('a', { class: 'btn btn-quiet', href: 'randomizer.html', title: 'Roll random commanders from EDHREC' }, icon('dice', 16), 'Commander Randomizer')),
+        brandBar(),
         el('main', { class: 'home-main' },
             el('section', { class: 'home-hero' },
-                el('h1', {}, 'Draft a Commander deck, one pick at a time'),
+                el('img', { class: 'home-logo', src: 'images/randomizer-icon.png', alt: '', width: 96, height: 96 }),
+                el('h1', {}, 'Commander Draft'),
                 el('p', { class: 'muted' }, 'Roll perks, get a random commander, then build your deck from three-card offers. Play alone or send the link to friends: everyone drafts at the same time.')),
             error ? el('div', { class: 'notice error', role: 'alert' }, error) : null,
             el('div', { class: 'home-name' }, el('label', { for: 'home-name' }, 'Your name'), nameInput('home-name')),

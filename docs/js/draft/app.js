@@ -625,7 +625,7 @@ function mountDraft() {
     setBackdrop(s.you?.commander);
     swapScreen(app, el('div', { class: `draft-layout ${draftLayout() === 'deck' ? 'layout-deck' : ''}` },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: './', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
+            el('a', { class: 'brand', href: './', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'EDH Draft'),
             el('div', { class: 'round-info', id: 'round-info' }),
             el('div', { class: 'timer-text', id: 'timer-text', hidden: !(s.settings.pickSeconds || s.settings.landSeconds), role: 'timer', 'aria-live': 'off' }),
             el('button', { class: 'btn layout-toggle', id: 'layout-toggle', type: 'button', 'aria-pressed': String(draftLayout() === 'deck'),
@@ -1497,7 +1497,7 @@ function mountPrep() {
     document.title = 'Choose an archetype · Commander Draft';
     swapScreen(app, el('div', { class: 'prep-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: './', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
+            el('a', { class: 'brand', href: './', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'EDH Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Before the draft')),
             el('div', { class: 'timer-text', id: 'prep-timer-text', role: 'timer' }),
             el('div', { class: 'players-strip', id: 'players-strip' })),
@@ -1712,7 +1712,7 @@ function mountBuild() {
     const s = S.server;
     swapScreen(app, el('div', { class: 'build-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: './', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
+            el('a', { class: 'brand', href: './', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'EDH Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip build' }, 'Deck building'),
                 el('span', { class: 'muted' }, ` Aim for ${s.settings.deckSize} cards`)),
             el('div', { class: 'timer-text', id: 'build-timer-text', hidden: !s.buildDeadline, role: 'timer' }),
@@ -2082,7 +2082,7 @@ function mountDone() {
     const canEdit = s.phase === 'building' && !deck.autoBuilt && !buildLocked();
     swapScreen(app, el('div', { class: 'done-layout' },
         el('header', { class: 'topbar' },
-            el('a', { class: 'brand', href: './', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Commander Draft'),
+            el('a', { class: 'brand', href: './', title: 'Commander Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'EDH Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'Deck complete')),
             el('div', { class: 'players-strip', id: 'players-strip' }),
             accountSlot(),
