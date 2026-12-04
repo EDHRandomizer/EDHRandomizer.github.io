@@ -1892,6 +1892,9 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .col-head > .count { left: 66.67%; font-size: 1rem; font-weight: 700; color: var(--text); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 .col-head .mana { width: 22px; height: 22px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
 .col-head .col-plus { font-size: .95rem; font-weight: 800; color: var(--text); }
+/* the cut screen's groups are full-width rows: their heading is a plain left-aligned line, not the column layout above */
+.pool-group h3.col-head { display: flex; align-items: center; gap: .6rem; }
+.pool-group .col-head > * { position: static; transform: none; }
 .layout-deck .deck-board .col-head .mana, .drawer-cols .col-head .mana { width: 18px; height: 18px; }
 .layout-deck .deck-board .col-head > .count, .drawer-cols .col-head > .count { font-size: .85rem; }
 
@@ -1921,7 +1924,11 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     }
     .layout-deck .sidebar .curve-panel { display: none; }
     .layout-deck .stage { min-height: 0; }
-    .layout-deck[style*="--stage-h"] .offers .offer { width: clamp(90px, min(16vw, calc((var(--stage-h) - 165px) * .716)), 250px); }
+    /* the offered cards grow with the pane above the bar: as tall as it allows, as wide as the row of --n cards fits */
+    .layout-deck .offers { --n: 3; }
+    .layout-deck .offers.four-up { --n: 4; }
+    .layout-deck .offers.five-up { --n: 5; }
+    .layout-deck[style*="--stage-h"] .offers .offer { width: clamp(90px, min(calc((100vw - 300px) / var(--n) - 34px), calc((var(--stage-h) - 165px) * .716)), 440px); }
     .layout-deck .deck-split { display: block; grid-area: split; position: relative; cursor: row-resize; touch-action: none; border-top: 1px solid var(--line); }
     .layout-deck .deck-split::after { content: ''; position: absolute; left: 50%; top: 2px; width: 46px; height: 4px; margin-left: -23px; border-radius: 2px;
         background: var(--line-2); transition: background .15s, width .15s, margin .15s; }
@@ -2001,7 +2008,7 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     .curve-col.landing .curve-bar::after { opacity: 1; }
 }
 
-/* deck view: a column is at most as wide as with five columns (--cols is max(5, columns), set by the script),
+/* deck view: a column is at most as wide as with seven columns (--cols is max(7, columns), set by the script),
    so a deck with only a few mana values keeps normal-size cards, centred with space at the sides */
 .layout-deck .deck-board {
     grid-template-columns: repeat(auto-fit, minmax(clamp(120px, 9vw, 190px), calc((100% - (var(--cols, 5) - 1) * .7rem) / var(--cols, 5))));
