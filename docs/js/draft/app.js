@@ -1036,11 +1036,10 @@ function renderOffers(offers, round, mulliganed = false) {
     holdDealForImages(host);
     $('#stage-banner').innerHTML = special
         ? `<span class="special-banner rarity-${special.rarity}">${specialIcon(special, 22)}<strong>${escapeHtml(special.name)}</strong><span class="special-desc">${escapeHtml(special.description)}</span></span>`
-        : (isLandRound ? '<span>Land pick</span>' : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>` : ''));
+        : isLandRound ? `<span class="special-banner rarity-land">${iconSvg('mountain', 22)}<strong>Land round</strong><span class="special-desc">Pick nonbasic lands for your mana base</span></span>`
+        : (s.themeRound && s.you.theme ? `<span class="theme-banner">${iconSvg('compass', 15)} ${escapeHtml(s.you.theme.name)}</span>`
+            : `<span class="special-banner rarity-normal">${iconSvg('cards', 22)}<strong>Normal draft round</strong></span>`);
     if (special && !mulliganed) announceSpecial(special);
-    if (s.roundInfo?.kind === 'land' && s.roundInfo.landNumber === 1) {
-        toast('Land rounds! Pick nonbasic lands for your mana base.', 'gold', 4000);
-    }
 }
 
 /** Copies of a card the player has drafted so far. */

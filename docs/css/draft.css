@@ -1875,3 +1875,11 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .col-head .col-plus { font-size: .95rem; font-weight: 800; color: var(--text); }
 .layout-deck .deck-board .col-head .mana, .drawer-cols .col-head .mana { width: 18px; height: 18px; }
 .layout-deck .deck-board .col-head > .count, .drawer-cols .col-head > .count { font-size: .85rem; }
+
+/* normal and land rounds get a banner too, quieter than any special round: a plain fade (land: a small drop-in) */
+.special-banner.rarity-normal { --rar: #7d8590; animation: bannerFade .3s ease-out both; }
+.special-banner.rarity-normal strong { color: var(--muted); font-weight: 600; }
+.special-banner.rarity-land { --rar: #a8865a; animation: bannerDrop .4s ease-out both; }
+@keyframes bannerFade { from { opacity: 0; } }
+@keyframes bannerDrop { from { opacity: 0; transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .special-banner.rarity-normal, .special-banner.rarity-land { animation: none; } }
