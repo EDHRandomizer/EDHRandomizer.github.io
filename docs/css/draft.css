@@ -1891,3 +1891,25 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 
 /* freshly dealt cards ignore a mouse that hasn't moved since the last pick (holdHover in app.js) */
 .offers.hover-hold .offer { pointer-events: none; }
+
+/* deck view: no mana curve in the sidebar (the board below is the curve), perks under the sidebar,
+   and a bar between the cards and the deck you can drag (--stage-h, set by initDeckSplit in app.js) */
+.deck-split { display: none; }
+@media (min-width: 981px) {
+    .draft-layout.layout-deck {
+        grid-template-rows: auto 6px var(--stage-h, auto) 9px minmax(0, 1fr) auto;
+        grid-template-areas: "top top" "timer timer" "side stage" "side split" "side board" "perks board";
+    }
+    .layout-deck .sidebar .curve-panel { display: none; }
+    .layout-deck .stage { min-height: 0; }
+    .layout-deck[style*="--stage-h"] .offers .offer { width: clamp(90px, min(16vw, calc((var(--stage-h) - 120px) * .716)), 250px); }
+    .layout-deck .deck-split { display: block; grid-area: split; position: relative; cursor: row-resize; touch-action: none; border-top: 1px solid var(--line); }
+    .layout-deck .deck-split::after { content: ''; position: absolute; left: 50%; top: 2px; width: 46px; height: 4px; margin-left: -23px; border-radius: 2px;
+        background: var(--line-2); transition: background .15s, width .15s, margin .15s; }
+    .layout-deck .deck-split:hover::after, .layout-deck .deck-split:focus-visible::after, .layout-deck .deck-split.dragging::after { background: var(--gold); width: 80px; margin-left: -40px; }
+    .layout-deck .deck-split:focus-visible { outline: none; }
+    .layout-deck .deck-board { border-top: 0; }
+    .layout-deck > .perk-bar { grid-area: perks; margin: 0; padding: .6rem .75rem; border: 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line);
+        border-radius: 0; background: var(--panel); flex-direction: column; align-items: stretch; gap: .45rem; }
+    .layout-deck > .perk-bar .perk-panel-items { justify-content: flex-start; }
+}

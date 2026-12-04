@@ -521,7 +521,59 @@ function setDraftLayout(layout) {
     $('#layout-toggle').textContent = layout === 'deck' ? 'Card view' : 'Deck view';
     $('#layout-toggle').setAttribute('aria-pressed', String(layout === 'deck'));
     renderSidebar();
+    placePerkBar();
+    applyDeckSplit();
     if (S.renderedRound >= 0 && S.server.offers) { const r = S.renderedRound; renderOffers(S.server.offers, r); const pick = S.server.picks?.[r]; if (pick) markPicked(pick.index, pick.auto); }
+}
+
+/** Deck view (wide screens): the perks sit under the sidebar, out of the way of the cards. Card view: under the cards. */
+function placePerkBar() {
+    const bar = $('#perk-bar');
+    const root = $('.draft-layout');
+    if (!bar || !root) return;
+    const side = draftLayout() === 'deck' && matchMedia('(min-width: 981px)').matches;
+    const home = side ? root : $('.stage');
+    if (bar.parentElement !== home) home.append(bar);
+}
+
+// Deck view: drag the bar between the cards and your deck to give either more room.
+const SPLIT_KEY = 'edh_deck_split';
+function applyDeckSplit() {
+    const root = $('.draft-layout');
+    if (!root) return;
+    const h = Number(localStorage.getItem(SPLIT_KEY));
+    if (draftLayout() === 'deck' && h > 0) root.style.setProperty('--stage-h', `${Math.round(Math.min(h, innerHeight - 220))}px`);
+    else root.style.removeProperty('--stage-h');
+}
+function initDeckSplit() {
+    const bar = $('#deck-split');
+    if (!bar) return;
+    applyDeckSplit();
+    const set = (h) => {
+        const v = Math.round(Math.max(200, Math.min(h, innerHeight - 220)));
+        localStorage.setItem(SPLIT_KEY, String(v));
+        applyDeckSplit();
+    };
+    bar.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const stage = $('.stage');
+        const startY = e.clientY;
+        const startH = stage.getBoundingClientRect().height;
+        bar.setPointerCapture(e.pointerId);
+        bar.classList.add('dragging');
+        const move = (ev) => set(startH + ev.clientY - startY);
+        const up = () => { bar.classList.remove('dragging'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); };
+        bar.addEventListener('pointermove', move);
+        bar.addEventListener('pointerup', up);
+        bar.addEventListener('pointercancel', up);
+    });
+    bar.addEventListener('dblclick', () => { localStorage.removeItem(SPLIT_KEY); applyDeckSplit(); });
+    bar.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        set($('.stage').getBoundingClientRect().height + (e.key === 'ArrowDown' ? 30 : -30));
+    });
+    addEventListener('resize', () => { applyDeckSplit(); placePerkBar(); });
 }
 
 /** The deck-view board: picks so far as stacks by mana value, lands last. */
@@ -582,9 +634,13 @@ function mountDraft() {
             el('section', { class: 'offer-focus', id: 'offer-focus', hidden: true, 'aria-live': 'polite' }),
             el('div', { class: 'stage-foot', id: 'stage-foot' }),
             el('section', { class: 'perk-bar perk-panel', id: 'perk-bar', hidden: true, 'aria-label': 'Your perks' })),
+        el('div', { class: 'deck-split', id: 'deck-split', role: 'separator', 'aria-orientation': 'horizontal', tabindex: '0',
+            title: 'Drag to resize the cards and your deck (double-click to reset)', 'aria-label': 'Resize the cards and your deck' }),
         el('section', { class: 'deck-board deck-columns', id: 'deck-board', 'aria-label': 'Your deck so far' }),
         el('aside', { class: 'sidebar', id: 'sidebar' })));
     renderSidebar();
+    placePerkBar();
+    initDeckSplit();
     requestAnimationFrame(tickTimer);
 }
 
@@ -1112,9 +1168,8 @@ function markPicked(index, auto, indexes = null) {
 /** Where a picked card lands: its mana value's curve bar (or deck column in deck view); lands go to the list. */
 function landingSpot(card) {
     if (draftLayout() === 'deck' && !isPhone()) {
-        const key = isLand(card) ? 'Lands' : `${Math.min(7, Math.floor(card.cmc || 0)) === 7 ? '7+' : Math.floor(card.cmc || 0)} mana`;
-        const find = () => [...document.querySelectorAll('#deck-board .deck-col')].find((col) => col.querySelector('h3')?.firstChild?.textContent === key)
-            || $('#deck-board');
+        const key = isLand(card) ? 'Lands' : `${Math.min(7, Math.floor(card.cmc || 0)) === 7 ? '7+' : Math.floor(card.cmc || 0)}`;
+        const find = () => $(`#deck-board .deck-col[data-key="${key}"]`) || $('#deck-board');
         return find;
     }
     if (card && onCurve(card)) return curveSpot(card);
