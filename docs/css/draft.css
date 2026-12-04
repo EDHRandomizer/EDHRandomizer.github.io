@@ -580,7 +580,8 @@ a.other-card:hover { border-color: var(--gold); }
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.25rem; align-items: start;
 }
 .player-list { list-style: none; display: flex; flex-direction: column; gap: .5rem; }
-.player-row { display: flex; align-items: center; gap: .7rem; padding: .55rem .7rem; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); animation: fadeUp .35s ease both; }
+.player-row { display: flex; align-items: center; gap: .7rem; padding: .55rem .7rem; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
+.player-row.enter { animation: fadeUp .35s ease both; }
 .player-row.you { border-color: rgba(201,164,92,.45); }
 .player-avatar {
     width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; flex-shrink: 0;

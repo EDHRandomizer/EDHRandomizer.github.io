@@ -403,9 +403,17 @@ function updateLobby() {
     const s = L.session;
     const players = activePlayers();
     $('#player-count').textContent = `${players.length} / ${MAX_PLAYERS}`;
-    $('#player-list').replaceChildren(...players.map((p) => {
+    // Polling calls this every second: only rebuild the list when it changed, and only animate new players.
+    const list = $('#player-list');
+    const sig = JSON.stringify([s.hostId, isHost(), players.map((p) => [p.id, p.name, p.number, p.online])]);
+    const editing = document.activeElement?.classList.contains('name-edit');
+    if (list.dataset.sig !== sig && !editing) {
+        const seen = new Set((list.dataset.ids || '').split(',').filter(Boolean));
+        list.dataset.sig = sig;
+        list.dataset.ids = players.map((p) => p.id).join(',');
+        list.replaceChildren(...players.map((p) => {
         const mine = p.id === L.playerId;
-        return el('li', { class: `player-row ${mine ? 'you' : ''}` },
+        return el('li', { class: `player-row ${mine ? 'you' : ''} ${seen.has(String(p.id)) ? '' : 'enter'}` },
             el('span', { class: 'player-avatar', style: { '--hue': String((p.number || 1) * 47 % 360) } }, (p.name || '?').slice(0, 1).toUpperCase()),
             mine ? el('input', { class: 'name-edit', type: 'text', maxlength: 20, value: p.name, 'aria-label': 'Your name',
                 onchange: (e) => renameMe(e.target.value) }) : el('span', { class: 'player-name' }, p.name),
@@ -414,7 +422,8 @@ function updateLobby() {
             mine ? el('span', { class: 'tag' }, 'You') : null,
             isHost() && !mine ? el('button', { class: 'icon-btn', type: 'button', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}`,
                 onclick: () => kick(p) }, icon('close', 14)) : null);
-    }));
+        }));
+    }
     // Keep the name box intact while it's being edited.
     const focused = document.activeElement;
     if (focused?.classList.contains('name-edit')) return;
