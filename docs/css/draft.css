@@ -335,7 +335,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold); box-shadow
 .deck-col h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: .6rem; }
 .stack { display: flex; flex-direction: column; }
 .stack-card { position: relative; border-radius: var(--card-radius); transition: transform .15s; }
-.stack-card + .stack-card { margin-top: calc(-139.3% + 32px); }
+.stack-card + .stack-card { margin-top: calc(-139.3% + max(32px, 13.5%)); }
 .stack-card img { width: 100%; aspect-ratio: 488/680; border-radius: var(--card-radius); display: block; box-shadow: 0 -2px 8px rgba(0,0,0,.45); background: var(--panel-2); }
 .stack-card:hover { transform: translateX(6px); z-index: 2; }
 .stack-card .qty { position: absolute; right: 8px; top: 6px; background: rgba(0,0,0,.8); color: var(--gold-2); font-weight: 800; padding: .05rem .45rem; border-radius: 6px; font-size: .85rem; }
@@ -480,7 +480,7 @@ a.other-card:hover { border-color: var(--gold); }
     align-items: start; overflow-y: auto; padding: .6rem 1.25rem 1rem; margin: 0; border-top: 1px solid var(--line);
 }
 .layout-deck .deck-board .deck-col h3 { font-size: .72rem; }
-.layout-deck .deck-board .stack-card + .stack-card { margin-top: calc(-139.3% + 24px); }
+.layout-deck .deck-board .stack-card + .stack-card { margin-top: calc(-139.3% + max(24px, 13.5%)); }
 .board-empty { grid-column: 1 / -1; text-align: center; padding: 2rem; }
 .layout-deck .sidebar {
     grid-area: side; flex-direction: row; align-items: stretch; overflow-x: auto; overflow-y: hidden;
@@ -810,7 +810,7 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
 .drawer-body > .curve { margin-top: .4rem; flex-shrink: 0; }
 .drawer-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: .7rem; align-items: start; }
 .drawer-cols .deck-col h3 { font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: .45rem; }
-.drawer-cols .stack-card + .stack-card { margin-top: calc(-139.3% + 22px); }
+.drawer-cols .stack-card + .stack-card { margin-top: calc(-139.3% + max(22px, 13.5%)); }
 .stack-card.newest img { box-shadow: 0 0 0 2px var(--gold), 0 -2px 8px rgba(0,0,0,.45); }
 
 @media (max-width: 980px) {
@@ -1072,7 +1072,7 @@ button.player-chip:hover { border-color: var(--gold); background: var(--panel-2)
     grid-template-columns: repeat(auto-fit, minmax(clamp(120px, 9vw, 190px), 1fr));
     padding: .8rem 1.25rem 1.5rem; border-top: 1px solid var(--line);
 }
-.layout-deck .deck-board .stack-card + .stack-card { margin-top: calc(-139.3% + 26px); }
+.layout-deck .deck-board .stack-card + .stack-card { margin-top: calc(-139.3% + max(26px, 13.5%)); }
 @media (max-width: 980px) {
     .draft-layout.layout-deck { grid-template-columns: 1fr; grid-template-rows: auto 6px auto auto auto; grid-template-areas: "top" "timer" "stage" "board" "side"; }
     .layout-deck .sidebar { border-left: 0; border-top: 1px solid var(--line); }

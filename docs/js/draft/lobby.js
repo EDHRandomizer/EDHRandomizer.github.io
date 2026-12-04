@@ -1,12 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=d08d3bdf';
-import { sessionApi } from './sessionApi.js?v=d08d3bdf';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=d08d3bdf';
-import { deckHistory, forgetDeck } from './history.js?v=d08d3bdf';
-import { icon, perkIcon } from './icons.js?v=d08d3bdf';
-import { account, accountSlot } from './account.js?v=d08d3bdf';
-import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=d08d3bdf';
+import { draftApi } from './api.js?v=9eff7eb8';
+import { sessionApi } from './sessionApi.js?v=9eff7eb8';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=9eff7eb8';
+import { deckHistory, forgetDeck } from './history.js?v=9eff7eb8';
+import { icon, perkIcon } from './icons.js?v=9eff7eb8';
+import { account, accountSlot } from './account.js?v=9eff7eb8';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=9eff7eb8';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -635,7 +635,7 @@ function renderSettings() {
             advToggle('set-w-price', 'Make pricey cards rarer', draft.weightPrice !== false, ro,
                 'Cards up to $6 are unaffected. Above that, weight is $6 divided by the price: $10 is 0.6x, $15 is 0.4x, $30 is 0.2x, $60 is 0.1x. This keeps the pool closer to what a typical deck can afford. Most special rounds ($$$, Blind Pick, New Cards…) draw their cards evenly and ignore these weights.'),
             advToggle('set-w-types', 'Balance card types', draft.typeBalance !== false, ro,
-                'Your commander\'s EDHREC average deck has a typical type mix (for example 30% creatures, 15% instants). As offers go out, the draft tracks which types you\'ve been shown and boosts under-shown types and damps over-shown ones, from 0.5x up to 2x, so the stream of offers matches that mix.'),
+                'Your commander\'s EDHREC average deck has a typical type mix (for example 30% creatures, 15% instants). As offers go out, the draft tracks which types you\'ve been shown and gently nudges under-shown types up and over-shown ones down, from 0.8x to 1.25x, so the offers roughly follow that mix. It never makes up for card types you passed on.'),
             advToggle('set-w-ramp', 'Boost ramp that curves into your commander', draft.rampCurve !== false, ro,
                 'If your commander costs 3 to 5 mana, ramp at the mana value that lets you cast it a turn early is 1.35x as likely: 2-mana ramp for 4-drops, 1- or 3-mana ramp for 3- and 5-drops.'),
             advToggle('set-w-variety', 'Mix card types within an offer', draft.roundVariety !== false, ro,

@@ -1,6 +1,6 @@
 // Your game settings: the last ones you used as host (new games start from them) and named presets.
 // Kept in this browser; signed in, they are also kept in your account so they follow you to any device.
-import { account, accountRequest } from './account.js?v=d08d3bdf';
+import { account, accountRequest } from './account.js?v=9eff7eb8';
 
 const KEY = 'edh_settings_prefs';
 const MAX_PRESETS = 30;

@@ -62,7 +62,7 @@ def test_type_balance_off_ignores_the_type_mix():
         for _ in range(300):
             n += sum(c['type'] == 'Creature' for c in generate_offer(pool, set(), {}, weights, None, 1, rng, rules=rules))
         return n
-    assert creatures({}) > creatures({'typeBalance': False}) + 30
+    assert creatures({}) > creatures({"typeBalance": False}) + 15
 
 
 def _specials(settings, seeds=40):

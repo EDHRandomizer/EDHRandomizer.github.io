@@ -1117,7 +1117,8 @@ def generate_offer(pool: List[Dict[str, Any]], used: set, offered_types: Dict[st
             return 1.0
         want = type_weights.get(c['type'], 0.03)
         have = (offered_types.get(c['type'], 0) + 1) / (total_offered + 3)
-        return max(0.5, min(2.0, math.sqrt(want / max(have, 0.01))))
+        # A light nudge (0.8x-1.25x): drafting well is the player's job, so a missing card type is never handed back.
+        return max(0.8, min(1.25, (want / max(have, 0.01)) ** 0.25))
 
     scores = (recs or {}).get('scores') or {}
     coverage = sum(1 for c in candidates if c['name'] in scores) / len(candidates) if scores else 0.0
