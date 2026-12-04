@@ -446,3 +446,9 @@ def test_top_mana_value_round_says_five_or_more():
     assert d['name'] == '5+ Drop Round' and d['description'] == 'Every card costs 5 or more mana.'
     d = special_rounds.describe({'kind': 'spell', 'special': 'mana_value', 'params': {'mv': 3}})
     assert d['name'] == '3-Drop Round' and d['description'] == 'Every card costs exactly 3 mana.'
+
+
+def test_small_one_turn_pumps_are_not_win_conditions():
+    from api.draft_engine import cut_tags
+    assert 'wincon' not in cut_tags('Creatures you control get +2/+0 until end of turn.', 'Instant')
+    assert 'wincon' in cut_tags('Creatures you control get +3/+3 and gain trample until end of turn.', 'Sorcery')

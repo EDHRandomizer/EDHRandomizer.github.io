@@ -51,7 +51,7 @@ SCRYFALL_QUERIES = {
 # - no one-shot small drains (Shimmercreep), no flat +1/+1 anthems (Glorious Anthem)
 # - every alternate win counts, long shots included (Chance Encounter); huge standalone threats count
 # - combo pieces only as the half that kills (Sanguine Bond, Walking Ballista), not enablers (Kiki-Jiki)
-WINCON_BASE = 'f:commander -is:funny -t:land -o:"extra turn"'
+WINCON_BASE = 'f:commander -is:funny -t:land -o:"extra turn" -o:"{TK}"'
 WINCON_QUERIES = {
     'alt_win': '(o:"you win the game" or o:"loses the game")',
     'mass_pump': 'otag:overrun',

@@ -267,10 +267,10 @@ _COST_REDUCED = re.compile(r'this spell costs [^.]*less to cast|\baffinity for\b
 # Oracle-text tags the deck builder's cut advisor reads (docs/js/draft/cutAdvisor.js): cards that are only good
 # when you're already winning, or only in some games.
 _CUT_TAGS = {
-    # Win conditions: cards that end games (alternate wins, team pumps like Craterhoof, extra combats, big drains).
+    # Win conditions: cards that end games (alternate wins, team pumps of +3 or more like Craterhoof - not +2/+0 tricks, extra combats, big drains).
     # The advisor never suggests cutting these: the draft wants decks that can close a game.
     'wincon': re.compile(r'you win the game|(?:target player|target opponent|each opponent|that player) loses the game'
-                         r'|creatures you control (?:get \+(?:X|[2-9]\d*)/\+(?:X|\d+)|(?:gain|have) double strike)'
+                         r'|creatures you control (?:get \+(?:X|[3-9]|\d\d)/\+(?:X|\d+)|(?:gain|have) double strike)'
                          r'|additional combat phase|extra combat'
                          r'|each opponent loses (?:X|half|life equal|that much|\d\d)'
                          r'|deals? \d\d damage(?! to (?:each|all|target|up to) (?:other )?(?:creatures?|non))|deals? X damage to each opponent|damage to each opponent equal to', re.I),
