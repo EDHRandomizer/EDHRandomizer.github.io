@@ -954,10 +954,12 @@ function attachTilt(node) {
         if (!last || !rect) return;
         const px = Math.min(1, Math.max(0, (last.x - rect.left) / rect.width));
         const py = Math.min(1, Math.max(0, (last.y - rect.top) / rect.height));
-        node.style.setProperty('--ry', `${(px - 0.5) * 14}deg`);
-        node.style.setProperty('--rx', `${(0.5 - py) * 12}deg`);
-        node.style.setProperty('--sx', `${px * 100}%`);
-        node.style.setProperty('--sy', `${py * 100}%`);
+        // Written on the card box, not the button: only the card's own small subtree restyles each frame.
+        const card = node.querySelector('.offer-card') || node;
+        card.style.setProperty('--ry', `${((px - 0.5) * 14).toFixed(2)}deg`);
+        card.style.setProperty('--rx', `${((0.5 - py) * 12).toFixed(2)}deg`);
+        card.style.setProperty('--sx', `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty('--sy', `${(py * 100).toFixed(1)}%`);
     };
     node.addEventListener('pointerenter', () => { rect = node.getBoundingClientRect(); });
     node.addEventListener('pointermove', (e) => {
@@ -971,8 +973,8 @@ function attachTilt(node) {
         frame = 0;
         rect = null;
         last = null;
-        node.style.setProperty('--rx', '0deg');
-        node.style.setProperty('--ry', '0deg');
+        (node.querySelector('.offer-card') || node).style.setProperty('--rx', '0deg');
+        (node.querySelector('.offer-card') || node).style.setProperty('--ry', '0deg');
     });
 }
 
@@ -1387,6 +1389,27 @@ function announceBlessing() {
     toast(`${b.title}! ${b.name} joins every card pick as a bonus option. Take as many as you like${b.limit ? ` (up to ${b.limit})` : ''}.`, 'gold', 7000);
 }
 
+/**
+ * The timer bar runs down as one GPU animation from where it is now to empty at the deadline, instead of
+ * having its transform rewritten (and the page's style recalculated) every frame. It's restarted only when
+ * the deadline moves (a new round, or a server correction of more than a frame).
+ */
+function driveTimerBar(fill, run) {
+    const prev = fill.__run;
+    if (!run) {
+        if (prev) { prev.anim.cancel(); fill.__run = null; }
+        if (fill.style.transform !== 'scaleX(1)') fill.style.transform = 'scaleX(1)';
+        return;
+    }
+    const endsAt = performance.now() + run.left * 1000;
+    if (prev && prev.deadline === run.deadline && prev.total === run.total && Math.abs(prev.endsAt - endsAt) < 50) return;
+    prev?.anim.cancel();
+    fill.style.transform = 'scaleX(0)';
+    const anim = fill.animate([{ transform: `scaleX(${run.left / run.total})` }, { transform: 'scaleX(0)' }],
+        { duration: Math.max(1, run.left * 1000), easing: 'linear', fill: 'forwards' });
+    fill.__run = { anim, deadline: run.deadline, total: run.total, endsAt };
+}
+
 function tickTimer() {
     if (S.view !== 'draft') return;
     announceBlessing();
@@ -1427,7 +1450,7 @@ function tickTimer() {
     if (fill && s.deadline) {
         const total = s.roundSeconds || s.settings.pickSeconds;
         const left = Math.max(0, s.deadline - now);
-        fill.style.transform = `scaleX(${startIn > 0 ? 1 : left / total})`;
+        driveTimerBar(fill, startIn > 0 ? null : { left, total, deadline: s.deadline });
         if (S.doubleArmed && S.firstChoice >= 0 && left < 0.8 && startIn <= 0) pickCard(S.firstChoice, s.round);
         const warn = startIn <= 0 && left <= Math.min(5, total / 2);
         const danger = startIn <= 0 && left <= 3;
@@ -1440,7 +1463,11 @@ function tickTimer() {
         $('#timer')?.classList.toggle('urgent', urgent);
         $('#offers')?.classList.toggle('urgent', urgent);
         // The shake ramps up from barely there at 5 seconds to full at 2 seconds left.
-        if (urgent) $('#offers')?.style.setProperty('--shake', (0.15 + 0.85 * Math.min(1, Math.max(0, (5 - left) / 3))).toFixed(2));
+        if (urgent) {
+            const offers = $('#offers');
+            const shake = (Math.round((0.15 + 0.85 * Math.min(1, Math.max(0, (5 - left) / 3))) * 20) / 20).toFixed(2);
+            if (offers && offers.style.getPropertyValue('--shake') !== shake) offers.style.setProperty('--shake', shake);
+        }
         const text = startIn > 0 ? `${total}s` : `${Math.ceil(left)}s`;
         const tt = $('#timer-text');
         if (tt.textContent !== text) tt.textContent = text;
@@ -1542,7 +1569,7 @@ function tickPrep() {
     const s = S.server;
     const left = Math.max(0, (s.prepDeadline || 0) - serverNow());
     const fill = $('#prep-timer-fill');
-    if (fill) fill.style.transform = `scaleX(${left / PREP_SECONDS})`;
+    if (fill) driveTimerBar(fill, { left, total: PREP_SECONDS, deadline: s.prepDeadline });
     const tt = $('#prep-timer-text');
     const text = `${Math.ceil(left)}s`;
     if (tt && tt.textContent !== text) tt.textContent = text;
@@ -1733,7 +1760,7 @@ function tickBuildTimer() {
     if (s.buildDeadline) {
         const total = s.settings.buildSeconds || 60;
         const left = Math.max(0, s.buildDeadline - serverNow());
-        $('#build-timer-fill').style.transform = `scaleX(${left / total})`;
+        driveTimerBar($('#build-timer-fill'), { left, total, deadline: s.buildDeadline });
         const secs = Math.ceil(left);
         const text = left > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : 'Time!';
         const tt = $('#build-timer-text');

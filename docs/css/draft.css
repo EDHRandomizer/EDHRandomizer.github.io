@@ -1346,7 +1346,7 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .launch-progress { width: min(520px, 90vw); display: flex; flex-direction: column; gap: .45rem; text-align: center; }
 .launch-progress-label { font-size: .85rem; }
 .launch-bar { height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
-.launch-bar > div { height: 100%; width: 0; background: var(--gold); transition: width .25s linear; }
+.launch-bar > div { height: 100%; width: 0; background: var(--gold); transform-origin: 0 50%; transition: transform .25s linear; }   /* the script sets width 100% and scales it */
 @media (max-width: 700px) {
     .launch-lineup { flex-wrap: wrap; }
     .launch-player { width: calc(50vw - 2rem); }

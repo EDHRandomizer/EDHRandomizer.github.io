@@ -1158,23 +1158,24 @@ const LAUNCH_COUNTDOWN_MS = 20000;
 function tickLaunch(started) {
     const fill = $('#launch-fill');
     if (!fill || L.view !== 'launch') return;
+    if (fill.style.width !== '100%') { fill.style.transform = 'scaleX(0)'; fill.style.width = '100%'; }   // grows by scaling: no layout per frame
     const launchAt = (L.session?.launchAt || 0) * 1000;
     const left = launchAt - serverNowMs();
     const ready = L.draftReady;
     const count = $('#launch-count');
     const note = $('#launch-note');
     if (left > 0) {
-        fill.style.width = `${Math.min(100, (1 - left / LAUNCH_COUNTDOWN_MS) * 100).toFixed(1)}%`;
+        fill.style.transform = `scaleX(${Math.min(1, 1 - left / LAUNCH_COUNTDOWN_MS).toFixed(4)})`;
         count.textContent = `Draft starts in ${Math.ceil(left / 1000)}`;
         note.textContent = ready ? ' · card pools ready' : ' · building card pools from EDHREC';
     } else if (launchAt && !ready && activePlayers().length > 1) {
-        fill.style.width = '100%';
+        fill.style.transform = 'scaleX(1)';
         count.textContent = 'Almost ready';
         note.textContent = -left > 20000 ? ' · EDHREC is slow right now, hang on…' : ' · finishing the card pools';
     } else if (!ready) {
         // Alone (no countdown): the bar eases toward the end while the pools build (usually 5-15 seconds).
         const elapsed = performance.now() - started;
-        fill.style.width = `${(Math.min(0.95, 1 - Math.exp(-elapsed / LAUNCH_EASE_MS)) * 100).toFixed(1)}%`;
+        fill.style.transform = `scaleX(${Math.min(0.95, 1 - Math.exp(-elapsed / LAUNCH_EASE_MS)).toFixed(4)})`;
         count.textContent = '';
         note.textContent = elapsed > 20000 ? 'Still building card pools, EDHREC is slow right now…' : 'Building card pools from EDHREC';
     }
@@ -1233,7 +1234,7 @@ async function startDraft(attempt = 0) {
 function handOff(draftId) {
     if (L.view === 'draft') return;
     const fill = $('#launch-fill');
-    if (fill) fill.style.width = '100%';
+    if (fill) fill.style.transform = 'scaleX(1)';
     L.view = 'draft';
     stopPoll();
     stopHeartbeat();
