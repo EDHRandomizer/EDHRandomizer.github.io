@@ -89,6 +89,7 @@ function render({ profile, decks, stats }) {
     if (!decks.length) {
         message('No saved decks yet', 'Finish a draft while signed in and it lands here, with your stats.',
             el('a', { class: 'btn btn-gold', href: './' }, 'Start a draft'));
+        main.querySelector('.center-screen')?.append(siteLinks(profile) || '');
         main.append(profileCard(profile), dangerZone());
         scrollToProfile();
         return;
@@ -139,7 +140,9 @@ function siteLinks(profile) {
 
 /** Your name in games, and your linked usernames. */
 function profileCard(profile) {
-    const field = (key, label, placeholder, value) => el('label', { class: 'profile-field' }, el('span', {}, label),
+    const field = (key, label, placeholder, value) => el('label', { class: 'profile-field' },
+        el('span', { class: 'profile-label' }, label,
+            PROFILE_URLS[key] ? el('a', { class: 'open-site', 'data-site': key, target: '_blank', rel: 'noopener' }, `Open on ${SITE_NAMES[key]} ↗`) : null),
         el('input', { type: 'text', name: key, value, placeholder, maxlength: key === 'displayName' ? 20 : 40, autocomplete: 'off', spellcheck: 'false' }));
     const form = el('form', { class: 'profile-form' },
         el('div', { class: 'profile-fields' },
@@ -164,6 +167,11 @@ function profileCard(profile) {
             opt.classList.toggle('empty', !name);
             radio.disabled = !name && radio.value !== 'displayName';
             if (radio.disabled && radio.checked) form.querySelector('input[value="google"]').checked = true;
+        }
+        for (const a of form.querySelectorAll('.open-site')) {
+            const user = val(a.dataset.site);
+            a.hidden = !user || !/^[\w.-]+$/.test(user);
+            if (!a.hidden) a.href = PROFILE_URLS[a.dataset.site](user);
         }
         form.querySelector('.profile-field:has([name=displayName])').hidden = form.elements.nameFrom.value !== 'displayName';
     };
@@ -196,7 +204,7 @@ window.addEventListener('edh-account', () => {
         document.querySelector('.decks-hero h1')?.replaceChildren(`${p.name}'s decks`);
         document.querySelector('.site-links')?.remove();
         const links = siteLinks(p);
-        if (links) document.querySelector('.decks-hero')?.append(links);
+        if (links) (document.querySelector('.decks-hero') || document.querySelector('.decks-main > .center-screen'))?.append(links);
         return;
     }
     lastProfileKey = key;

@@ -2070,6 +2070,10 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 .profile-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .8rem; }
 .profile-field { display: grid; gap: .3rem; font-size: .85rem; color: var(--muted); font-weight: 600; }
 .profile-field[hidden] { display: none; }
+.profile-label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.open-site { font-weight: 500; font-size: .8rem; color: var(--gold-2); text-decoration: none; }
+.open-site:hover { text-decoration: underline; }
+.open-site[hidden] { display: none; }
 .name-choice { border: 0; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .name-choice legend { font-size: .85rem; color: var(--muted); font-weight: 600; margin-bottom: .4rem; }
 .name-option { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; transition: border-color .15s, background-color .15s; }
