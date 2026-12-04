@@ -1998,3 +1998,66 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     grid-template-columns: repeat(auto-fit, minmax(clamp(120px, 9vw, 190px), calc((100% - (var(--cols, 5) - 1) * .7rem) / var(--cols, 5))));
     justify-content: center;
 }
+
+/* ======================================================================
+   Optional accounts: the sign-in button / avatar in top bars, its panel, and the My decks page
+   ====================================================================== */
+.account-slot { position: relative; display: flex; align-items: center; }
+.account-slot[hidden] { display: none; }
+.account-btn { display: inline-flex; align-items: center; gap: .45rem; padding: .3rem .7rem; font-size: .86rem; }
+.account-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.account-initial { display: inline-grid; place-items: center; background: var(--panel-2); color: var(--gold); font-weight: 700; font-size: .8rem; }
+.account-name { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .account-name { display: none; } }
+.account-panel {
+    position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 280px; padding: .9rem;
+    display: flex; flex-direction: column; gap: .55rem; background: var(--panel); border: 1px solid var(--line-2);
+    border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.55); animation: fadeUp .18s ease-out both;
+}
+.account-panel p { margin: 0; }
+.account-panel .tiny { font-size: .72rem; }
+.account-google { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.account-who { display: flex; align-items: center; gap: .6rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.account-who .account-avatar { width: 36px; height: 36px; }
+.account-who div { display: flex; flex-direction: column; }
+.account-link { display: flex; align-items: center; justify-content: center; gap: .45rem; width: 100%; }
+
+.decks-page { min-height: 100vh; }
+.decks-page > .topbar { position: sticky; top: 0; z-index: 10; }
+.decks-main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; display: flex; flex-direction: column; gap: 1.4rem; }
+.decks-hero h1 { margin: 0 0 .2rem; font-size: clamp(1.6rem, 3vw, 2.2rem); }
+.decks-hero p { margin: 0; }
+.stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .8rem; }
+.stat-tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; display: flex; flex-direction: column; gap: .15rem; animation: fadeUp .4s ease both; }
+.stat-tile strong { font-size: 1.9rem; font-weight: 700; color: var(--gold-2); font-variant-numeric: tabular-nums; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; align-items: start; }
+.stats-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; animation: fadeUp .45s ease both; }
+.stats-card h2, .saved-decks h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 .7rem; }
+.stats-card > p { margin: .7rem 0 0; }
+.color-bars { display: flex; flex-direction: column; gap: .45rem; }
+.color-bar { display: grid; grid-template-columns: 18px 1fr 2rem; align-items: center; gap: .6rem; }
+.color-track { height: 8px; border-radius: 4px; background: var(--bg-2); overflow: hidden; }
+.color-fill { display: block; height: 100%; width: 100%; transform: scaleX(var(--f, 0)); transform-origin: 0 50%; border-radius: 4px; animation: colorGrow .7s cubic-bezier(.2,.9,.3,1.1) both; }
+@keyframes colorGrow { from { transform: scaleX(0); } }
+.fill-W { background: #e9e2c6; } .fill-U { background: #5a9ad6; } .fill-B { background: #8a7f93; }
+.fill-R { background: #d9624a; } .fill-G { background: #5aa36a; } .fill-C { background: #a5a8ae; }
+.color-n { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.top-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .35rem; counter-reset: top; }
+.top-list li { display: flex; justify-content: space-between; gap: .6rem; font-size: .9rem; counter-increment: top; }
+.top-list li::before { content: counter(top); color: var(--muted); width: 1.2rem; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.top-list li > :first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-list a { color: var(--text); text-decoration: none; }
+.top-list a:hover { color: var(--gold-2); text-decoration: underline; }
+.saved-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .8rem; }
+.saved-deck { position: relative; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: var(--panel);
+    border: 1px solid var(--line); color: var(--text); text-decoration: none; transition: transform .18s ease, border-color .18s; animation: fadeUp .4s ease both; }
+.saved-deck:hover { transform: translateY(-3px); border-color: var(--gold); }
+.saved-art { height: 96px; background: #222 center 28% / cover; }
+.saved-text { display: flex; flex-direction: column; gap: .3rem; padding: .6rem .75rem .7rem; }
+.saved-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-meta { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.saved-meta .ci { display: inline-flex; gap: 2px; }
+.saved-deck .past-forget { position: absolute; top: 6px; right: 6px; }
+.saved-deck:hover .past-forget, .saved-deck .past-forget:focus-visible { opacity: 1; }
+.account-danger { display: flex; justify-content: center; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.danger-link { color: #e3a29a; }

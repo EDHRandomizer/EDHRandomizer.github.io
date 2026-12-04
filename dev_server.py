@@ -67,8 +67,8 @@ class DevHandler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
         if path.startswith('/api/draft'):
             return self._delegate(draft_api.handler, method)
-        if path.startswith('/api/sessions'):
-            return self._delegate(draft_api.handler, method)    # as in production: one function serves both
+        if path.startswith('/api/sessions') or path.startswith('/api/account'):
+            return self._delegate(draft_api.handler, method)    # as in production: one function serves all
         if method == 'GET':
             return super().do_GET()
         self.send_error(404)
@@ -91,7 +91,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--fast', action='store_true', help='short default timers for testing')
+    parser.add_argument('--dev-login', action='store_true', help='a fake "Dev sign-in" to try the optional accounts locally')
     args = parser.parse_args()
+    if args.dev_login:
+        os.environ['EDH_DEV_LOGIN'] = '1'
     if args.fast:
         draft_engine.DEFAULT_SETTINGS.update(pickSeconds=8, startDelaySeconds=2)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), DevHandler)

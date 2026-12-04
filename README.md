@@ -86,6 +86,25 @@ Multiplayer needs Redis: in Vercel, open the project, Storage → Create → Ups
 connect it to Production and Preview, and redeploy. Any of `KV_URL` / `REDIS_URL` /
 `KV_REST_API_URL`+`KV_REST_API_TOKEN` / `UPSTASH_REDIS_REST_URL`+`UPSTASH_REDIS_REST_TOKEN` works.
 
+### Optional Google sign-in
+
+Players can sign in with Google to keep every finished deck (its share link then never expires) and see
+their draft stats on `decks.html`. It's entirely optional: no game endpoint reads accounts, and nothing
+appears until the server has a Client ID. To switch it on:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), pick or create a project, then
+   APIs & Services → OAuth consent screen: choose External, fill in the app name and support email,
+   and publish it (the only scopes used are the defaults: openid, profile).
+2. APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
+   Under Authorized JavaScript origins add `https://edhrandomizer.github.io` and `http://localhost:8000`
+   (no redirect URIs needed). Copy the Client ID (it's public, not a secret).
+3. In Vercel, the API project → Settings → Environment Variables: add `GOOGLE_CLIENT_ID` with that
+   Client ID for Production and Preview, then redeploy.
+
+Only the Google account id, first name and picture are stored, never the email address. Players can
+delete their account from the My decks page. To try the account pages locally without Google, run
+`python dev_server.py --dev-login` (a fake sign-in, only with the in-memory store).
+
 ## Local Usage
 
 ### Prerequisites

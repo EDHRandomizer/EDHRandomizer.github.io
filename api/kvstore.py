@@ -91,6 +91,11 @@ class MemoryStore:
             self._purge(key)
             return dict(self._hashes.get(key, {}))
 
+    def hdel(self, key: str, field: str) -> None:
+        with self._lock:
+            self._purge(key)
+            self._hashes.get(key, {}).pop(field, None)
+
     def multi_hget(self, pairs: List[Tuple[str, str]]) -> List[Optional[str]]:
         return [self.hget(k, f) for k, f in pairs]
 
@@ -136,6 +141,9 @@ class RedisStore:
 
     def hgetall(self, key):
         return self._r.hgetall(key) or {}
+
+    def hdel(self, key, field):
+        self._r.hdel(key, field)
 
     def multi_hget(self, pairs):
         if not pairs:
@@ -227,6 +235,9 @@ class UpstashRestStore:
     def hgetall(self, key):
         flat = self._cmd('HGETALL', key) or []
         return {flat[i]: flat[i + 1] for i in range(0, len(flat), 2)}
+
+    def hdel(self, key, field):
+        self._cmd('HDEL', key, field)
 
     def multi_hget(self, pairs):
         return self._pipeline([['HGET', k, f] for k, f in pairs])

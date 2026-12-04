@@ -252,6 +252,9 @@ class handler(BaseHTTPRequestHandler):
         if parsed.path.startswith('/api/sessions'):
             from api import sessions
             status, payload = sessions.route(method, parsed.path, body)
+        elif parsed.path.startswith('/api/account'):
+            from api import accounts           # optional Google sign-in: never touches the game itself
+            status, payload = accounts.route(method, parsed.path, body)
         else:
             status, payload = route(method, parsed.path, query, body)
         if status == 200 and query.get('format') == 'text' and 'deckList' in payload:

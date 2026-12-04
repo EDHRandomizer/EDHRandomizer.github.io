@@ -5,6 +5,7 @@ import { sessionApi } from './sessionApi.js';
 import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js';
 import { deckHistory, forgetDeck } from './history.js';
 import { icon, perkIcon } from './icons.js';
+import { account, accountSlot } from './account.js';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -114,7 +115,7 @@ function loading(text) {
 function brandBar(...right) {
     return el('header', { class: 'topbar flow-topbar' },
         el('a', { class: 'brand', href: 'draft.html' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
-        el('div', { class: 'topbar-spacer' }), ...right);
+        el('div', { class: 'topbar-spacer' }), ...right, accountSlot());
 }
 
 function steps(active) {
@@ -178,7 +179,9 @@ function pastDecks() {
     const when = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     const section = el('section', { class: 'past-decks' },
         el('div', { class: 'past-head' }, el('h2', {}, 'Your past decks'),
-            el('span', { class: 'muted small' }, 'Saved in this browser · deck links last 90 days')),
+            account.signedIn()
+                ? el('a', { class: 'small', href: 'decks.html' }, 'All your decks & stats →')
+                : el('span', { class: 'muted small' }, 'Saved in this browser · deck links last 90 days')),
         el('div', { class: 'past-row' }, decks.map((d, i) => el('a', {
             class: 'past-deck', href: `deck.html?code=${encodeURIComponent(d.code)}`, style: { animationDelay: `${i * 40}ms` },
             title: `${d.commander} · ${d.cards} cards · code ${d.code}` },

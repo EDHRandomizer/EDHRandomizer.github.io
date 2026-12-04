@@ -18,6 +18,7 @@ import { renderDeckView } from './deckView.js';
 import { gameLink, perkChips, startLobby } from './lobby.js';
 import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js';
 import { rememberDeck } from './history.js';
+import { accountSlot, saveDeckToAccount } from './account.js';
 import { setSound, sfx, soundOn } from './sound.js';
 
 const app = $('#app');
@@ -164,7 +165,12 @@ function applyState(s) {
         // Sent a moment before the round starts: load the images now so the cards appear whole.
         if (s.round !== S.renderedRound) preloadImages(s.offers.flatMap((c) => [c.image, c.imageBack]));
     }
-    if (s.deck) rememberDeck(s.deck);           // past decks list on the home page
+    if (s.deck) {
+        rememberDeck(s.deck);                   // past decks list on the home page
+        // Signed in (optional): keep it in the account too, again whenever an edit changes it.
+        const sig = `${s.deck.code}|${s.deck.name}|${s.deck.deckList}`;
+        if (S.savedDeckSig !== sig) { S.savedDeckSig = sig; saveDeckToAccount(s.deck.code); }
+    }
     if (s.pool) {
         S.poolCards.clear();
         for (const c of s.pool) S.poolCards.set(c.round, c);
@@ -2079,6 +2085,7 @@ function mountDone() {
             el('a', { class: 'brand', href: 'draft.html', title: 'Arena Draft home' }, el('img', { src: 'images/randomizer-icon.png', alt: '' }), 'Arena Draft'),
             el('div', { class: 'round-info' }, el('span', { class: 'phase-chip ready' }, 'Deck complete')),
             el('div', { class: 'players-strip', id: 'players-strip' }),
+            accountSlot(),
             el('a', { class: 'btn', href: 'draft.html' }, 'New game')),
         deck.autoBuilt ? el('div', { class: 'notice' }, 'Time ran out during deck building, so your deck was finished automatically from your last changes.') : null,
         el('div', { id: 'deck-view' }),

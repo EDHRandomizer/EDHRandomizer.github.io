@@ -9,6 +9,10 @@
     {
       "source": "/api/sessions/(.*)",
       "destination": "/api/draft"
+    },
+    {
+      "source": "/api/account/(.*)",
+      "destination": "/api/draft"
     }
   ],
   "headers": [
