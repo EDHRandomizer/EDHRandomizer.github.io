@@ -15,7 +15,7 @@ import {
     morphChildren, preloadImages, scaledCurve, swapScreen, toast,
 } from './ui.js';
 import { renderDeckView } from './deckView.js';
-import { gameLink, perkChips, startLobby } from './lobby.js';
+import { gameLink, perkChips, startLobby } from './lobby.js?v=90';
 import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js';
 import { rememberDeck } from './history.js';
 import { accountSlot, saveDeckToAccount } from './account.js';
