@@ -409,3 +409,11 @@ def test_win_conditions_respect_game_changers_off():
     for seed in range(30):
         offer = sr.wincon_offer(cands, {'spells': []}, set(), 3, random.Random(seed), include_gc=False)
         assert all(c['name'] != 'Craterhoof Behemoth' for c in offer)
+
+
+def test_top_mana_value_round_says_five_or_more():
+    from api import special_rounds
+    d = special_rounds.describe({'kind': 'spell', 'special': 'mana_value', 'params': {'mv': 5}})
+    assert d['name'] == '5+ Drop Round' and d['description'] == 'Every card costs 5 or more mana.'
+    d = special_rounds.describe({'kind': 'spell', 'special': 'mana_value', 'params': {'mv': 3}})
+    assert d['name'] == '3-Drop Round' and d['description'] == 'Every card costs exactly 3 mana.'

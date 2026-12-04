@@ -201,8 +201,12 @@ def describe(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     meta = SPECIAL_ROUNDS[entry['special']]
     params = dict(entry.get('params') or {})
     fill = {'role': ROLE_NAMES.get(params.get('role'), ''), 'mv': params.get('mv', '')}
+    name, description = meta['name'], meta['description']
+    if entry['special'] == 'mana_value' and int(params.get('mv') or 0) >= 5:
+        # the top bucket is every card costing 5 or more (see candidates)
+        name, description = '5+ Drop Round', 'Every card costs 5 or more mana.'
     return {'key': entry['special'], 'rarity': meta['rarity'], 'icon': meta['icon'],
-            'name': meta['name'].format(**fill), 'description': meta['description'].format(**fill), 'params': params,
+            'name': name.format(**fill), 'description': description.format(**fill), 'params': params,
             'seconds': SPEED_SECONDS if entry['special'] == 'speed' else None,
             'timeFactor': time_factor(entry),
             'showPrices': entry['special'] in ('expensive', 'premium_lands'),
