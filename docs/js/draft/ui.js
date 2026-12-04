@@ -358,3 +358,20 @@ function glideShared(host) {
     g.animate([box(from), box(to)], opts).onfinish = () => { node.style.visibility = ''; g.remove(); };
     g.lastChild.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], opts);
 }
+
+// Hover tips ([data-tip], drawn by CSS) stay on screen: when one is about to show, center it on its element,
+// nudge it back inside the window, and open it upward near the bottom edge.
+if (typeof document !== 'undefined') {
+    const placeTip = (e) => {
+        const t = e.target?.closest?.('[data-tip]');
+        if (!t) return;
+        const r = t.getBoundingClientRect();
+        const w = Math.min(270, innerWidth - 16);
+        const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - 8 - w));
+        t.style.setProperty('--tip-x', `${Math.round(left - r.left)}px`);
+        t.style.setProperty('--tip-w', `${w}px`);
+        t.classList.toggle('tip-up', r.bottom + 170 > innerHeight && r.top > 200);
+    };
+    document.addEventListener('pointerover', placeTip, true);
+    document.addEventListener('focusin', placeTip, true);
+}

@@ -1883,3 +1883,8 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
 @keyframes bannerFade { from { opacity: 0; } }
 @keyframes bannerDrop { from { opacity: 0; transform: translateY(-5px); } }
 @media (prefers-reduced-motion: reduce) { .special-banner.rarity-normal, .special-banner.rarity-land { animation: none; } }
+
+/* hover tips are placed by ui.js so they never leave the window */
+[data-tip][style*="--tip-x"]:hover::after, [data-tip][style*="--tip-x"]:focus-visible::after {
+    left: var(--tip-x) !important; right: auto !important; transform: none !important; width: var(--tip-w) !important; box-sizing: border-box; }
+[data-tip].tip-up:hover::after, [data-tip].tip-up:focus-visible::after { top: auto !important; bottom: calc(100% + 6px) !important; }
