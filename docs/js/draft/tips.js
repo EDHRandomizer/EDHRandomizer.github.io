@@ -107,7 +107,7 @@ const SAME_COST_MIN = 3;   // only warn about the commander's own mana value onc
  *   pool, offers, targets, round, spellRounds; commanderName is optional (for nicer text).
  * Curve advice starts at 20% of the draft; essentials advice at 40% (louder after 70%).
  */
-/** Ramp at a cost that casts the commander a turn early; not ramp that only pays off later (Treasure from combat). */
+/** Ramp at a cost that casts the commander a turn early; not ramp that only pays off later (firebending, tapped Treasure). */
 const curvesIn = (card, ideal) => ideal.has(Math.floor(card.cmc || 0)) && !(card.roles || []).includes('slowramp');
 
 export function pickTip({ pool, offers, targets, round, spellRounds, commanderName = 'your commander' }) {

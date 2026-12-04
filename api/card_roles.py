@@ -39,7 +39,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'card_roles.json')
 _ROLES: Optional[Dict[str, str]] = None
 
-# 'slowramp' (S): ramp that comes online late (Treasure from combat or crimes) — still ramp, but it won't
+# 'slowramp' (S): ramp that comes online late (firebending, tapped Treasure, crimes) — still ramp, but it won't
 # get you to your commander a turn early, so it's never boosted or flagged as curving into it.
 LETTER_TO_ROLE = {'R': 'ramp', '4': 'ramp4', 'A': 'advantage', 'X': 'removal', 'W': 'wipe', 'S': 'slowramp'}
 ROLE_TO_LETTER = {v: k for k, v in LETTER_TO_ROLE.items()}
@@ -87,20 +87,40 @@ _COUNTERSPELL = re.compile(r'\bcounter target\b', re.I)
 _ACTIVATED = re.compile(r'^[^:"]*\{[^}]+\}[^:"]*:')
 
 
-# Treasure that only comes from attacking, tapping creatures, combat damage or committing a crime.
-_LATE_TREASURE_TRIGGER = re.compile(
-    r'commit a crime|\battacks?\b|becomes? tapped|deals? combat damage|combat damage to a player', re.I)
+# Attack and combat-damage ramp does curve into the commander when the mana is still there in your second main
+# phase: an untapped Treasure (Captain Lannery Storm, Ragavan) or mana kept until end of turn (Brazen Collector).
+# It doesn't when the mana is gone after combat (firebending) or the Treasure enters tapped (Ognis), and Treasure
+# from crimes or tapping other creatures (the Magdas) needs creatures or spare mana you don't have early.
+_LATE_TREASURE_TRIGGER = re.compile(r'commit a crime|becomes? tapped', re.I)
+_COMBAT_ONLY_MANA = re.compile(r'firebending|until end of combat', re.I)
+_ATTACK_TRIGGER = re.compile(r'\battacks?\b|combat damage', re.I)
+
+
+def _slow_line(line: str) -> bool:
+    """One ability whose mana can't help cast a spell in your main phase this turn."""
+    if _COMBAT_ONLY_MANA.search(line):
+        return True
+    if re.search(r'create[^.]*treasure', line, re.I):
+        return bool(_LATE_TREASURE_TRIGGER.search(line)) or bool(
+            _ATTACK_TRIGGER.search(line) and re.search(r'tapped treasure', line, re.I))
+    return False
 
 
 def late_treasure_only(oracle: str) -> bool:
-    """True if the card's only mana is Treasure that needs combat, tapping creatures or a crime (Magda, Brazen
-    Outlaw; Magda, the Hoardmaster). Those take creatures in play or spare mana you don't have in the early
-    turns, so they're ramp that won't get you to your commander a turn early ('slowramp')."""
+    """True if all of a card's mana is slow ramp (see above): ramp, but it won't get you to your commander a
+    turn early ('slowramp')."""
     text = re.sub(r'\([^)]*\)', '', oracle or '')
-    if 'treasure' not in text.lower() or _OTHER_MANA.search(text) or _SEARCH_LAND.search(text) or _PUT_LAND.search(text):
-        return False
-    makers = [s for s in re.split(r'\n|(?<=\.)\s', text) if re.search(r'create[^.]*treasure', s, re.I)]
-    return bool(makers) and all(_LATE_TREASURE_TRIGGER.search(s) for s in makers)
+    slow = fast = False
+    for line in text.split('\n'):
+        makes = _OTHER_MANA.search(line) or re.search(r'create[^.]*treasure', line, re.I) \
+            or _SEARCH_LAND.search(line) or _PUT_LAND.search(line) or _COMBAT_ONLY_MANA.search(line)
+        if not makes:
+            continue
+        if _slow_line(line):
+            slow = True
+        else:
+            fast = True
+    return slow and not fast
 
 
 def one_time_treasure_only(oracle: str) -> bool:
@@ -261,7 +281,7 @@ def classify_roles(tags: Set[str], oracle: str = '', type_line: str = '', name: 
             roles.append('ramp')
         elif cost <= HIGH_CURVE_RAMP_MAX_CMC:
             roles.append('ramp4')          # Early Ramp only for high-curve commanders (see promote_late_ramp)
-        if late_treasure_only(front):
+        if late_treasure_only(front) and roles and roles[-1] in ('ramp', 'ramp4'):
             roles.append('slowramp')       # Magda: ramp, but not into your commander
 
     # Card advantage: net cards gained. Counterspells never count, even ones that draw (Arcane Denial).

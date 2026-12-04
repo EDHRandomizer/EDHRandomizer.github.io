@@ -44,7 +44,7 @@ EXPECTED = {
     # Early Ramp: 4-mana ramp only counts for high-curve commanders (ramp4), 5+ never
     'Smothering Tithe': ['ramp4'], 'Thran Dynamo': ['ramp4'], 'Explosive Vegetation': ['ramp4'], 'Gilded Lotus': [],
     # Treasure: recurring makers are ramp, one-time 1-2 Treasures are not
-    'Captain Lannery Storm': ['ramp', 'slowramp'],   # Treasure only when she attacks: ramp, but not into the commander
+    'Captain Lannery Storm': ['ramp'],                # Treasure when she attacks still curves into the commander
     'Black Market Tycoon': ['ramp'], 'Goldspan Dragon': [],     # (5 mana: not early)
     'Brazen Freebooter': [], 'Corsair Captain': [], 'Common Crook': [],
     # --- removal (bounce counts) and wipes
@@ -212,3 +212,14 @@ def test_treasure_that_needs_combat_tapping_or_a_crime_is_slow_ramp():
     assert classify_roles({'ramp', 'treasure'}, hoardmaster, 'Legendary Creature — Human Mercenary', 'Magda, the Hoardmaster', 2) == ['ramp', 'slowramp']
     assert classify_roles({'ramp', 'treasure'}, brazen, 'Legendary Creature — Dwarf Berserker', 'Magda, Brazen Outlaw', 2) == ['ramp', 'slowramp']
     assert classify_roles({'ramp'}, tithe, 'Enchantment', 'Smothering Tithe', 4) == ['ramp4']
+
+
+def test_slow_ramp_is_mana_you_cant_spend_after_combat():
+    from api.card_roles import late_treasure_only
+    assert late_treasure_only('Firebending 1 (Whenever this creature attacks, add {R}. This mana lasts until end of combat.)')
+    assert late_treasure_only('Whenever this creature deals combat damage to a player, create that many tapped Treasure tokens.')
+    assert late_treasure_only('Whenever a Dwarf you control becomes tapped, create a Treasure token.')
+    # Attack mana that stays, and untapped attack Treasure, do curve into the commander
+    assert not late_treasure_only("Whenever this creature attacks, add {R}. Until end of turn, you don't lose this mana as steps and phases end.")
+    assert not late_treasure_only('Whenever Captain Lannery Storm attacks, create a Treasure token.')
+    assert not late_treasure_only('Firebending 2\n{T}: Add {R}.')
