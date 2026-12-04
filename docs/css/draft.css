@@ -474,7 +474,7 @@ a.other-card:hover { border-color: var(--gold); }
 .layout-deck .stage { padding: .6rem 1rem .4rem; gap: .5rem; justify-content: flex-start; overflow: visible; }
 .layout-deck .offer { width: clamp(120px, min(15vw, 22vh), 200px); }
 .layout-deck .offer-meta { margin-top: .4rem; }
-.layout-deck .stage-banner { display: none; }
+.layout-deck .stage-banner { align-self: center; max-width: 100%; }
 .layout-deck .deck-board {
     grid-area: board; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .8rem;
     align-items: start; overflow-y: auto; padding: .6rem 1.25rem 1rem; margin: 0; border-top: 1px solid var(--line);
@@ -1905,7 +1905,7 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
     }
     .layout-deck .sidebar .curve-panel { display: none; }
     .layout-deck .stage { min-height: 0; }
-    .layout-deck[style*="--stage-h"] .offers .offer { width: clamp(90px, min(16vw, calc((var(--stage-h) - 120px) * .716)), 250px); }
+    .layout-deck[style*="--stage-h"] .offers .offer { width: clamp(90px, min(16vw, calc((var(--stage-h) - 165px) * .716)), 250px); }
     .layout-deck .deck-split { display: block; grid-area: split; position: relative; cursor: row-resize; touch-action: none; border-top: 1px solid var(--line); }
     .layout-deck .deck-split::after { content: ''; position: absolute; left: 50%; top: 2px; width: 46px; height: 4px; margin-left: -23px; border-radius: 2px;
         background: var(--line-2); transition: background .15s, width .15s, margin .15s; }
@@ -1916,3 +1916,8 @@ input[type=text], input[type=number], select { background: var(--bg-2); border-c
         border-radius: 0; background: var(--panel); flex-direction: column; align-items: stretch; gap: .45rem; }
     .layout-deck > .perk-bar .perk-panel-items { justify-content: flex-start; }
 }
+
+/* deck view: the round banner is a compact one-liner above the cards */
+.layout-deck .special-banner { flex-wrap: nowrap; padding: .3rem .8rem; gap: .5rem; white-space: nowrap; }
+.layout-deck .special-banner strong { font-size: 1rem; }
+.layout-deck .special-banner .special-desc { font-size: .82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
