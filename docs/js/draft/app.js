@@ -1431,6 +1431,8 @@ function tickTimer() {
         const urgent = startIn <= 0 && left > 0 && left <= 5 && s.phase === 'drafting' && !s.picks?.[s.round] && S.pickingRound !== s.round;
         $('#timer')?.classList.toggle('urgent', urgent);
         $('#offers')?.classList.toggle('urgent', urgent);
+        // The shake ramps up from barely there at 5 seconds to full at 2 seconds left.
+        if (urgent) $('#offers')?.style.setProperty('--shake', (0.15 + 0.85 * Math.min(1, Math.max(0, (5 - left) / 3))).toFixed(2));
         const text = startIn > 0 ? `${total}s` : `${Math.ceil(left)}s`;
         const tt = $('#timer-text');
         if (tt.textContent !== text) tt.textContent = text;
