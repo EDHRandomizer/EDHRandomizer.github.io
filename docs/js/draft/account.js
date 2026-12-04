@@ -198,7 +198,7 @@ async function renderSlot(slot) {
                 el('strong', {}, 'Sign in (optional)'),
                 el('p', { class: 'muted small' }, 'Keeps every deck you finish, on any device, with your draft stats. Playing works exactly the same without it.'),
                 host,
-                el('p', { class: 'muted tiny' }, 'We keep only your first name and profile picture: no email.'));
+                el('p', { class: 'muted tiny' }, 'We keep only your first name and profile picture: no email. ', el('a', { href: 'privacy.html' }, 'Privacy policy')));
             if (cfg.devLogin && !cfg.clientId) {
                 host.append(el('button', { class: 'btn btn-gold', type: 'button', onclick: async () => {
                     closePanel();
