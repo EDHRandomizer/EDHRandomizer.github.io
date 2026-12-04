@@ -75,7 +75,9 @@ _BIGGEST_EDICT = re.compile(r'sacrifices? [^.]*\b(greatest|highest) (mana value|
 
 _OPPONENT_RAMP = re.compile(r"(its controller|that player|that creature's controller|target opponent) (may )?search(es)? (their|his or her) library", re.I)
 _SEARCH_LAND = re.compile(r'search your library for [^.]*\b(lands?|basic|forest|plains|island|swamp|mountain|wastes)\b', re.I)
-_PUT_LAND = re.compile(r'put [^.]*\bland cards?\b[^.]*onto the battlefield|play an additional land|play two additional lands', re.I)
+_PUT_LAND = re.compile(r'put [^.]*\bland cards?\b[^.]*onto the battlefield|play an additional land|play two additional lands'
+                       r'|reveal (?:an?|two|three) (?:basic )?land cards?\. put (?:that card|those cards|it|them) onto the battlefield',
+                       re.I)   # The Regalia: "...until you reveal a land card. Put that card onto the battlefield"
 _SELF_CYCLE = re.compile(r'sacrifice (this artifact|this creature|this enchantment|[^:,]{2,40}): draw a card', re.I)
 # One-shot spells that net exactly one card in hand (selection or tutoring), e.g. Impulse,
 # Anticipate, Demonic Consultation: card-neutral, so not card advantage.
