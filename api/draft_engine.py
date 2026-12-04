@@ -48,7 +48,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from api import commander_power, recent_sets, special_rounds
 from api.commanders import NOT_FOR_DRAFT
-from api.card_roles import ESSENTIALS, compute_targets, essential_counts, promote_late_ramp, roles_for
+from api.card_roles import ESSENTIALS, compute_targets, curve_buckets, essential_counts, is_x_spell, promote_late_ramp, roles_for
 
 DRAFT_TTL = 48 * 60 * 60          # draft data lives 48h
 DECK_TTL = 90 * 24 * 60 * 60      # shared decks live 90 days
@@ -1166,12 +1166,45 @@ def thin_counterspells(candidates: List[Dict[str, Any]], weights: List[float],
     return [w * f if c.get('counterspell') else w for c, w in zip(candidates, weights)]
 
 
-def best_offer_index(offers: List[Dict[str, Any]]) -> int:
-    """What an expert would auto-pick on timeout: the card most decks with this commander play."""
+# Auto-pick on timeout, in the playgroup's order of importance: fill the commander's card-type mix, then its
+# mana curve, then high synergy and pricey cards. Each part scores about -1..1 before its weight.
+AUTO_PICK_WEIGHTS = {'type': 4.0, 'curve': 3.0, 'synergy': 2.0, 'price': 1.5, 'inclusion': 0.5}
+
+
+def _gap_score(expected: float, have: float) -> float:
+    """+1 when this kind of card is 2+ short of where the deck should be by now, -1 when 2+ over."""
+    return max(-1.0, min(1.0, (expected - have) / 2.0))
+
+
+def auto_pick_score(card: Dict[str, Any], picked: List[Dict[str, Any]], targets: Optional[Dict[str, Any]]) -> float:
+    w = AUTO_PICK_WEIGHTS
+    synergy = max(-1.0, min(1.0, (card.get('synergy') or 0) / 0.4))
+    price = _price_value(card) or 0.0
+    score = (w['synergy'] * synergy + w['price'] * min(1.0, math.log10(1 + max(price, 0)) / math.log10(51))
+             + w['inclusion'] * (card.get('inclusionRate') or 0))
+    if card.get('type') == 'Land' or not targets:
+        return score
+    spells = [c for c in picked if c.get('type') != 'Land']
+    n = len(spells) + 1                       # the deck once this card is in
+    types = {t: v for t, v in (targets.get('typeWeights') or {}).items() if v}
+    if types:
+        share = types.get(card.get('type'), 0) / sum(types.values())
+        score += w['type'] * _gap_score(share * n, sum(1 for c in spells if c.get('type') == card.get('type')))
+    curve = targets.get('curve') or []
+    if sum(curve) and not (is_x_spell(card) or card.get('offCurve')):
+        b = min(7, int(card.get('cmc') or 0))
+        have = curve_buckets(spells)[b]
+        score += w['curve'] * _gap_score(curve[b] / sum(curve) * n, have)
+    return score
+
+
+def best_offer_index(offers: List[Dict[str, Any]], picked: Optional[List[Dict[str, Any]]] = None,
+                     targets: Optional[Dict[str, Any]] = None) -> int:
+    """The timeout auto-pick: see AUTO_PICK_WEIGHTS. Never the blessed card (a gift, not a pick)."""
     if not offers:
         return -1
     regular = [i for i, c in enumerate(offers) if not c.get('blessed')] or list(range(len(offers)))
-    return max(regular, key=lambda i: ((offers[i].get('inclusionRate') or 0), (offers[i].get('synergy') or 0)))
+    return max(regular, key=lambda i: (auto_pick_score(offers[i], picked or [], targets), offers[i].get('synergy') or 0))
 
 
 # ==========================================
@@ -2033,7 +2066,8 @@ class DraftEngine:
             for p, sel in zip(missing, selections):
                 offers = self.ensure_offers(meta, p['id'], r)
                 # Multiplayer: time ran out, so the card the player had selected is the pick.
-                value = f'{best_offer_index(offers)}:auto'
+                picked = list(self._picked_cards(meta['id'], p['id']).values())
+                value = f'{best_offer_index(offers, picked, p.get("targets"))}:auto'
                 if sel is not None and sel.lstrip('-').isdigit() and 0 <= int(sel) < len(offers):
                     value = sel
                 self.store.hsetnx(self._k_picks(meta['id'], p['id']), str(r), value)

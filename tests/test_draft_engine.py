@@ -1082,3 +1082,20 @@ def test_mdfc_lands_count_toward_the_land_slots():
     assert is_mdfc_land({'type': 'Sorcery', 'typeLine': 'Sorcery // Land'})
     assert not is_mdfc_land({'type': 'Land', 'typeLine': 'Land'})
     assert not is_mdfc_land({'type': 'Creature', 'typeLine': 'Creature — Human // Creature — Werewolf'})
+
+
+def test_auto_pick_fills_the_type_mix_then_the_curve_then_synergy_and_price():
+    targets = {'typeWeights': {'Creature': 0.5, 'Instant': 0.5}, 'curve': [0, 2, 2, 2, 2, 0, 0, 0]}
+    picked = [dict(fake_card(f'c{i}', cmc=2), type='Creature') for i in range(4)]
+    creature = dict(fake_card('creature', inc=0.9, syn=0.5, cmc=3), type='Creature')
+    instant = dict(fake_card('instant', inc=0.1, cmc=3), type='Instant')
+    assert best_offer_index([creature, instant], picked, targets) == 1          # four creatures, no instants
+    two = dict(fake_card('two', inc=0.9, syn=0.5), type='Instant', cmc=2)
+    four = dict(fake_card('four', inc=0.1), type='Instant', cmc=4)
+    assert best_offer_index([two, four], picked, targets) == 1                  # the 2-drops are full
+    cheap = dict(fake_card('cheap', syn=0.0), type='Instant', cmc=4, price='0.25')
+    pricey = dict(fake_card('pricey', syn=0.0), type='Instant', cmc=4, price='40')
+    assert best_offer_index([cheap, pricey], picked, targets) == 1
+    low = dict(fake_card('low', syn=0.0), type='Instant', cmc=4)
+    high = dict(fake_card('high', syn=0.4), type='Instant', cmc=4)
+    assert best_offer_index([low, high], picked, targets) == 1
