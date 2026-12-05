@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { typeStatus,
+import { typeStatus, reachChance, paceNeeds,
     ESSENTIALS, curveStatus, essentialCounts, essentialStatus, essentialsOf, offerChips, pickTip, targetExplanation,
 } from '../../docs/js/draft/tips.js';
 
@@ -166,4 +166,34 @@ test('X spells stay off the curve', () => {
 test('cost reducers stay off the curve', () => {
     const incinerator = { name: "Chandra's Incinerator", roles: [], cmc: 6, manaCost: '{5}{R}', type: 'Creature', offCurve: true };
     assert.equal(curveStatus([incinerator], targets, 1).counts[6], 0);
+});
+
+test('pace: reach chance matches the binomial', () => {
+    assert.equal(reachChance(0.5, 10, 0), 1);
+    assert.ok(Math.abs(reachChance(0.5, 2, 2, 1) - 0.25) < 1e-9);
+    assert.ok(reachChance(0.25, 30, 5) > reachChance(0.25, 20, 5));
+});
+
+test('pace tips: card advantage for a Krenko-like deck, creatures for a creature deck, never in the first picks', () => {
+    const krenko = { ...targets, essentials: { ...targets.essentials, advantage: { target: 5 } }, recommendedLands: 24,
+        typeWeights: { Creature: 0.5, Instant: 0.15, Sorcery: 0.15, Artifact: 0.1, Enchantment: 0.1 },
+        offerOdds: { creature: 0.84, advantage: 0.23 } };
+    const creatures = (n) => many(n, (i) => card(`c${i}`));
+    const draw = card('Skullclamp', ['advantage'], 1, 'Artifact');
+    const offers = [card('Goblin', [], 2), draw, card('Shock', ['removal'], 1, 'Instant')];
+    // Pick 4: too early, whatever the deck looks like.
+    assert.equal(pickTip({ pool: creatures(3), offers, targets: krenko, round: 3, spellRounds: 40 })?.kind === 'pace', false);
+    // Pick 15 with plenty of creatures and no card advantage: take the Skullclamp.
+    const tip = pickTip({ pool: creatures(10), offers, targets: krenko, round: 14, spellRounds: 40, commanderName: 'Krenko' });
+    assert.equal(tip.kind, 'pace');
+    assert.equal(tip.index, 1);
+    assert.match(tip.text, /0 of ~5 card advantage.*scarce for Krenko \(about 1 offer in 4\)/);
+    // Pick 20 with 2 creatures out of ~18: creatures first.
+    const noCa = [card('Goblin', [], 2), card('Shock', ['removal'], 1, 'Instant')];
+    const low = pickTip({ pool: [...creatures(2), ...many(5, (i) => card(`d${i}`, ['advantage'], 2, 'Sorcery'))], offers: noCa,
+        targets: krenko, round: 19, spellRounds: 40 });
+    assert.equal(low.ribbon, 'Needs creatures');
+    // On pace: no pace tip.
+    const fine = paceNeeds({ pool: [...creatures(8), ...many(3, (i) => card(`d${i}`, ['advantage'], 2, 'Sorcery'))], targets: krenko, round: 14, spellRounds: 40 });
+    assert.deepEqual(fine, []);
 });

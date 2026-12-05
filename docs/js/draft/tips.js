@@ -110,8 +110,74 @@ const SAME_COST_MIN = 3;   // only warn about the commander's own mana value onc
 /** Ramp at a cost that casts the commander a turn early; not ramp that only pays off later (firebending, tapped Treasure). */
 const curvesIn = (card, ideal) => ideal.has(Math.floor(card.cmc || 0)) && !(card.roles || []).includes('slowramp');
 
-export function pickTip({ pool, offers, targets, round, spellRounds, commanderName = 'your commander' }) {
+// ---------- pace tips: creatures and card advantage ----------
+// The two things a deck can't do without (no board, or no cards in hand). Simulated drafts with real pools
+// showed the chance an offer holds one stays steady all draft, so the risk is only falling behind. The server
+// sends that chance per commander (targets.offerOdds, api/draft_engine.py offer_odds).
+export const PACE = {
+    firstPick: 5,      // the opening picks stay free
+    take: 2 / 3,       // you'll also want other cards: assume you take one in 2 of 3 offers that have one
+    confidence: 0.85,  // tip when passing this pick drops your chance to reach the target below this
+    lastChance: 0.5,   // stronger wording when even taking every one you see probably won't get there
+};
+
+/** Chance of finding `need` more in `picks` picks, when each offer holds one with chance q and you take it at `take`. */
+export function reachChance(q, picks, need, take = PACE.take) {
+    if (need <= 0) return 1;
+    const p = Math.max(0, Math.min(1, q * take));
+    let dist = new Array(need + 1).fill(0);
+    dist[0] = 1;
+    for (let i = 0; i < picks; i++) {
+        const next = new Array(need + 1).fill(0);
+        for (let k = 0; k <= need; k++) {
+            next[Math.min(need, k + 1)] += dist[k] * p;
+            next[k] += dist[k] * (1 - p);
+        }
+        dist = next;
+    }
+    return dist[need];
+}
+
+/** Creatures and card advantage at risk of ending short, with the chance of making it if you pass this pick. */
+export function paceNeeds({ pool, targets, round, spellRounds, deckSize = 60 }) {
+    const odds = targets?.offerOdds;
+    if (!odds || round < PACE.firstPick - 1 || round >= spellRounds) return [];
+    const spells = pool.filter((c) => !isLand(c));
+    const slots = Math.max(0, deckSize - (targets.recommendedLands || Math.round(deckSize * 0.4)));
+    const creatureTarget = Math.round(typeStatus(pool, targets.typeWeights, slots).find((t) => t.type === 'Creature')?.target || 0);
+    const kinds = [
+        { key: 'creature', label: 'creatures', one: 'creature', target: creatureTarget, q: odds.creature,
+            have: spells.filter((c) => c.type === 'Creature').length, fits: (c) => c.type === 'Creature' },
+        { key: 'advantage', label: 'card advantage', one: 'card advantage', target: targets.essentials?.advantage?.target || 0,
+            q: odds.advantage, have: essentialCounts(pool).advantage, fits: (c) => essentialsOf(c).includes('advantage') },
+    ];
+    const after = spellRounds - round - 1;          // picks left once this one is passed
+    return kinds.filter((k) => k.target > 0 && k.q > 0 && k.have < k.target).map((k) => ({
+        ...k,
+        chance: reachChance(k.q, after, k.target - k.have),
+        bestCase: reachChance(k.q, after + 1, k.target - k.have, 1),
+    })).filter((k) => k.chance < PACE.confidence).sort((a, b) => a.chance - b.chance);
+}
+
+function paceTip(args, offers, commanderName) {
+    for (const need of paceNeeds(args)) {
+        const fits = offers.map((c, i) => [c, i]).filter(([c]) => need.fits(c));
+        if (!fits.length) continue;
+        const [card, index] = fits.sort(([a], [b]) => (b.synergy || 0) - (a.synergy || 0))[0];
+        const scarce = need.q < 0.5 ? ` ${need.label[0].toUpperCase()}${need.label.slice(1)} is scarce for ${commanderName} (about 1 offer in ${Math.round(1 / need.q)}).` : '';
+        const text = need.bestCase < PACE.lastChance
+            ? `You have ${need.have} of ~${need.target} ${need.label} and you'll likely end up short: take every one you see. ${card.name} is one.`
+            : `You have ${need.have} of ~${need.target} ${need.label}.${scarce} Take ${card.name} now or you'll likely run short.`;
+        return { kind: 'pace', index, essential: need.key === 'advantage' ? 'advantage' : null,
+            ribbon: need.key === 'creature' ? 'Needs creatures' : 'Needs card advantage', text };
+    }
+    return null;
+}
+
+export function pickTip({ pool, offers, targets, round, spellRounds, commanderName = 'your commander', deckSize = 60 }) {
     if (!offers?.length || !targets || round >= spellRounds) return null;
+    const pace = paceTip({ pool, targets, round, spellRounds, deckSize }, offers, commanderName);
+    if (pace) return pace;
     const progress = round / spellRounds;
     if (progress < 0.2) return null;
     const late = progress >= 0.7;

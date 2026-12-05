@@ -1,25 +1,25 @@
 // Arena draft page controller. Before the draft, lobby.js runs the game (home -> lobby -> perks ->
 // commander); then this file runs the synced draft: [archetype prep] -> rounds -> timed deck
 // building -> finished deck. Solo is a game with one player: the same code path throughout.
-import { draftApi } from './api.js?v=481c5a5a';
+import { draftApi } from './api.js?v=2470f082';
 import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, isMdfcLand, groupByType, isConspiracy, isLand, manaCurve, onCurve,
     recommendBasics, recommendedLandCount, typeCounts,
-} from './deckMath.js?v=481c5a5a';
-import { planCuts } from './cutAdvisor.js?v=481c5a5a';
-import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=481c5a5a';
-import { icon, iconSvg, specialIcon } from './icons.js?v=481c5a5a';
-import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=481c5a5a';
+} from './deckMath.js?v=2470f082';
+import { planCuts } from './cutAdvisor.js?v=2470f082';
+import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=2470f082';
+import { icon, iconSvg, specialIcon } from './icons.js?v=2470f082';
+import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=2470f082';
 import {
     $, $$, SHOW_PRICES, attachPreview, colHead, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     morphChildren, preloadImages, scaledCurve, swapScreen, toast,
-} from './ui.js?v=481c5a5a';
-import { renderDeckView } from './deckView.js?v=481c5a5a';
-import { gameLink, perkChips, startLobby } from './lobby.js?v=481c5a5a';
-import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=481c5a5a';
-import { rememberDeck } from './history.js?v=481c5a5a';
-import { accountSlot, saveDeckToAccount } from './account.js?v=481c5a5a';
-import { setSound, sfx, soundOn } from './sound.js?v=481c5a5a';
+} from './ui.js?v=2470f082';
+import { renderDeckView } from './deckView.js?v=2470f082';
+import { gameLink, perkChips, startLobby } from './lobby.js?v=2470f082';
+import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=2470f082';
+import { rememberDeck } from './history.js?v=2470f082';
+import { accountSlot, saveDeckToAccount } from './account.js?v=2470f082';
+import { setSound, sfx, soundOn } from './sound.js?v=2470f082';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -1056,7 +1056,7 @@ function renderOffers(offers, round, mulliganed = false) {
     const special = s.roundInfo?.special || null;
     const blind = !!special?.hidden;
     const tip = isLandRound || special ? null : pickTip({ pool, offers, targets: s.you.targets, round: s.roundInfo?.spellIndex ?? round,
-        spellRounds: s.settings.spellRounds, commanderName: s.you.commander.name.split(',')[0] });
+        spellRounds: s.settings.spellRounds, commanderName: s.you.commander.name.split(',')[0], deckSize: s.settings.deckSize || 60 });
     const host = $('#offers');
     host.classList.remove('waiting');
     host.classList.toggle('blind', blind);

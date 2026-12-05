@@ -859,6 +859,7 @@ def build_player_pool(source: CardSource, commander_slug: str, commander_name: O
     targets['idealRampCmc'] = ideal_ramp_cmcs(commander.get('cmc') or 0)
     targets['recommendedLands'] = recommended_lands([], settings['deckSize'])
     targets['typeWeights'] = weights
+    targets['offerOdds'] = offer_odds(spells, weights, settings.get('optionsPerRound') or 3)
     promote_late_ramp(spells, targets['rampMaxCmc'])       # high-curve commander: its 4-mana ramp is Early Ramp
 
     rng.shuffle(spells)
@@ -1195,6 +1196,19 @@ def auto_pick_score(card: Dict[str, Any], picked: List[Dict[str, Any]], targets:
         have = curve_buckets(spells)[b]
         score += w['curve'] * _gap_score(curve[b] / sum(curve) * n, have)
     return score
+
+
+def offer_odds(spells: List[Dict[str, Any]], type_weights: Optional[Dict[str, float]], k: int = 3) -> Dict[str, float]:
+    """How often an offer holds at least one creature / card-advantage card, for the pace tips (docs/js/draft/tips.js).
+    Simulated drafts with real pools land within a few points (Krenko measured: creatures 84%, card advantage 23%;
+    a little low on creatures for spell-heavy commanders like Talrand, which only makes the tip show earlier).
+    Creatures blend the pool's share with the commander's type mix, since type balancing nudges offers toward it."""
+    n = len(spells) or 1
+    pool_c = sum(1 for c in spells if c.get('type') == 'Creature') / n
+    tw = {t: v for t, v in (type_weights or {}).items() if v and t != 'Land'}
+    share_c = (pool_c + tw.get('Creature', pool_c) / (sum(tw.values()) or 1)) / 2 if tw else pool_c
+    share_a = sum(1 for c in spells if 'advantage' in (c.get('roles') or [])) / n
+    return {'creature': round(1 - (1 - share_c) ** k, 3), 'advantage': round(1 - (1 - share_a) ** k, 3)}
 
 
 def best_offer_index(offers: List[Dict[str, Any]], picked: Optional[List[Dict[str, Any]]] = None,

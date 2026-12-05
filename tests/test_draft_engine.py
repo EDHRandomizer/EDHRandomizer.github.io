@@ -1099,3 +1099,12 @@ def test_auto_pick_fills_the_type_mix_then_the_curve_then_synergy_and_price():
     low = dict(fake_card('low', syn=0.0), type='Instant', cmc=4)
     high = dict(fake_card('high', syn=0.4), type='Instant', cmc=4)
     assert best_offer_index([low, high], picked, targets) == 1
+
+
+def test_offer_odds_for_the_pace_tips():
+    from api.draft_engine import offer_odds
+    spells = [fake_card(f'c{i}') for i in range(34)] + [fake_card(f's{i}', type_='Sorcery') for i in range(57)] \
+        + [fake_card(f'a{i}', type_='Sorcery', roles=['advantage']) for i in range(9)]
+    odds = offer_odds(spells, {'Creature': 0.5, 'Sorcery': 0.5})
+    assert abs(odds['creature'] - 0.81) < 0.02 and abs(odds['advantage'] - 0.25) < 0.02   # Krenko-like
+    assert offer_odds([], None) == {'creature': 0.0, 'advantage': 0.0}
