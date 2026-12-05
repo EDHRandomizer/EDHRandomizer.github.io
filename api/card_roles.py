@@ -173,7 +173,10 @@ _TARGET = re.compile(r"target (?:[\w'-]+,? (?:or |and/or )?){0,5}?"
 _ANY_TARGET = re.compile(r'\bany (?:other )?target\b|\btargets\b', re.I)
 _REMOVAL_VERB = re.compile(r"\b(destroy|exile|gets? [+-][\dx]+/-[\dx]+|fights?|shuffles? [^.]*into (its|their|his or her) (owner'?s'? )?library|"
                            r"(top|bottom) of (its|their|his or her) (owner'?s'? )?library|to (its|their) owner'?s'? hand|"
-                           r"gain control of|deals? [^.]*damage)\b", re.I)
+                           r"gain control of|deals? [^.]*damage|"
+                           # Multiply by Zero (shrunk to 0 toughness), Blight Rot (two or more -1/-1 counters)
+                           r"base power and toughness 0/0|"
+                           r"put (?:two|three|four|five|six|seven|eight|nine|ten|x|that many) -1/-1 counters)\b", re.I)
 _DAMAGE_AMOUNT = re.compile(r'deals? (\d+) damage', re.I)
 _REMOVAL_AURA = re.compile(r"enchanted (creature|permanent|artifact|planeswalker)[^.]*(can't attack|can't block|loses all abilities|"
                            r"doesn't untap|is an? )|you control enchanted", re.I)
@@ -223,6 +226,7 @@ def is_removal(tags: Set[str], text: str, type_line: str) -> bool:
         return True                                            # Pacifism, Control Magic, Darksteel Mutation
     if _BIGGEST_EDICT.search(text) and not re.search(r'\byou sacrifice\b', text, re.I):
         return True                                            # Crackling Doom, Soul Shatter
+    text = re.sub(r'\[[^\]]*\] ?', '', text)  # cleave, judged as cleaved: "Destroy target [attacking] creature."
     for sentence in re.sub(r'\([^)]*\)', '', text).split('\n'):      # judge each ability as a whole
         if not (_TARGET.search(sentence) or _ANY_TARGET.search(sentence)):
             continue

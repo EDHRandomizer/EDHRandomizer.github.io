@@ -226,3 +226,14 @@ def test_slow_ramp_is_mana_you_cant_spend_after_combat():
     assert not late_treasure_only("Whenever this creature attacks, add {R}. Until end of turn, you don't lose this mana as steps and phases end.")
     assert not late_treasure_only('Whenever Captain Lannery Storm attacks, create a Treasure token.')
     assert not late_treasure_only('Firebending 2\n{T}: Add {R}.')
+
+
+def test_shrinking_to_zero_and_minus_counters_are_removal():
+    from api.card_roles import is_removal
+    gate = {'spot-removal'}
+    assert is_removal(gate, 'Target creature has base power and toughness 0/0 until end of turn.', 'Instant')   # Multiply by Zero
+    assert is_removal(gate, 'Put four -1/-1 counters on target creature.', 'Instant')                          # Blight Rot
+    assert is_removal(gate, 'Destroy target [attacking] creature.', 'Instant')                                 # cleave
+    assert not is_removal(gate, 'Put a -1/-1 counter on target creature.\nDraw a card.', 'Instant')            # one counter: a ping
+    assert not is_removal(gate, 'Target creature has base power and toughness 1/1 until end of turn.', 'Instant')
+    assert roles_for('Multiply by Zero') == ['removal']
