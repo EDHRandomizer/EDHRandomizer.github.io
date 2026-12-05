@@ -16,7 +16,21 @@ import os
 import random
 from typing import Any, Dict, List, Optional
 
-RARITY_WEIGHTS = {'common': 44, 'uncommon': 29, 'rare': 17, 'mythic': 8}
+# Rarity is how strong a round feels (its color, banner and fanfare); frequency is how often it comes up.
+# A round's 'frequency' defaults to the one matching its rarity (common -> often ... mythic -> rarely).
+FREQUENCY_WEIGHTS = {'often': 44, 'regular': 29, 'sometimes': 17, 'rarely': 8}
+RARITY_FREQUENCY = {'common': 'often', 'uncommon': 'regular', 'rare': 'sometimes', 'mythic': 'rarely'}
+
+
+def frequency(key: str) -> str:
+    spec = SPECIAL_ROUNDS[key]
+    return spec.get('frequency') or RARITY_FREQUENCY[spec['rarity']]
+
+
+def roll_weight(key: str) -> float:
+    return FREQUENCY_WEIGHTS[frequency(key)]
+
+
 SPECIAL_CHANCE = 0.55       # chance that a card pick becomes a special round (~16-17 per 40-pick draft)
 SPECIAL_FREQUENCY = {'low': 0.3, 'normal': SPECIAL_CHANCE, 'high': 0.75}   # draft setting -> chance
 AFTER_SPECIAL_CHANCE = 0.33  # ...lower right after another special round, so back-to-back ones are less common
@@ -43,9 +57,9 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
                 'description': 'Cards Recommander suggests for the deck you\'ve drafted so far.'},
     'essentials': {'rarity': 'common', 'icon': '🥦', 'name': 'Essentials Round',
                    'description': 'Every card is {role}.'},
-    'mana_value': {'rarity': 'common', 'icon': '🔢', 'name': '{mv}-Drop Round',
+    'mana_value': {'rarity': 'common', 'frequency': 'regular', 'icon': '🔢', 'name': '{mv}-Drop Round',
                    'description': 'Every card costs exactly {mv} mana.'},
-    'commander_staples': {'rarity': 'common', 'icon': '📌', 'name': 'Commander Staples',
+    'commander_staples': {'rarity': 'common', 'frequency': 'regular', 'icon': '📌', 'name': 'Commander Staples',
                           'description': 'Popular Commander staples in your colors, all under $10.', 'list': 'commander_staples'},
     'high_synergy': {'rarity': 'common', 'icon': '✨', 'name': 'High Synergy',
                      'description': 'The highest-synergy cards for your commander.'},
@@ -64,7 +78,7 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
                   'description': 'Hand-picked tech from the ScangTech list.', 'list': 'scangtech', 'tech': True},
     'jptech': {'rarity': 'uncommon', 'icon': '🧪', 'name': 'JpTech',
                'description': 'Hand-picked tech from the JpTech list.', 'list': 'jptech', 'tech': True},
-    'silver_border': {'rarity': 'uncommon', 'icon': '🤡', 'name': 'Silver-Border',
+    'silver_border': {'rarity': 'uncommon', 'frequency': 'sometimes', 'icon': '🤡', 'name': 'Silver-Border',
                       'description': 'Un-cards! Silly, silver-bordered and not tournament legal. Double time to read them.',
                       'list': 'silver_border', 'time': 2},
     'wincons': {'rarity': 'uncommon', 'icon': '🏆', 'name': 'Win Conditions',
@@ -74,7 +88,7 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
               'description': f'{SPEED_SECONDS} cards, {SPEED_SECONDS} seconds.'},
     'test_cards': {'rarity': 'rare', 'icon': '🧾', 'name': 'Playtest Cards',
                    'description': 'Cards from the playtest list. Double time to read them.', 'list': 'test_cards', 'time': 2},
-    'conspiracy': {'rarity': 'rare', 'icon': '🕵️', 'name': 'Conspiracy',
+    'conspiracy': {'rarity': 'rare', 'frequency': 'rarely', 'icon': '🕵️', 'name': 'Conspiracy',
                    'description': "A secret Conspiracy that starts the game in your command zone. It doesn't count "
                                   'toward your deck size. Double time to read them.',
                    'list': 'conspiracy', 'any_color': True, 'time': 2},
@@ -128,7 +142,7 @@ def rollable(exclude: set, land_round: bool = False) -> List[str]:
 
 def _choose_type(rng: random.Random, exclude: set, land_round: bool = False) -> str:
     keys = rollable(exclude, land_round)
-    return rng.choices(keys, weights=[RARITY_WEIGHTS[SPECIAL_ROUNDS[k]['rarity']] for k in keys])[0]
+    return rng.choices(keys, weights=[roll_weight(k) for k in keys])[0]
 
 
 def mv_weights(commander_mvs: Optional[List[float]] = None) -> Dict[int, float]:

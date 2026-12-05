@@ -71,13 +71,17 @@ def test_special_rounds_count_as_picks_end_with_the_final_round_and_conspiracy_h
     assert 0.1 < back_to_back / total < 0.4                            # back-to-back specials happen, less often
 
 
-def test_rarity_sets_how_often_each_special_round_appears():
+def test_frequency_not_rarity_sets_how_often_each_special_round_appears():
     settings = normalize_settings(dict(SPECIAL, spellRounds=40, landRounds=0, disabledSpecials=[]))
     counts = Counter(e['special'] for seed in range(400) for e in sr.build_schedule(settings, random.Random(seed)) if e.get('special'))
-    assert counts['essentials'] > counts['expensive'] > counts['conspiracy'] > counts['banned']   # common > uncommon > rare > mythic
+    assert counts['essentials'] > counts['expensive'] > counts['gamechangers'] > counts['banned']   # often > regular > sometimes > rarely
     assert 'budget' not in counts and 'speed' not in counts                   # Speed Round is disabled
-    assert counts['high_synergy'] > counts['scangtech'] > counts['gamechangers'] > counts['banned']   # Game Changer is rare now
-    assert counts['commander_staples'] > counts['scangtech']
+    # Rarity is strength; these keep theirs but come up less often.
+    assert sr.SPECIAL_ROUNDS['commander_staples']['rarity'] == 'common' and sr.frequency('commander_staples') == 'regular'
+    assert sr.SPECIAL_ROUNDS['conspiracy']['rarity'] == 'rare' and sr.frequency('conspiracy') == 'rarely'
+    assert counts['high_synergy'] > counts['commander_staples'] and counts['high_synergy'] > counts['mana_value']
+    assert counts['expensive'] > counts['silver_border'] and counts['gamechangers'] > counts['conspiracy']
+    assert sr.frequency('blind') == 'regular'                                # default: the frequency matching the rarity
     per_draft = sum(counts.values()) / 400 - 1                       # not counting the Final Round
     assert 15 <= per_draft <= 18
 
