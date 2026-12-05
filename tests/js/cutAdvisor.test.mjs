@@ -28,14 +28,14 @@ const plan = (spells, deckSize = spells.length + 25 - 1) =>
 
 test('expensive, situational and narrow cards go before plain low-inclusion ones', () => {
     const spells = base();
-    const hoof = card('Fog', 5, { type: 'Instant', cutTags: ['fog'] });
+    const hoof = card('Grave Hate', 5, { type: 'Instant', cutTags: ['graveyardHate'] });
     const big = card('Big Dragon', 8);
     const hoser = card('Red Hoser', 2, { cutTags: ['hoser'] });
     const quiet = card('Quiet Two', 2, { synergy: 0, inclusionRate: 0.02 });
     spells.push(hoof, big, hoser, quiet);
     const cuts = plan(spells, spells.length + 25 - 4);       // four over
-    assert.deepEqual(cuts.map((c) => c.name).sort(), ['Big Dragon', 'Fog', 'Red Hoser', 'seven']);
-    assert.match(cuts.find((c) => c.name === 'Fog').reasons.join(' '), /fog/);
+    assert.deepEqual(cuts.map((c) => c.name).sort(), ['Big Dragon', 'Grave Hate', 'Red Hoser', 'seven']);
+    assert.match(cuts.find((c) => c.name === 'Grave Hate').reasons.join(' '), /graveyard hate/);
     assert.match(cuts.find((c) => c.name === 'Big Dragon').reasons.join(' '), /Costs 8 mana/);
     assert.match(cuts.find((c) => c.name === 'Red Hoser').reasons.join(' '), /one color/);
 });
@@ -93,16 +93,11 @@ test('every cut has a reason and nothing is cut at or under size', () => {
     assert.deepEqual(plan(spells, spells.length + 25), []);
 });
 
-test('win conditions are never suggested while anything else can go', () => {
+test('win conditions are judged like any other card and can be suggested as cuts', () => {
     const spells = base();
-    spells.push(card('Craterhoof Behemoth', 8, { cutTags: ['wincon'], inclusionRate: 0.01, synergy: -0.05 }),
-        card('Old Overrun', 5, { type: 'Sorcery', cutTags: ['overrun'] }),          // tag from drafts before 'wincon'
-        card('Felidar Sovereign', 6, { cutTags: ['wincon', 'threshold'] }));
-    const cuts = plan(spells, spells.length + 25 - 5).map((c) => c.name);
-    assert.equal(cuts.length, 5);
-    for (const name of ['Craterhoof Behemoth', 'Old Overrun', 'Felidar Sovereign']) assert.ok(!cuts.includes(name), name);
-    const only = [card('Win A', 7, { cutTags: ['wincon'] }), card('Win B', 3, { cutTags: ['wincon'] })];
-    assert.deepEqual(plan(only, only.length + 25 - 1).map((c) => c.name), ['Win A']);   // nothing else left: cheapest stays
+    spells.push(card('Craterhoof Behemoth', 8, { cutTags: ['wincon'], inclusionRate: 0.01, synergy: -0.05 }));
+    const cuts = plan(spells, spells.length + 25 - 1).map((c) => c.name);
+    assert.deepEqual(cuts, ['Craterhoof Behemoth']);
 });
 
 test('a strong new expensive card is kept over bulk cards and weak fits', () => {

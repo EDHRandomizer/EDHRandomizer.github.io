@@ -8,8 +8,6 @@
 //   - curve: a mana value with far more cards than the commander's typical curve
 //   - text tags from the server: far-ahead payoffs ("if you control ten or more"), narrow hosers,
 //     graveyard hate, plain bodies with only keywords
-//   - win conditions (alternate wins, Craterhoof-style pumps, extra combats, big drains) are never
-//     suggested while anything else can go: the draft wants decks that can end games
 //   - hard to cast: three or more pips of one color in a three-plus color deck
 //   - essentials (ramp, card advantage, removal): protected while the deck is at or below its target,
 //     barely protected once there are plenty; too many board wipes counts against the extras
@@ -21,8 +19,8 @@
 //   - new cards (out less than about a year): their low EDHREC inclusion is not held against them
 //   - bulk: cards that sell for pennies (and that EDHREC doesn't rate) are easy cuts, wherever they sit on the
 //     curve, so cuts don't only come off the top
-import { COLORS, colorPips, isLand, isXSpell } from './deckMath.js?v=e6470818';
-import { ESSENTIALS, essentialCounts, essentialsOf } from './tips.js?v=e6470818';
+import { COLORS, colorPips, isLand, isXSpell } from './deckMath.js?v=621bea21';
+import { ESSENTIALS, essentialCounts, essentialsOf } from './tips.js?v=621bea21';
 
 // Typical non-land curve per 99 cards (buckets 0..7+): used when the commander has no targets.
 const GENERIC_CURVE = [1, 8, 16, 15, 10, 6, 3.5, 2.5];
@@ -38,8 +36,9 @@ const TAG_REASONS = {
     vanilla: [0.5, 'Plain body: just stats and keywords, nothing that affects the game.'],
 };
 
-/** Cards that end games (alternate wins, Craterhoof-style pumps, extra combats, big drains): never suggested
- * as cuts while anything else can go. 'overrun' / 'extraCombat' are the tags of drafts started before 'wincon'. */
+/** Cards that end games (alternate wins, Craterhoof-style pumps, extra combats, big drains). Judged like any
+ * other card; they just aren't marked down as cheap bulk or far-ahead payoffs. 'overrun' / 'extraCombat' are the
+ * tags of drafts started before 'wincon'. */
 export const isWinCondition = (card) => (card.cutTags || []).some((t) => t === 'wincon' || t === 'overrun' || t === 'extraCombat');
 
 /** Whether EDHREC has data for this card on the commander's page. */
@@ -255,8 +254,7 @@ export function planCuts({ spells, nonbasicLands = [], basicsCount = 0, deckSize
         // Any-number cards (Relentless Rats) are a build the player chose; their copies are set with +/-.
         const open = left.filter((c) => c.anyNumber == null);
         if (!open.length) break;
-        const pool = open.some((c) => !isWinCondition(c)) ? open.filter((c) => !isWinCondition(c)) : open;
-        for (const card of pool) {
+        for (const card of open) {
             const j = judgeCard(card, ctx);
             if (!worst || j.value < worst.value - 1e-9) worst = { card, ...j };
         }
