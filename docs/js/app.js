@@ -2,15 +2,15 @@
 // MAIN APPLICATION ENTRY POINT
 // ========================================
 
-import { getCsvInfo, csvInfo } from './dataLoader.js?v=e9d6133c';
-import { applyURLSettings } from './urlParams.js?v=e9d6133c';
-import { loadSettings, loadLastResults, decodeResultsFromURL, enterResultsViewMode } from './storage.js?v=e9d6133c';
-import { setupEventListeners, updateMaxRankLabel, resetToDefaultSettings } from './ui/events.js?v=e9d6133c';
-import { handleRandomize } from './services/commanderService.js?v=e9d6133c';
-import { getCardImageUrl } from './api/scryfall.js?v=e9d6133c';
-import { commanderNameToUrl } from './api/edhrec.js?v=e9d6133c';
-import { displayCardImagesProgressive, displayTextResults, updateStatus, clearResults } from './ui/display.js?v=e9d6133c';
-import { updateEmbedMetadata } from './embedMetadata.js?v=e9d6133c';
+import { getCsvInfo, csvInfo } from './dataLoader.js?v=481c5a5a';
+import { applyURLSettings } from './urlParams.js?v=481c5a5a';
+import { loadSettings, loadLastResults, decodeResultsFromURL, enterResultsViewMode } from './storage.js?v=481c5a5a';
+import { setupEventListeners, updateMaxRankLabel, resetToDefaultSettings } from './ui/events.js?v=481c5a5a';
+import { handleRandomize } from './services/commanderService.js?v=481c5a5a';
+import { getCardImageUrl } from './api/scryfall.js?v=481c5a5a';
+import { commanderNameToUrl } from './api/edhrec.js?v=481c5a5a';
+import { displayCardImagesProgressive, displayTextResults, updateStatus, clearResults } from './ui/display.js?v=481c5a5a';
+import { updateEmbedMetadata } from './embedMetadata.js?v=481c5a5a';
 
 let isInitialized = false;
 
@@ -164,8 +164,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             enterResultsViewMode();
             
             // Load CSV data to get full commander info
-            const { loadCSV } = await import('./dataLoader.js?v=e9d6133c');
-            const { CSV_FILES } = await import('./config.js?v=e9d6133c');
+            const { loadCSV } = await import('./dataLoader.js?v=481c5a5a');
+            const { CSV_FILES } = await import('./config.js?v=481c5a5a');
             const timePeriod = document.getElementById('time-period').value;
             const csvFile = CSV_FILES[timePeriod];
             

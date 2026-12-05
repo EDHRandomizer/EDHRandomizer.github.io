@@ -49,11 +49,12 @@ const PATHS = {
     star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.2 6.1L12 16.8l-5.5 2.9 1.2-6.1-4.5-4.2 6.1-.8z"/>',
     ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
     flag: '<path d="M5 21V4M5 4h12l-2.5 4.5L17 13H5"/>',
+    gem: '<path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 4l3 16M15 4l-3 16"/>',
 };
 
 const SPECIAL = {
     new_cards: 'spark', refined: 'target', essentials: 'shield', mana_value: 'hash', commander_staples: 'pin',
-    high_synergy: 'nodes', premium_lands: 'mountain', mdfc_lands: 'moon', expensive: 'coin', blind: 'eye-off',
+    high_synergy: 'nodes', hidden_gems: 'gem', premium_lands: 'mountain', mdfc_lands: 'moon', expensive: 'coin', blind: 'eye-off',
     scangtech: 'wrench', jptech: 'flask', silver_border: 'smile', wincons: 'crown', speed: 'bolt', test_cards: 'doc',
     conspiracy: 'mask', gamechangers: 'star', banned: 'ban', final: 'flag',
 };

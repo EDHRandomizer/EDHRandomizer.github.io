@@ -452,3 +452,16 @@ def test_small_one_turn_pumps_are_not_win_conditions():
     from api.draft_engine import cut_tags
     assert 'wincon' not in cut_tags('Creatures you control get +2/+0 until end of turn.', 'Instant')
     assert 'wincon' in cut_tags('Creatures you control get +3/+3 and gain trample until end of turn.', 'Sorcery')
+
+
+def test_hidden_gems_are_under_played_cards_almost_only_played_with_this_commander():
+    def c(name, inc, syn):
+        return {'name': name, 'source': 'edhrec', 'inclusionRate': inc, 'synergy': syn, 'type': 'Sorcery'}
+    spells = [c('Goblin Rally', 0.149, 0.122), c('Birthing Ritual', 0.089, 0.079),
+              c('Sol Ring', 0.85, 0.02), c('Popular Synergy', 0.5, 0.45), c('Generic Filler', 0.10, 0.01)]
+    spells += [c(f'gem{i}', 0.05, 0.04) for i in range(5)]
+    gems = [x['name'] for x in sr.hidden_gems(spells)]
+    assert gems[:2] == ['Goblin Rally', 'Birthing Ritual']
+    assert not {'Sol Ring', 'Popular Synergy', 'Generic Filler'} & set(gems)
+    assert sr.SPECIAL_ROUNDS['hidden_gems']['rarity'] == 'uncommon'
+    assert [x['name'] for x in sr.candidates({'special': 'hidden_gems'}, {'spells': spells}, ['R'], {'Goblin Rally'})][0] == 'Birthing Ritual'

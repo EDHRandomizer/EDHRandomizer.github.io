@@ -53,6 +53,8 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
                       'description': 'The most expensive lands in your colors.', 'lands': True, 'land_round': True},
     'mdfc_lands': {'rarity': 'uncommon', 'icon': '🌗', 'name': 'MDFC Lands',
                    'description': 'Spells that can also be played as lands.', 'list': 'mdfc_lands'},
+    'hidden_gems': {'rarity': 'uncommon', 'icon': '💎', 'name': 'Hidden Gems',
+                    'description': 'Cards few decks with your commander play, but almost only with your commander.'},
     'expensive': {'rarity': 'uncommon', 'icon': '💰', 'name': '$$$ Round',
                   'description': 'Every card is worth $10 or more. Prices are shown.'},
     'blind': {'rarity': 'uncommon', 'icon': '🙈', 'name': 'Blind Pick',
@@ -275,6 +277,25 @@ def is_list_round(entry: Optional[Dict[str, Any]]) -> bool:
     return bool((SPECIAL_ROUNDS.get((entry or {}).get('special') or '') or {}).get('list'))
 
 
+GEM_MAX_INCLUSION = 0.15   # played in under 15% of this commander's decks...
+GEM_SPECIFIC = 0.6         # ...and at least 60% of that is played only here (synergy / inclusion)
+GEM_POOL = 15
+
+
+def hidden_gems(spells: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Hidden Gems: under-played cards that are almost only played with this commander (Krenko: Goblin Rally,
+    Phyrexian Altar; Meren: Jarad's Orders, Birthing Ritual). Highest synergy first. If the page has too few,
+    the most commander-specific low-inclusion cards fill in."""
+    page = [c for c in spells if c.get('source') == 'edhrec' and (c.get('inclusionRate') or 0) > 0]
+    ratio = lambda c: (c.get('synergy') or 0) / c['inclusionRate']
+    gems = [c for c in page if c['inclusionRate'] < GEM_MAX_INCLUSION and ratio(c) >= GEM_SPECIFIC]
+    gems.sort(key=lambda c: -(c.get('synergy') or 0))
+    if len(gems) < 6:
+        rest = sorted((c for c in page if c not in gems and c['inclusionRate'] < 2 * GEM_MAX_INCLUSION), key=lambda c: -ratio(c))
+        gems += rest[:6 - len(gems)]
+    return gems[:GEM_POOL]
+
+
 def candidates(entry: Dict[str, Any], pool: Dict[str, Any], colors: List[str], used: set) -> Optional[List[Dict[str, Any]]]:
     """Cards this special round may offer (None = an ordinary offer from the pool)."""
     key = entry.get('special')
@@ -300,8 +321,10 @@ def candidates(entry: Dict[str, Any], pool: Dict[str, Any], colors: List[str], u
         return [c for c in spells if (int(c.get('cmc') or 0) >= 5 if mv >= 5 else int(c.get('cmc') or 0) == mv)]
     if key == 'high_synergy':
         return sorted(spells, key=lambda c: -(c.get('synergy') or 0))[:15]
+    if key == 'hidden_gems':
+        return hidden_gems(spells)
     if key == 'premium_lands':
-        lands = [c for c in pool.get('lands', []) if c['name'] not in used]
+        lands =[c for c in pool.get('lands', []) if c['name'] not in used]
         return sorted(lands, key=lambda c: -(_price(c) or 0))[:12]
     spec = SPECIAL_ROUNDS.get(key) or {}
     if spec.get('list'):

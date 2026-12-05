@@ -162,7 +162,7 @@ def test_cannot_pick_twice_or_out_of_range(setup):
             engine.submit_pick(d, *bad)
 
 
-def test_timeout_autopicks_the_highest_inclusion_card(setup):
+def test_timeout_autopicks_the_best_card_for_the_deck(setup):
     engine, clock, _ = setup
     d = start(engine, clock, n=2)
     engine.submit_pick(d, 'p0', 0, 0)
@@ -170,7 +170,7 @@ def test_timeout_autopicks_the_highest_inclusion_card(setup):
     clock.advance(30 + PICK_GRACE_SECONDS + 0.1)
     s = engine.get_state(d, 'p1')
     assert s['round'] == 1 and s['picks']['0']['auto'] is True
-    assert s['picks']['0']['index'] == max(range(len(offers)), key=lambda i: offers[i]['inclusionRate'])
+    assert s['picks']['0']['index'] == best_offer_index(offers, [], s['you']['targets'])
     assert engine.get_state(d, 'p0')['picks']['0'] == {'index': 0, 'index2': None, 'indexes': [0], 'auto': False}
 
 
