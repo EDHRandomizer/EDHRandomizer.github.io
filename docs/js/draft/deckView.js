@@ -1,8 +1,8 @@
 // Finished deck view: used at the end of a draft and on the public share page (deck.html).
-import { BASIC_FOR_COLOR, averageManaValue, isMdfcLand, deckListFor, deckListText, groupByType, isLand, manaCurve } from './deckMath.js?v=c70255ce';
-import { icon } from './icons.js?v=c70255ce';
-import { sfx } from './sound.js?v=c70255ce';
-import { SHOW_PRICES, attachPreview, colHead, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js?v=c70255ce';
+import { BASIC_FOR_COLOR, averageManaValue, isMdfcLand, deckListFor, deckListText, groupByType, isLand, manaCurve } from './deckMath.js?v=e9d6133c';
+import { icon } from './icons.js?v=e9d6133c';
+import { sfx } from './sound.js?v=e9d6133c';
+import { SHOW_PRICES, attachPreview, colHead, colorPipsHtml, copyText, curveChart, el, formatPrice, manaCostHtml, toast } from './ui.js?v=e9d6133c';
 
 const VIEW_KEY = 'edh_deck_view';   // 'curve' (default) or 'type'
 const EXPORT_SITES = [['moxfield', 'Moxfield', 'https://moxfield.com/'], ['archidekt', 'Archidekt', 'https://archidekt.com/']];

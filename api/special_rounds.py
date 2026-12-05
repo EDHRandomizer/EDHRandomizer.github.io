@@ -51,7 +51,7 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
                      'description': 'The highest-synergy cards for your commander.'},
     'premium_lands': {'rarity': 'common', 'icon': '🏰', 'name': 'Premium Lands',
                       'description': 'The most expensive lands in your colors.', 'lands': True, 'land_round': True},
-    'mdfc_lands': {'rarity': 'common', 'icon': '🌗', 'name': 'MDFC Lands',
+    'mdfc_lands': {'rarity': 'uncommon', 'icon': '🌗', 'name': 'MDFC Lands',
                    'description': 'Spells that can also be played as lands.', 'list': 'mdfc_lands'},
     'expensive': {'rarity': 'uncommon', 'icon': '💰', 'name': '$$$ Round',
                   'description': 'Every card is worth $10 or more. Prices are shown.'},

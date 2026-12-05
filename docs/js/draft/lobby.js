@@ -1,12 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=c70255ce';
-import { sessionApi } from './sessionApi.js?v=c70255ce';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=c70255ce';
-import { deckHistory, forgetDeck } from './history.js?v=c70255ce';
-import { icon, perkIcon } from './icons.js?v=c70255ce';
-import { account, accountSlot } from './account.js?v=c70255ce';
-import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=c70255ce';
+import { draftApi } from './api.js?v=e9d6133c';
+import { sessionApi } from './sessionApi.js?v=e9d6133c';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=e9d6133c';
+import { deckHistory, forgetDeck } from './history.js?v=e9d6133c';
+import { icon, perkIcon } from './icons.js?v=e9d6133c';
+import { account, accountSlot } from './account.js?v=e9d6133c';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=e9d6133c';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -26,7 +26,7 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
 // Special round types a host can switch off (api/special_rounds.py SPECIAL_ROUNDS, minus the retired Speed Round).
 const SPECIAL_TYPES = [['new_cards', 'New Cards', 'common'], ['essentials', 'Essentials Round', 'common'],
     ['mana_value', 'X-Drop Round', 'common'], ['commander_staples', 'Commander Staples', 'common'], ['high_synergy', 'High Synergy', 'common'],
-    ['premium_lands', 'Premium Lands', 'common'], ['mdfc_lands', 'MDFC Lands', 'common'], ['refined', 'Refined Recommendations', 'uncommon'],
+    ['premium_lands', 'Premium Lands', 'common'], ['mdfc_lands', 'MDFC Lands', 'uncommon'], ['refined', 'Refined Recommendations', 'uncommon'],
     ['expensive', '$$$ Round', 'uncommon'], ['blind', 'Blind Pick', 'uncommon'], ['scangtech', 'ScangTech', 'uncommon'], ['jptech', 'JpTech', 'uncommon'],
     ['silver_border', 'Silver-Border', 'uncommon'], ['wincons', 'Win Conditions', 'uncommon'], ['test_cards', 'Playtest Cards', 'rare'],
     ['conspiracy', 'Conspiracy', 'rare'], ['gamechangers', 'Game Changer', 'rare'], ['banned', 'Banned!', 'mythic'], ['final', 'Final Round (last pick)', 'mythic']];
