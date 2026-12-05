@@ -53,7 +53,7 @@ ROLE_NAMES = {'ramp': 'Early Ramp', 'advantage': 'Card Advantage', 'removal': 'R
 SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
     'new_cards': {'rarity': 'common', 'icon': '🆕', 'name': 'New Cards',
                   'description': 'Cards from the newest sets, ranked by Recommander for your deck.'},
-    'refined': {'rarity': 'uncommon', 'icon': '🎯', 'name': 'Refined Recommendations',
+    'refined': {'rarity': 'common', 'frequency': 'regular', 'icon': '🎯', 'name': 'Refined Recommendations',
                 'description': 'Cards Recommander suggests for the deck you\'ve drafted so far.'},
     'essentials': {'rarity': 'common', 'icon': '🥦', 'name': 'Essentials Round',
                    'description': 'Every card is {role}.'},

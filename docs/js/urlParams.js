@@ -2,8 +2,8 @@
 // URL PARAMETER HANDLING
 // ========================================
 
-import { DEFAULT_SETTINGS } from './config.js?v=2470f082';
-import { updateStatus } from './ui/display.js?v=2470f082';
+import { DEFAULT_SETTINGS } from './config.js?v=c1cfa2c9';
+import { updateStatus } from './ui/display.js?v=c1cfa2c9';
 
 export function settingsToURLParams(settings) {
     const params = new URLSearchParams();
@@ -275,7 +275,7 @@ export async function generateShareResultsURL() {
     const baseURL = window.location.origin + window.location.pathname;
     
     // Get encoded results (includes minimal settings)
-    const { encodeResultsForURL } = await import('./storage.js?v=2470f082');
+    const { encodeResultsForURL } = await import('./storage.js?v=c1cfa2c9');
     const encodedResults = encodeResultsForURL();
     
     if (!encodedResults) {
