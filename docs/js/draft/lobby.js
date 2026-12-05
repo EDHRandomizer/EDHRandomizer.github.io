@@ -1,12 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=621bea21';
-import { sessionApi } from './sessionApi.js?v=621bea21';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=621bea21';
-import { deckHistory, forgetDeck } from './history.js?v=621bea21';
-import { icon, perkIcon } from './icons.js?v=621bea21';
-import { account, accountSlot } from './account.js?v=621bea21';
-import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=621bea21';
+import { draftApi } from './api.js?v=c70255ce';
+import { sessionApi } from './sessionApi.js?v=c70255ce';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=c70255ce';
+import { deckHistory, forgetDeck } from './history.js?v=c70255ce';
+import { icon, perkIcon } from './icons.js?v=c70255ce';
+import { account, accountSlot } from './account.js?v=c70255ce';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=c70255ce';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat

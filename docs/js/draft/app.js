@@ -1,25 +1,25 @@
 // Arena draft page controller. Before the draft, lobby.js runs the game (home -> lobby -> perks ->
 // commander); then this file runs the synced draft: [archetype prep] -> rounds -> timed deck
 // building -> finished deck. Solo is a game with one player: the same code path throughout.
-import { draftApi } from './api.js?v=621bea21';
+import { draftApi } from './api.js?v=c70255ce';
 import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, isMdfcLand, groupByType, isConspiracy, isLand, manaCurve, onCurve,
     recommendBasics, recommendedLandCount, typeCounts,
-} from './deckMath.js?v=621bea21';
-import { planCuts } from './cutAdvisor.js?v=621bea21';
-import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=621bea21';
-import { icon, iconSvg, specialIcon } from './icons.js?v=621bea21';
-import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=621bea21';
+} from './deckMath.js?v=c70255ce';
+import { planCuts } from './cutAdvisor.js?v=c70255ce';
+import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=c70255ce';
+import { icon, iconSvg, specialIcon } from './icons.js?v=c70255ce';
+import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=c70255ce';
 import {
     $, $$, SHOW_PRICES, attachPreview, colHead, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     morphChildren, preloadImages, scaledCurve, swapScreen, toast,
-} from './ui.js?v=621bea21';
-import { renderDeckView } from './deckView.js?v=621bea21';
-import { gameLink, perkChips, startLobby } from './lobby.js?v=621bea21';
-import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=621bea21';
-import { rememberDeck } from './history.js?v=621bea21';
-import { accountSlot, saveDeckToAccount } from './account.js?v=621bea21';
-import { setSound, sfx, soundOn } from './sound.js?v=621bea21';
+} from './ui.js?v=c70255ce';
+import { renderDeckView } from './deckView.js?v=c70255ce';
+import { gameLink, perkChips, startLobby } from './lobby.js?v=c70255ce';
+import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=c70255ce';
+import { rememberDeck } from './history.js?v=c70255ce';
+import { accountSlot, saveDeckToAccount } from './account.js?v=c70255ce';
+import { setSound, sfx, soundOn } from './sound.js?v=c70255ce';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -368,8 +368,9 @@ const symImg = (c, size = 14) => el('img', { class: 'mana', src: manaSymbolUrl(c
 const fmtSources = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ''));
 
 /** Land picks still to come, counting this round if you haven't picked yet. */
-/** Land rounds, and special rounds that offer lands: the sidebar shows mana sources instead of deck essentials. */
-const LAND_SPECIALS = new Set(['premium_lands', 'mdfc_lands']);
+/** Land rounds and Premium Lands: the sidebar shows mana sources instead of deck essentials. (The MDFC round
+ * keeps essentials and card types: those cards are spells first, with a land on the back.) */
+const LAND_SPECIALS = new Set(['premium_lands']);
 function landMode(s = S.server) {
     return s?.roundKind === 'land' || LAND_SPECIALS.has(s?.roundInfo?.special?.key);
 }
