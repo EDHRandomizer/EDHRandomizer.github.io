@@ -1,12 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=2470f082';
-import { sessionApi } from './sessionApi.js?v=2470f082';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=2470f082';
-import { deckHistory, forgetDeck } from './history.js?v=2470f082';
-import { icon, perkIcon } from './icons.js?v=2470f082';
-import { account, accountSlot } from './account.js?v=2470f082';
-import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=2470f082';
+import { draftApi } from './api.js?v=72c063d0';
+import { sessionApi } from './sessionApi.js?v=72c063d0';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=72c063d0';
+import { deckHistory, forgetDeck } from './history.js?v=72c063d0';
+import { icon, perkIcon } from './icons.js?v=72c063d0';
+import { account, accountSlot } from './account.js?v=72c063d0';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=72c063d0';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -27,7 +27,7 @@ const DRAFT_DEFAULTS = { deckSize: 60, spellRounds: 40, landRounds: 10, pickSeco
 const SPECIAL_TYPES = [['new_cards', 'New Cards', 'common'], ['essentials', 'Essentials Round', 'common'],
     ['mana_value', 'X-Drop Round', 'common'], ['commander_staples', 'Commander Staples', 'common'], ['high_synergy', 'High Synergy', 'common'],
     ['premium_lands', 'Premium Lands', 'common'], ['mdfc_lands', 'MDFC Lands', 'uncommon'], ['hidden_gems', 'Hidden Gems', 'uncommon'], ['refined', 'Refined Recommendations', 'uncommon'],
-    ['expensive', '$$$ Round', 'uncommon'], ['blind', 'Blind Pick', 'uncommon'], ['scangtech', 'ScangTech', 'uncommon'], ['jptech', 'JpTech', 'uncommon'],
+    ['expensive', '$$$ Round', 'uncommon'], ['blind', 'Blind Pick', 'rare'], ['scangtech', 'ScangTech', 'uncommon'], ['jptech', 'JpTech', 'uncommon'],
     ['silver_border', 'Silver-Border', 'uncommon'], ['wincons', 'Win Conditions', 'uncommon'], ['test_cards', 'Playtest Cards', 'rare'],
     ['conspiracy', 'Conspiracy', 'rare'], ['gamechangers', 'Game Changer', 'rare'], ['banned', 'Banned!', 'mythic'], ['final', 'Final Round (last pick)', 'mythic']];
 const NEW_BIAS = [['off', 'Off'], ['light', 'Light'], ['normal', 'Normal'], ['strong', 'Strong']];

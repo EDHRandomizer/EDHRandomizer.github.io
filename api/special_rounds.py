@@ -71,7 +71,7 @@ SPECIAL_ROUNDS: Dict[str, Dict[str, Any]] = {
                     'description': 'Cards few decks with your commander play, but almost only with your commander.'},
     'expensive': {'rarity': 'uncommon', 'icon': '💰', 'name': '$$$ Round',
                   'description': 'Every card is worth $10 or more. Prices are shown.'},
-    'blind': {'rarity': 'uncommon', 'icon': '🙈', 'name': 'Blind Pick',
+    'blind': {'rarity': 'rare', 'frequency': 'regular', 'icon': '🙈', 'name': 'Blind Pick',
               'description': 'Face down: you only see type and mana value. Every card is worth $15 or more, '
                              'and Game Changers can show up.'},
     'scangtech': {'rarity': 'uncommon', 'icon': '🛠️', 'name': 'ScangTech',
