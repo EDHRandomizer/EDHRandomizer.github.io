@@ -316,7 +316,8 @@ def candidates(entry: Dict[str, Any], pool: Dict[str, Any], colors: List[str], u
     params = entry.get('params') or {}
     spells = [c for c in pool.get('spells', []) if c['name'] not in used]
     if key == 'expensive':
-        return _at_least(spells, EXPENSIVE_MIN_PRICE)
+        # Game Changers have their own round, so the $$$ Round never offers them.
+        return _at_least([c for c in spells if not c.get('gameChanger')], EXPENSIVE_MIN_PRICE)
     if key == 'blind':
         # Pricey cards, Game Changers included even when they're off for the draft.
         allowed = set(colors)

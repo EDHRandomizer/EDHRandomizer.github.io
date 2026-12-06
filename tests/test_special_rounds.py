@@ -206,6 +206,13 @@ def test_expensive_round_offers_cards_worth_10_dollars_or_more(eng):
     assert s['roundInfo']['special']['showPrices']
 
 
+def test_expensive_round_never_offers_game_changers():
+    pool = {'spells': [dict(fake_card(f'gc-{i}'), price='40.00', gameChanger=True) for i in range(10)]
+            + [dict(fake_card(f'pricey-{i}'), price='12.00') for i in range(8)]}
+    cands = sr.candidates({'special': 'expensive'}, pool, ['G'], set())
+    assert cands and not any(c.get('gameChanger') for c in cands)
+
+
 def test_blind_pick_offers_15_dollar_cards_including_game_changers_without_prices(eng):
     engine, clock = eng
     pool = {'spells': [dict(fake_card(f'cheap-{i}'), price='2.00') for i in range(20)]}
