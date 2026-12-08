@@ -2,8 +2,8 @@
 // UI DISPLAY FUNCTIONS
 // ========================================
 
-import { commanderNameToUrl } from '../api/edhrec.js?v=72c063d0';
-import { getCardImageUrl } from '../api/scryfall.js?v=72c063d0';
+import { commanderNameToUrl } from '../api/edhrec.js?v=ab93b07c';
+import { getCardImageUrl } from '../api/scryfall.js?v=ab93b07c';
 
 // Track current commanders and sort state
 let currentCommanders = []; // Original unsorted commanders

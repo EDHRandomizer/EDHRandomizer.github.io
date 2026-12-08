@@ -1,5 +1,5 @@
-import { API_BASE } from '../apiBase.js?v=72c063d0';
-import { requestJson } from './http.js?v=72c063d0';
+import { API_BASE } from '../apiBase.js?v=ab93b07c';
+import { requestJson } from './http.js?v=ab93b07c';
 
 const BASE = `${API_BASE}/draft`;
 const request = (path, opts) => requestJson(`${BASE}${path}`, opts);
@@ -27,5 +27,6 @@ export const draftApi = {
     finalize: (draftId, playerId, keepRounds, basics, commandTower, name) =>
         request('/finalize', { method: 'POST', body: { draftId, playerId, keepRounds, basics, commandTower, name } }),
     deck: (code) => request(`/deck/${encodeURIComponent(code)}`),
+    flag: (body) => request('/flags', { method: 'POST', body, timeout: 10000 }),
     health: () => request('/health', { timeout: 6000 }),
 };

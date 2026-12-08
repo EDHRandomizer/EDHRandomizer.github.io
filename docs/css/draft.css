@@ -2141,3 +2141,36 @@ body:has(#app .flow.home) .site-foot, body:has(#app > .center-screen) .site-foot
 .arch-watch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
 .arch-watch-list li { display: grid; grid-template-columns: 1fr auto; gap: .15rem .6rem; animation: fadeUp .35s ease both; }
 .arch-watch-list .arch-bar { grid-column: 1 / -1; }
+
+/* ---------- playtest flags (press D) ---------- */
+.flag-btn {
+    position: fixed; right: 14px; bottom: 14px; z-index: 9000; width: 38px; height: 38px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--panel-2); color: var(--gold-2);
+    border: 1px solid var(--line-2); box-shadow: var(--shadow); cursor: pointer; opacity: .75; transition: opacity .15s, transform .15s;
+}
+.flag-btn:hover { opacity: 1; transform: scale(1.06); }
+.flag-menu {
+    position: fixed; right: 14px; bottom: 60px; z-index: 9001; width: min(340px, calc(100vw - 28px));
+    display: flex; flex-direction: column; gap: .55rem; padding: .75rem; border-radius: var(--radius);
+    background: var(--panel); border: 1px solid var(--line-2); box-shadow: var(--shadow); font-size: .85rem;
+    animation: flag-in .14s ease-out;
+}
+@keyframes flag-in { from { opacity: 0; transform: translateY(6px); } }
+.flag-head { display: flex; align-items: center; gap: .5rem; }
+.flag-head .muted { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flag-x { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; display: grid; }
+.flag-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.flag-chip {
+    padding: .25rem .55rem; border-radius: 999px; border: 1px solid var(--line-2); background: var(--bg-2);
+    color: var(--muted); font: inherit; font-size: .78rem; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.flag-chip.on { border-color: var(--gold); color: var(--gold-2); background: var(--gold-dim); }
+.flag-note, .flag-card-input {
+    width: 100%; box-sizing: border-box; resize: vertical; padding: .45rem .55rem; border-radius: 8px;
+    border: 1px solid var(--line-2); background: var(--bg-2); color: var(--text); font: inherit;
+}
+.flag-save {
+    align-self: flex-end; padding: .4rem .9rem; border-radius: 8px; border: 1px solid var(--gold); cursor: pointer;
+    background: var(--gold-dim); color: var(--gold-2); font: inherit; font-weight: 600;
+}
+.flag-save:disabled { opacity: .5; cursor: default; }

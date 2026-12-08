@@ -2,11 +2,11 @@
 // LOCAL STORAGE MANAGEMENT
 // ========================================
 
-import { DEFAULT_SETTINGS } from './config.js?v=72c063d0';
-import { settingsToURLParams } from './urlParams.js?v=72c063d0';
-import { commanderNameToUrl } from './api/edhrec.js?v=72c063d0';
-import { getCardImageUrl } from './api/scryfall.js?v=72c063d0';
-import { displayTextResults, displayCardImagesProgressive, updateStatus } from './ui/display.js?v=72c063d0';
+import { DEFAULT_SETTINGS } from './config.js?v=ab93b07c';
+import { settingsToURLParams } from './urlParams.js?v=ab93b07c';
+import { commanderNameToUrl } from './api/edhrec.js?v=ab93b07c';
+import { getCardImageUrl } from './api/scryfall.js?v=ab93b07c';
+import { displayTextResults, displayCardImagesProgressive, updateStatus } from './ui/display.js?v=ab93b07c';
 
 // Debounced URL update timer
 let urlUpdateTimeout;
@@ -380,7 +380,7 @@ export function exitResultsViewMode() {
     window.history.replaceState({}, document.title, url.pathname + url.search);
     
     // Reset embed metadata
-    import('./embedMetadata.js?v=72c063d0').then(({ resetEmbedMetadata }) => {
+    import('./embedMetadata.js?v=ab93b07c').then(({ resetEmbedMetadata }) => {
         resetEmbedMetadata();
     });
     

@@ -191,6 +191,14 @@ def route(method: str, path: str, query: Dict[str, str], body: Dict[str, Any]) -
             return 200, engine.get_shared_deck(parts[1])
         if method == 'GET' and len(parts) == 2 and parts[0] == 'tts':
             return 200, engine.tts_deck(parts[1])
+        if parts and parts[0] == 'flags':
+            from api import debug_flags
+            if method == 'POST' and parts == ['flags']:
+                return 200, debug_flags.save_flag(engine, body)
+            if method == 'GET' and parts == ['flags']:
+                return 200, debug_flags.list_flags(engine.store)
+            if method == 'POST' and parts == ['flags', 'delete']:
+                return 200, debug_flags.delete_flags(engine.store, body.get('ids') or [])
         if method == 'GET' and parts == ['health']:
             from api import sessions
             persistent = sessions.is_persistent()
