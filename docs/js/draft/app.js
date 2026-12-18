@@ -1,26 +1,26 @@
 // Arena draft page controller. Before the draft, lobby.js runs the game (home -> lobby -> perks ->
 // commander); then this file runs the synced draft: [archetype prep] -> rounds -> timed deck
 // building -> finished deck. Solo is a game with one player: the same code path throughout.
-import { draftApi } from './api.js?v=ab93b07c';
+import { draftApi } from './api.js?v=1422db18';
 import {
     BASIC_FOR_COLOR, COLOR_NAMES, COLORS, averageManaValue, isMdfcLand, groupByType, isConspiracy, isLand, manaCurve, onCurve,
     recommendBasics, recommendedLandCount, typeCounts,
-} from './deckMath.js?v=ab93b07c';
-import { planCuts } from './cutAdvisor.js?v=ab93b07c';
-import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=ab93b07c';
-import { icon, iconSvg, specialIcon } from './icons.js?v=ab93b07c';
-import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=ab93b07c';
+} from './deckMath.js?v=1422db18';
+import { planCuts } from './cutAdvisor.js?v=1422db18';
+import { landHelps, landSources, manaBaseStatus } from './manaBase.js?v=1422db18';
+import { icon, iconSvg, specialIcon } from './icons.js?v=1422db18';
+import { ESSENTIALS, essentialStatus, offerChips, pickTip, targetExplanation, typeStatus } from './tips.js?v=1422db18';
 import {
     $, $$, SHOW_PRICES, attachPreview, colHead, showCardPopup, curveChart, el, escapeHtml, formatPrice, hidePreview, manaCostHtml, manaSymbolUrl,
     morphChildren, preloadImages, scaledCurve, swapScreen, toast,
-} from './ui.js?v=ab93b07c';
-import { initDebugFlags } from './debugFlag.js?v=ab93b07c';
-import { renderDeckView } from './deckView.js?v=ab93b07c';
-import { gameLink, perkChips, startLobby } from './lobby.js?v=ab93b07c';
-import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=ab93b07c';
-import { rememberDeck } from './history.js?v=ab93b07c';
-import { accountSlot, saveDeckToAccount } from './account.js?v=ab93b07c';
-import { setSound, sfx, soundOn } from './sound.js?v=ab93b07c';
+} from './ui.js?v=1422db18';
+import { initDebugFlags } from './debugFlag.js?v=1422db18';
+import { renderDeckView } from './deckView.js?v=1422db18';
+import { gameLink, perkChips, startLobby } from './lobby.js?v=1422db18';
+import { closeDrawer, latestPickThumb, openDrawer, startTable, tablePlayer } from './table.js?v=1422db18';
+import { rememberDeck } from './history.js?v=1422db18';
+import { accountSlot, saveDeckToAccount } from './account.js?v=1422db18';
+import { setSound, sfx, soundOn } from './sound.js?v=1422db18';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -1476,7 +1476,7 @@ function tickTimer() {
         // The shake ramps up from barely there at 5 seconds to full at 2 seconds left.
         if (urgent) {
             const offers = $('#offers');
-            const shake = (Math.round((0.15 + 0.85 * Math.min(1, Math.max(0, (5 - left) / 3))) * 20) / 20).toFixed(2);
+            const shake = (Math.round(0.5 * (0.15 + 0.85 * Math.min(1, Math.max(0, (5 - left) / 3))) * 20) / 20).toFixed(2);   // at most half strength
             if (offers && offers.style.getPropertyValue('--shake') !== shake) offers.style.setProperty('--shake', shake);
         }
         const text = startIn > 0 ? `${total}s` : `${Math.ceil(left)}s`;

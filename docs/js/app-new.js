@@ -2,11 +2,11 @@
 // MAIN APPLICATION ENTRY POINT
 // ========================================
 
-import { getCsvInfo, csvInfo } from './dataLoader.js?v=ab93b07c';
-import { loadSettings, loadLastResults } from './storage.js?v=ab93b07c';
-import { applyURLSettings } from './urlParams.js?v=ab93b07c';
-import { setupEventListeners, resetToDefaultSettings, updateMaxRankLabel } from './ui/events.js?v=ab93b07c';
-import { handleRandomize } from './services/commanderService.js?v=ab93b07c';
+import { getCsvInfo, csvInfo } from './dataLoader.js?v=1422db18';
+import { loadSettings, loadLastResults } from './storage.js?v=1422db18';
+import { applyURLSettings } from './urlParams.js?v=1422db18';
+import { setupEventListeners, resetToDefaultSettings, updateMaxRankLabel } from './ui/events.js?v=1422db18';
+import { handleRandomize } from './services/commanderService.js?v=1422db18';
 
 let isInitialized = false;
 

@@ -1,12 +1,12 @@
 // Everything before the first pick: home -> lobby -> perks -> commander -> launch.
 // Playing alone is a lobby with one player, so solo and multiplayer share every step.
-import { draftApi } from './api.js?v=ab93b07c';
-import { sessionApi } from './sessionApi.js?v=ab93b07c';
-import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=ab93b07c';
-import { deckHistory, forgetDeck } from './history.js?v=ab93b07c';
-import { icon, perkIcon } from './icons.js?v=ab93b07c';
-import { account, accountSlot } from './account.js?v=ab93b07c';
-import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=ab93b07c';
+import { draftApi } from './api.js?v=1422db18';
+import { sessionApi } from './sessionApi.js?v=1422db18';
+import { $, copyText, el, manaSymbolUrl, preloadImages, swapScreen, toast } from './ui.js?v=1422db18';
+import { deckHistory, forgetDeck } from './history.js?v=1422db18';
+import { icon, perkIcon } from './icons.js?v=1422db18';
+import { account, accountSlot } from './account.js?v=1422db18';
+import { deletePreset, forgetLastSettings, lastSettings, presets, rememberSettings, savePreset, syncPrefs } from './prefs.js?v=1422db18';
 
 const POLL_MS = 1500;
 const HEARTBEAT_MS = 10000;     // presence: the server counts a player as online for 90s after a heartbeat
@@ -1337,7 +1337,7 @@ const serverNowMs = () => Date.now() + (L.clockOffset || 0);
 // Alone (or an old game without launchAt): the bar eases toward the end over the usual build time
 // (~1 - e^(-t/6s), at most 95%) and the draft starts as soon as the pools are ready.
 const LAUNCH_EASE_MS = 6000;
-const LAUNCH_COUNTDOWN_MS = 20000;
+const LAUNCH_COUNTDOWN_MS = 10000;
 function tickLaunch(started) {
     const fill = $('#launch-fill');
     if (!fill || L.view !== 'launch') return;

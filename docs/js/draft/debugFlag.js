@@ -1,9 +1,9 @@
 // Playtest flags. Press D (or open the page with ?debug=1, e.g. on a phone) to show a small flag button.
 // The flag opens a tiny menu: pick the card (or the whole round), what kind of problem it is, and a note.
 // The server saves it with a snapshot of the round (api/debug_flags.py); scripts/flags.py lists them.
-import { draftApi } from './api.js?v=ab93b07c';
-import { iconSvg } from './icons.js?v=ab93b07c';
-import { el, toast } from './ui.js?v=ab93b07c';
+import { draftApi } from './api.js?v=1422db18';
+import { iconSvg } from './icons.js?v=1422db18';
+import { el, toast } from './ui.js?v=1422db18';
 
 const KEY = 'edh_debug';
 const CATEGORIES = [

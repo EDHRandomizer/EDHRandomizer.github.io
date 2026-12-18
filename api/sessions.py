@@ -245,7 +245,7 @@ def _player(session: Dict[str, Any], player_id: str) -> Dict[str, Any]:
 
 DEFAULT_COMMANDER_SECONDS = 90     # commander selection timer (0 = none)
 DEFAULT_PERKS_SECONDS = 20          # time to read your perks before everyone moves on (0 = wait for everyone to ready up)
-LAUNCH_COUNTDOWN_SECONDS = 20       # everyone locked in: time to read the table's commanders (pools build meanwhile)
+LAUNCH_COUNTDOWN_SECONDS = 10       # everyone locked in: time to read the table's commanders (pools build meanwhile)
 AUTO_LOCK_GRACE = 3.0               # seconds after the deadline before the server locks in for stragglers
 
 
